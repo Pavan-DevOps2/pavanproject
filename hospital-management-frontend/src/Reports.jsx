@@ -1,0 +1,535 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  BarChart3,
+  CalendarDays,
+  Database,
+  Download,
+  Filter,
+  Printer,
+  RotateCcw,
+  Sparkles,
+  UserCheck,
+  Users
+} from 'lucide-react';
+import { fetchRegistrationReport } from './api';
+import {
+  caseTypes,
+  doctorsBySpecialization,
+  extractErrorMessage,
+  feeTypes,
+  patientTypes,
+  unitOptions
+} from './opUtils';
+
+const SOURCE_OPTIONS = [
+  {
+    id: 'ALL',
+    title: 'All Patients',
+    subtitle: 'Actual + System generated',
+    icon: Users
+  },
+  {
+    id: 'ACTUAL',
+    title: 'Actual Patient List',
+    subtitle: 'Manually registered patients',
+    icon: UserCheck
+  },
+  {
+    id: 'SYSTEM',
+    title: 'System Generated List',
+    subtitle: 'Bulk generated from DB pool',
+    icon: Sparkles
+  }
+];
+
+const initialFilters = {
+  fromDate: '',
+  toDate: '',
+  specialization: '',
+  doctor: '',
+  patientType: '',
+  unitName: '',
+  feeType: '',
+  caseType: ''
+};
+
+export default function Reports() {
+  const [sourceFilter, setSourceFilter] = useState('ALL');
+  const [filters, setFilters] = useState(initialFilters);
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState('');
+
+  const allDoctors = useMemo(() => {
+    if (filters.specialization && doctorsBySpecialization[filters.specialization]) {
+      return doctorsBySpecialization[filters.specialization];
+    }
+    return Object.values(doctorsBySpecialization).flat();
+  }, [filters.specialization]);
+
+  const loadReport = async (nextSource = sourceFilter, nextFilters = filters) => {
+    setLoading(true);
+    setNotice('');
+    try {
+      const params = { type: 'ALL', source: nextSource };
+      if (nextFilters.fromDate) params.fromDate = nextFilters.fromDate;
+      if (nextFilters.toDate) params.toDate = nextFilters.toDate;
+      if (nextFilters.specialization) params.specialization = nextFilters.specialization;
+      if (nextFilters.doctor) params.doctor = nextFilters.doctor;
+      if (nextFilters.patientType) params.patientType = nextFilters.patientType;
+      if (nextFilters.unitName) params.unitName = nextFilters.unitName;
+      if (nextFilters.feeType) params.feeType = nextFilters.feeType;
+      if (nextFilters.caseType) params.caseType = nextFilters.caseType;
+
+      const { data } = await fetchRegistrationReport(params);
+      setReport(data);
+    } catch (err) {
+      setNotice(extractErrorMessage(err, 'Failed to fetch report. Check backend connection.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadReport('ALL', initialFilters);
+  }, []);
+
+  const handleSourceSelect = nextSource => {
+    setSourceFilter(nextSource);
+    loadReport(nextSource, filters);
+  };
+
+  const handleFilterChange = e => {
+    const { name, value } = e.target;
+    setFilters(prev => {
+      const updated = { ...prev, [name]: value };
+      if (name === 'specialization') {
+        updated.doctor = '';
+      }
+      return updated;
+    });
+  };
+
+  const handleFetch = e => {
+    e.preventDefault();
+    loadReport(sourceFilter, filters);
+  };
+
+  const handleReset = () => {
+    setFilters(initialFilters);
+    loadReport(sourceFilter, initialFilters);
+  };
+
+  const applyTodayFilter = () => {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const todayIso = `${yyyy}-${mm}-${dd}`;
+    const next = { ...filters, fromDate: todayIso, toDate: todayIso };
+    setFilters(next);
+    loadReport(sourceFilter, next);
+  };
+
+  const exportCsv = () => {
+    if (!report || !report.records?.length) return;
+    const headers = [
+      'PMRN',
+      'OPID',
+      'Source',
+      'Registration Type',
+      'Date',
+      'Patient Name',
+      'Age',
+      'Gender',
+      'Mobile',
+      'Patient Type',
+      'Specialization',
+      'Doctor',
+      'Unit',
+      'Fee Type',
+      'Case Type',
+      'Address'
+    ];
+    const escapeCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const rows = report.records.map(r =>
+      [
+        r.pmrn,
+        r.opid,
+        r.dataSource,
+        r.registrationType,
+        r.registrationDate,
+        r.patientName,
+        r.age,
+        r.gender,
+        r.mobileNumber,
+        r.patientType,
+        r.specialization,
+        r.doctor,
+        r.unitName,
+        r.feeType,
+        r.caseType,
+        r.address
+      ]
+        .map(escapeCsv)
+        .join(',')
+    );
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `op-report-${sourceFilter.toLowerCase()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const printReport = () => {
+    if (!report) return;
+    const w = window.open('', '_blank', 'width=1000,height=750');
+    if (!w) {
+      setNotice('Allow pop-ups to print the report.');
+      return;
+    }
+    const sourceLabel = SOURCE_OPTIONS.find(s => s.id === sourceFilter)?.title || 'Total Registrations';
+    const rowsHtml = (report.records || [])
+      .map(
+        r => `<tr>
+          <td>${r.pmrn}</td>
+          <td>${r.opid}</td>
+          <td>${r.dataSource}</td>
+          <td>${r.registrationType}</td>
+          <td>${r.registrationDate}</td>
+          <td>${r.patientName}</td>
+          <td>${r.age} / ${r.gender || ''}</td>
+          <td>${r.patientType}</td>
+          <td>${r.specialization}</td>
+          <td>${r.doctor}</td>
+          <td>${r.unitName}</td>
+          <td>${r.feeType || '—'}</td>
+          <td>${r.caseType || '—'}</td>
+        </tr>`
+      )
+      .join('');
+    w.document.write(`
+      <html><head><title>Out Patient Reports - ${sourceLabel}</title>
+      <style>body{font:12px Arial;padding:24px;color:#111}h2{margin:0 0 6px}p{color:#555;margin:0 0 14px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px 8px;text-align:left}th{background:#f2f6f9}</style>
+      </head><body>
+      <h2>HOSPITAL — OUT PATIENT REPORTS (${sourceLabel.toUpperCase()})</h2>
+      <p>Total: ${report.totalCount} | Actual: ${report.actualCount} | System: ${report.systemCount} | New: ${report.newCount} | Old: ${report.oldCount}</p>
+      <table><thead><tr><th>PMRN</th><th>OPID</th><th>Source</th><th>Type</th><th>Date</th><th>Patient Name</th><th>Age/Gender</th><th>Patient Type</th><th>Specialization</th><th>Doctor</th><th>Unit</th><th>Fee</th><th>Case</th></tr></thead>
+      <tbody>${rowsHtml || '<tr><td colspan="13">No records found</td></tr>'}</tbody></table>
+      <script>window.onload=()=>window.print()<\/script></body></html>
+    `);
+    w.document.close();
+  };
+
+  const activeSourceLabel = SOURCE_OPTIONS.find(s => s.id === sourceFilter)?.title || 'Total Registrations';
+
+  return (
+    <div className="old-reg-stack">
+      <div className="card form-card">
+        {notice && <div className="notice">{notice}</div>}
+
+        <div className="section-title">
+          <div className="section-icon">
+            <Database size={18} />
+          </div>
+          <div>
+            <h2>Patient List Source</h2>
+            <p>View Total Registrations together, or separate the Actual Patient List and System Generated Patient List.</p>
+          </div>
+        </div>
+
+        <div className="source-modes">
+          {SOURCE_OPTIONS.map(opt => {
+            const Icon = opt.icon;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                className={`report-mode-card ${sourceFilter === opt.id ? 'active' : ''}`}
+                onClick={() => handleSourceSelect(opt.id)}
+              >
+                <div className="report-mode-icon">
+                  <Icon size={18} />
+                </div>
+                <div>
+                  <strong>{opt.title}</strong>
+                  <small>{opt.subtitle}</small>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <form onSubmit={handleFetch}>
+          <div className="section-title">
+            <div className="section-icon">
+              <Filter size={18} />
+            </div>
+            <div className="section-heading-row">
+              <div>
+                <h2>Out Patient reports</h2>
+                <p>Fetch all registrations (including New and Old) filtered by date or visit details.</p>
+              </div>
+              <button type="button" className="btn outline btn-sm" onClick={applyTodayFilter}>
+                <CalendarDays size={14} /> Today
+              </button>
+            </div>
+          </div>
+
+          <div className="form-grid report-filter-grid">
+            <div className="field">
+              <label>From date</label>
+              <input
+                type="date"
+                name="fromDate"
+                value={filters.fromDate}
+                onChange={handleFilterChange}
+              />
+            </div>
+            <div className="field">
+              <label>To date</label>
+              <input
+                type="date"
+                name="toDate"
+                value={filters.toDate}
+                onChange={handleFilterChange}
+              />
+            </div>
+
+            <div className="field">
+              <label>Specialization</label>
+              <select
+                name="specialization"
+                value={filters.specialization}
+                onChange={handleFilterChange}
+              >
+                <option value="">All specializations</option>
+                {Object.keys(doctorsBySpecialization).map(spec => (
+                  <option key={spec} value={spec}>
+                    {spec}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label>Doctor</label>
+              <select name="doctor" value={filters.doctor} onChange={handleFilterChange}>
+                <option value="">All doctors</option>
+                {allDoctors.map(doc => (
+                  <option key={doc} value={doc}>
+                    {doc}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label>Patient type</label>
+              <select name="patientType" value={filters.patientType} onChange={handleFilterChange}>
+                <option value="">All patient types</option>
+                {patientTypes.map(t => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label>Unit</label>
+              <select name="unitName" value={filters.unitName} onChange={handleFilterChange}>
+                <option value="">All units</option>
+                {unitOptions.map(u => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label>Fee type</label>
+              <select name="feeType" value={filters.feeType} onChange={handleFilterChange}>
+                <option value="">All fee types</option>
+                {feeTypes.map(f => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label>Case type</label>
+              <select name="caseType" value={filters.caseType} onChange={handleFilterChange}>
+                <option value="">All case types</option>
+                {caseTypes.map(c => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="form-actions report-actions">
+            <button type="button" className="btn light" onClick={handleReset}>
+              <RotateCcw size={16} /> Reset filters
+            </button>
+            <button
+              type="button"
+              className="btn outline"
+              disabled={!report || !report.records?.length}
+              onClick={exportCsv}
+            >
+              <Download size={16} /> Export CSV
+            </button>
+            <button
+              type="button"
+              className="btn outline"
+              disabled={!report}
+              onClick={printReport}
+            >
+              <Printer size={16} /> Print report
+            </button>
+            <button type="submit" className="btn primary" disabled={loading}>
+              <BarChart3 size={16} /> {loading ? 'Fetching...' : 'Fetch report'}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {report && (
+        <>
+          <div className="report-stats">
+            <div className="stat">
+              <div className="stat-icon blue">
+                <Users />
+              </div>
+              <div>
+                <small>Total fetched visits</small>
+                <strong>{report.totalCount}</strong>
+              </div>
+            </div>
+            <div className="stat">
+              <div className="stat-icon green">
+                <UserCheck />
+              </div>
+              <div>
+                <small>Actual patient visits</small>
+                <strong>{report.actualCount}</strong>
+              </div>
+            </div>
+            <div className="stat">
+              <div className="stat-icon teal">
+                <Sparkles />
+              </div>
+              <div>
+                <small>System generated visits</small>
+                <strong>{report.systemCount}</strong>
+              </div>
+            </div>
+            <div className="stat">
+              <div className="stat-icon purple">
+                <BarChart3 />
+              </div>
+              <div>
+                <small>New / Old visits</small>
+                <strong>
+                  {report.newCount} / {report.oldCount}
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="card search-card">
+            <div className="section-title">
+              <div className="section-icon">
+                <Users size={18} />
+              </div>
+              <div>
+                <h2>
+                  {activeSourceLabel} ({report.records?.length || 0})
+                </h2>
+                <p>Complete OP registration records including New and Old visits.</p>
+              </div>
+            </div>
+
+            {report.records?.length > 0 ? (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>PMRN / OPID</th>
+                      <th>Source</th>
+                      <th>Reg. type</th>
+                      <th>Date</th>
+                      <th>Patient name</th>
+                      <th>Age / Gender</th>
+                      <th>Patient type</th>
+                      <th>Specialization / Doctor</th>
+                      <th>Unit</th>
+                      <th>Fee / Case</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.records.map(r => (
+                      <tr key={r.consultationId || r.opid}>
+                        <td>
+                          <b>{r.pmrn}</b>
+                          <small>{r.opid}</small>
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              r.dataSource === 'SYSTEM' ? 'source-system' : 'source-actual'
+                            }`}
+                          >
+                            {r.dataSource}
+                          </span>
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              r.registrationType === 'NEW' ? 'reg-new' : 'reg-old'
+                            }`}
+                          >
+                            {r.registrationType}
+                          </span>
+                        </td>
+                        <td>{r.registrationDate}</td>
+                        <td>
+                          <b>{r.patientName}</b>
+                          <small>{r.mobileNumber || '—'}</small>
+                        </td>
+                        <td>
+                          {r.age} / {r.gender || '—'}
+                        </td>
+                        <td>{r.patientType}</td>
+                        <td>
+                          {r.specialization}
+                          <small>{r.doctor}</small>
+                        </td>
+                        <td>{r.unitName}</td>
+                        <td>
+                          {r.feeType || '—'}
+                          <small>{r.caseType || '—'}</small>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="empty">No patient registrations found for the selected filters.</div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

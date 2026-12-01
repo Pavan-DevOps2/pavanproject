@@ -1,0 +1,211 @@
+package com.hospital.management.service;
+
+import com.hospital.management.dto.ConsultationRequest;
+import com.hospital.management.dto.OldRegistrationResponse;
+import com.hospital.management.dto.PatientRequest;
+import com.hospital.management.dto.PatientResponse;
+import com.hospital.management.entity.OpConsultation;
+import com.hospital.management.entity.Patient;
+import com.hospital.management.repository.OpConsultationRepository;
+import com.hospital.management.repository.PatientRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class PatientServiceTest {
+
+    @Mock
+    private PatientRepository patientRepository;
+
+    @Mock
+    private OpConsultationRepository consultationRepository;
+
+    private PatientService service;
+    private String todayStr;
+
+    @BeforeEach
+    void setUp() {
+        service = new PatientService(patientRepository, consultationRepository);
+        todayStr = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+    }
+
+    @Test
+    void registerCreatesPatientAndInitialConsultation() {
+        PatientRequest req = new PatientRequest(
+            "Mr", "Rohan", null, "Sharma", 34, "Male", LocalDate.of(1992, 5, 10),
+            "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash", "New",
+            "Suresh", "Lakshmi", "9876543210", "Hindu", "12 MG Road", "Central",
+            "Hyderabad", "Telangana", "India", "Initial visit"
+        );
+
+        when(patientRepository.countByRegistrationDate(any())).thenReturn(0L);
+        when(patientRepository.findMaxPmrnByPrefix("PMRN-" + todayStr)).thenReturn(Optional.empty());
+        when(consultationRepository.findMaxOpidByPrefix("OP-" + todayStr)).thenReturn(Optional.empty());
+        when(patientRepository.findMaxOpidByPrefix("OP-" + todayStr)).thenReturn(Optional.empty());
+        when(patientRepository.existsByPmrn(any())).thenReturn(false);
+        when(consultationRepository.existsByOpid(any())).thenReturn(false);
+        when(patientRepository.existsByOpid(any())).thenReturn(false);
+
+        when(patientRepository.save(any(Patient.class))).thenAnswer(inv -> {
+            Patient p = inv.getArgument(0);
+            p.setId(1L);
+            p.setCreatedAt(LocalDateTime.now());
+            return p;
+        });
+        when(consultationRepository.save(any(OpConsultation.class))).thenAnswer(inv -> {
+            OpConsultation c = inv.getArgument(0);
+            c.setId(10L);
+            if (c.getCreatedAt() == null) c.setCreatedAt(LocalDateTime.now());
+            return c;
+        });
+
+        PatientResponse res = service.register(req);
+
+        assertEquals("PMRN-" + todayStr + "0001", res.pmrn());
+        assertEquals("OP-" + todayStr + "0001", res.opid());
+        assertEquals(1, res.consultations().size());
+        assertEquals("OP-" + todayStr + "0001", res.consultations().get(0).opid());
+    }
+
+    @Test
+    void addConsultationKeepsPmrnAndDemographicsUnchangedAndCreatesNewOpid() {
+        Patient existing = new Patient();
+        existing.setId(1L);
+        existing.setPmrn("PMRN-" + todayStr + "0001");
+        existing.setOpid("OP-" + todayStr + "0001");
+        existing.setRegistrationDate(LocalDate.now());
+        existing.setTitle("Mr");
+        existing.setFirstName("Pavan");
+        existing.setLastName("Kumar");
+        existing.setAge(30);
+        existing.setGender("Male");
+        existing.setPatientType("General");
+        existing.setSpecialization("General Medicine");
+        existing.setDoctor("Dr. Ramesh Kumar");
+        existing.setUnitName("Unit 1");
+        existing.setFeeType("Cash");
+        existing.setCaseType("New");
+        existing.setAddress("Hyderabad");
+        existing.setCreatedAt(LocalDateTime.now().minusHours(2));
+
+        OpConsultation firstVisit = new OpConsultation();
+        firstVisit.setId(10L);
+        firstVisit.setPatient(existing);
+        firstVisit.setOpid("OP-" + todayStr + "0001");
+        firstVisit.setRegistrationDate(LocalDate.now());
+        firstVisit.setPatientType("General");
+        firstVisit.setSpecialization("General Medicine");
+        firstVisit.setDoctor("Dr. Ramesh Kumar");
+        firstVisit.setUnitName("Unit 1");
+        firstVisit.setFeeType("Cash");
+        firstVisit.setCaseType("New");
+        firstVisit.setCreatedAt(existing.getCreatedAt());
+
+        when(patientRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(consultationRepository.findMaxOpidByPrefix("OP-" + todayStr))
+            .thenReturn(Optional.of("OP-" + todayStr + "0001"));
+        when(patientRepository.findMaxOpidByPrefix("OP-" + todayStr))
+            .thenReturn(Optional.of("OP-" + todayStr + "0001"));
+        when(consultationRepository.existsByOpid(any())).thenReturn(false);
+        when(patientRepository.existsByOpid(any())).thenReturn(false);
+
+        when(consultationRepository.save(any(OpConsultation.class))).thenAnswer(inv -> {
+            OpConsultation c = inv.getArgument(0);
+            c.setId(11L);
+            c.setCreatedAt(LocalDateTime.now());
+            return c;
+        });
+
+        ConsultationRequest req = new ConsultationRequest(
+            "Corporate", "Cardiology", "Dr. Suresh Reddy", "Unit 2", "Insurance", "Follow-up"
+        );
+
+        when(consultationRepository.findByPatientIdOrderByCreatedAtDescIdDesc(1L)).thenAnswer(inv -> {
+            OpConsultation secondVisit = new OpConsultation();
+            secondVisit.setId(11L);
+            secondVisit.setPatient(existing);
+            secondVisit.setOpid("OP-" + todayStr + "0002");
+            secondVisit.setRegistrationDate(LocalDate.now());
+            secondVisit.setPatientType("Corporate");
+            secondVisit.setSpecialization("Cardiology");
+            secondVisit.setDoctor("Dr. Suresh Reddy");
+            secondVisit.setUnitName("Unit 2");
+            secondVisit.setFeeType("Insurance");
+            secondVisit.setCaseType("Follow-up");
+            secondVisit.setCreatedAt(LocalDateTime.now());
+            return List.of(secondVisit, firstVisit);
+        });
+
+        OldRegistrationResponse response = service.addConsultation(1L, req);
+
+        verify(patientRepository, never()).save(any());
+        ArgumentCaptor<OpConsultation> savedCaptor = ArgumentCaptor.forClass(OpConsultation.class);
+        verify(consultationRepository).save(savedCaptor.capture());
+
+        OpConsultation saved = savedCaptor.getValue();
+        assertEquals("OP-" + todayStr + "0002", saved.getOpid());
+        assertEquals(existing, saved.getPatient());
+        assertEquals("Corporate", saved.getPatientType());
+        assertEquals("Cardiology", saved.getSpecialization());
+        assertEquals("Dr. Suresh Reddy", saved.getDoctor());
+        assertEquals("Unit 2", saved.getUnitName());
+        assertEquals("Insurance", saved.getFeeType());
+        assertEquals("Follow-up", saved.getCaseType());
+
+        assertEquals("PMRN-" + todayStr + "0001", response.consultation().pmrn());
+        assertEquals("OP-" + todayStr + "0002", response.consultation().opid());
+        assertEquals("PMRN-" + todayStr + "0001", response.patient().pmrn());
+        assertEquals(2, response.patient().consultations().size());
+        assertEquals("OP-" + todayStr + "0002", response.patient().consultations().get(0).opid());
+        assertEquals("OP-" + todayStr + "0001", response.patient().consultations().get(1).opid());
+    }
+
+    @Test
+    void addConsultationThrowsNotFoundForMissingPatient() {
+        when(patientRepository.findById(999L)).thenReturn(Optional.empty());
+        ConsultationRequest req = new ConsultationRequest(
+            "General", "Cardiology", "Dr. Suresh Reddy", "Unit 1", "Cash", "Review"
+        );
+        assertThrows(ResponseStatusException.class, () -> service.addConsultation(999L, req));
+    }
+
+    @Test
+    void registerRejectsPediatricsOverAge14() {
+        PatientRequest req = new PatientRequest(
+            "Mr", "Rohan", null, "Sharma", 15, "Male", LocalDate.of(2011, 5, 10),
+            "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", "New",
+            null, null, "9876543210", null, "12 MG Road", null, null, null, null, null
+        );
+        assertThrows(ResponseStatusException.class, () -> service.register(req));
+        verify(patientRepository, never()).save(any());
+    }
+
+    @Test
+    void addConsultationRejectsPediatricsForPatientOverAge14() {
+        Patient adult = new Patient();
+        adult.setId(2L);
+        adult.setAge(25);
+        when(patientRepository.findById(2L)).thenReturn(Optional.of(adult));
+
+        ConsultationRequest req = new ConsultationRequest(
+            "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", "Review"
+        );
+        assertThrows(ResponseStatusException.class, () -> service.addConsultation(2L, req));
+        verify(consultationRepository, never()).save(any());
+    }
+}

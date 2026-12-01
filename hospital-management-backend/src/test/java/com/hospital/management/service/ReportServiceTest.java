@@ -1,0 +1,118 @@
+package com.hospital.management.service;
+
+import com.hospital.management.dto.RegistrationReportResponse;
+import com.hospital.management.entity.OpConsultation;
+import com.hospital.management.entity.Patient;
+import com.hospital.management.repository.OpConsultationRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class ReportServiceTest {
+
+    @Mock
+    private OpConsultationRepository consultationRepository;
+
+    private ReportService reportService;
+
+    @BeforeEach
+    void setUp() {
+        reportService = new ReportService(consultationRepository);
+    }
+
+    private OpConsultation buildVisit(
+        long id,
+        long patientId,
+        String pmrn,
+        String opid,
+        String regType,
+        String dataSource,
+        String spec,
+        String doctor
+    ) {
+        Patient p = new Patient();
+        p.setId(patientId);
+        p.setPmrn(pmrn);
+        p.setOpid("OP-202612010001");
+        p.setTitle("Mr");
+        p.setFirstName("Patient" + patientId);
+        p.setLastName("Test");
+        p.setAge(30);
+        p.setGender("Male");
+        p.setAddress("Hyderabad");
+        p.setDataSource(dataSource);
+
+        OpConsultation c = new OpConsultation();
+        c.setId(id);
+        c.setPatient(p);
+        c.setOpid(opid);
+        c.setRegistrationType(regType);
+        c.setDataSource(dataSource);
+        c.setRegistrationDate(LocalDate.of(2026, 12, 1));
+        c.setPatientType("General");
+        c.setSpecialization(spec);
+        c.setDoctor(doctor);
+        c.setUnitName("Unit 1");
+        c.setFeeType("Cash");
+        c.setCaseType("NEW".equals(regType) ? "New" : "Follow-up");
+        c.setCreatedAt(LocalDateTime.now());
+        return c;
+    }
+
+    @Test
+    void returnsAllRegistrationsWithActualAndSystemCounts() {
+        List<OpConsultation> visits = List.of(
+            buildVisit(1L, 1L, "PMRN-1", "OP-1", "NEW", "ACTUAL", "General Medicine", "Dr. Ramesh Kumar"),
+            buildVisit(2L, 2L, "PMRN-2", "OP-2", "NEW", "SYSTEM", "Cardiology", "Dr. Suresh Reddy"),
+            buildVisit(3L, 2L, "PMRN-2", "OP-3", "OLD", "SYSTEM", "Cardiology", "Dr. Suresh Reddy")
+        );
+
+        when(consultationRepository.findForReport(
+            isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull()
+        )).thenReturn(visits);
+
+        RegistrationReportResponse res = reportService.getRegistrationReport(
+            "ALL", "ALL", null, null, null, null, null, null, null, null, "specialization"
+        );
+
+        assertEquals("ALL", res.reportType());
+        assertEquals("ALL", res.dataSource());
+        assertEquals(3, res.totalCount());
+        assertEquals(2, res.newCount());
+        assertEquals(1, res.oldCount());
+        assertEquals(1, res.actualCount());
+        assertEquals(2, res.systemCount());
+        assertEquals(2, res.uniquePatientCount());
+    }
+
+    @Test
+    void filtersByDataSourceSeparately() {
+        when(consultationRepository.findForReport(
+            isNull(), eq("SYSTEM"), any(), any(), any(), any(), any(), any(), any(), any()
+        )).thenReturn(List.of(
+            buildVisit(2L, 2L, "PMRN-2", "OP-2", "NEW", "SYSTEM", "Cardiology", "Dr. Suresh Reddy")
+        ));
+
+        RegistrationReportResponse res = reportService.getRegistrationReport(
+            "ALL", "SYSTEM", null, null, null, null, null, null, null, null, "doctor"
+        );
+
+        assertEquals("SYSTEM", res.dataSource());
+        assertEquals(1, res.totalCount());
+        assertEquals(0, res.actualCount());
+        assertEquals(1, res.systemCount());
+    }
+}

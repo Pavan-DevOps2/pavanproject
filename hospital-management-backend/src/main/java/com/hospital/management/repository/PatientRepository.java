@@ -1,0 +1,47 @@
+package com.hospital.management.repository;
+
+import com.hospital.management.entity.Patient;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+public interface PatientRepository extends JpaRepository<Patient, Long> {
+    long countByRegistrationDate(LocalDate registrationDate);
+
+    boolean existsByPmrn(String pmrn);
+
+    boolean existsByOpid(String opid);
+
+    List<Patient> findAllByOrderByCreatedAtDescIdDesc();
+
+    List<Patient> findByDataSource(String dataSource);
+
+    List<Patient> findByDataSourceIsNull();
+
+    @Query("select max(p.pmrn) from Patient p where p.pmrn like concat(:prefix, '%')")
+    Optional<String> findMaxPmrnByPrefix(@Param("prefix") String prefix);
+
+    @Query("select max(p.opid) from Patient p where p.opid like concat(:prefix, '%')")
+    Optional<String> findMaxOpidByPrefix(@Param("prefix") String prefix);
+
+    @Query("""
+        select distinct p from Patient p
+        left join p.consultations c
+        where :q = ''
+           or lower(p.pmrn) like lower(concat('%', :q, '%'))
+           or lower(p.opid) like lower(concat('%', :q, '%'))
+           or lower(c.opid) like lower(concat('%', :q, '%'))
+           or lower(p.firstName) like lower(concat('%', :q, '%'))
+           or lower(coalesce(p.middleName, '')) like lower(concat('%', :q, '%'))
+           or lower(p.lastName) like lower(concat('%', :q, '%'))
+           or lower(concat(p.firstName, ' ', p.lastName)) like lower(concat('%', :q, '%'))
+           or lower(concat(coalesce(p.title, ''), ' ', p.firstName, ' ', p.lastName)) like lower(concat('%', :q, '%'))
+           or lower(concat(p.firstName, ' ', coalesce(p.middleName, ''), ' ', p.lastName)) like lower(concat('%', :q, '%'))
+           or p.mobileNumber like concat('%', :q, '%')
+        order by p.createdAt desc, p.id desc
+        """)
+    List<Patient> search(@Param("q") String query);
+}

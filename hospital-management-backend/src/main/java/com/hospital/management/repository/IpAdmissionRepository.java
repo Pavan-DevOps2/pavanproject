@@ -1,0 +1,49 @@
+package com.hospital.management.repository;
+
+import com.hospital.management.entity.IpAdmission;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+public interface IpAdmissionRepository extends JpaRepository<IpAdmission, Long> {
+    boolean existsByIpid(String ipid);
+
+    boolean existsByPatientIdAndStatus(Long patientId, String status);
+
+    @Query("select a from IpAdmission a join fetch a.patient where a.ipid = :ipid")
+    Optional<IpAdmission> findByIpidWithPatient(@Param("ipid") String ipid);
+
+    @Query("select max(a.ipid) from IpAdmission a where a.ipid like concat(:prefix, '%')")
+    Optional<String> findMaxIpidByPrefix(@Param("prefix") String prefix);
+
+    @Query("""
+        select a from IpAdmission a
+        join fetch a.patient p
+        where (:status is null or a.status = :status)
+          and (:q = ''
+               or lower(a.ipid) like lower(concat('%', :q, '%'))
+               or lower(a.pmrn) like lower(concat('%', :q, '%'))
+               or lower(a.opid) like lower(concat('%', :q, '%'))
+               or lower(p.firstName) like lower(concat('%', :q, '%'))
+               or lower(p.lastName) like lower(concat('%', :q, '%'))
+               or lower(concat(p.firstName, ' ', p.lastName)) like lower(concat('%', :q, '%'))
+               or a.mobileNumber like concat('%', :q, '%'))
+        order by a.admitDateTime desc, a.id desc
+        """)
+    List<IpAdmission> search(@Param("q") String query, @Param("status") String status);
+
+    @Query("""
+        select a from IpAdmission a
+        join fetch a.patient p
+        where (:fromDateTime is null or a.admitDateTime >= :fromDateTime)
+          and (:toDateTime is null or a.admitDateTime <= :toDateTime)
+        order by a.admitDateTime desc, a.id desc
+        """)
+    List<IpAdmission> findForReport(
+        @Param("fromDateTime") LocalDateTime fromDateTime,
+        @Param("toDateTime") LocalDateTime toDateTime
+    );
+}

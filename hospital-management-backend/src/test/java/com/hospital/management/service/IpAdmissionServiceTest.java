@@ -1,0 +1,201 @@
+package com.hospital.management.service;
+
+import com.hospital.management.dto.IpAdmissionRequest;
+import com.hospital.management.dto.IpAdmissionResponse;
+import com.hospital.management.dto.IpTransferRequest;
+import com.hospital.management.dto.IpTransferResponse;
+import com.hospital.management.entity.IpAdmission;
+import com.hospital.management.entity.IpBedTransfer;
+import com.hospital.management.entity.OpConsultation;
+import com.hospital.management.entity.Patient;
+import com.hospital.management.entity.WardBed;
+import com.hospital.management.repository.IpAdmissionRepository;
+import com.hospital.management.repository.IpBedTransferRepository;
+import com.hospital.management.repository.IpWardRepository;
+import com.hospital.management.repository.OpConsultationRepository;
+import com.hospital.management.repository.PatientRepository;
+import com.hospital.management.repository.WardBedRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class IpAdmissionServiceTest {
+
+    @Mock private IpAdmissionRepository admissionRepository;
+    @Mock private WardBedRepository wardBedRepository;
+    @Mock private IpWardRepository wardRepository;
+    @Mock private IpBedTransferRepository transferRepository;
+    @Mock private OpConsultationRepository consultationRepository;
+    @Mock private PatientRepository patientRepository;
+
+    private IpAdmissionService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new IpAdmissionService(
+            admissionRepository, wardBedRepository, wardRepository, transferRepository, consultationRepository, patientRepository
+        );
+    }
+
+    private OpConsultation sampleConsultation(int age) {
+        Patient p = new Patient();
+        p.setId(1L);
+        p.setPmrn("PMRN-202612010001");
+        p.setOpid("OP-202612010001");
+        p.setTitle("Mr");
+        p.setFirstName("Rohan");
+        p.setLastName("Sharma");
+        p.setAge(age);
+        p.setGender("Male");
+        p.setAddress("Madhapur");
+        p.setCity("Hyderabad");
+        p.setState("Telangana");
+        p.setCountry("India");
+
+        OpConsultation c = new OpConsultation();
+        c.setId(10L);
+        c.setPatient(p);
+        c.setOpid("OP-202612010001");
+        c.setRegistrationDate(LocalDate.of(2026, 12, 1));
+        c.setPatientType("General");
+        c.setSpecialization("General Medicine");
+        c.setDoctor("Dr. Ramesh Kumar");
+        c.setUnitName("Unit 1");
+        c.setFeeType("Cash");
+        return c;
+    }
+
+    @Test
+    void admitCreatesIpAdmissionAndMarksBedOccupied() {
+        OpConsultation op = sampleConsultation(32);
+        WardBed bed = new WardBed();
+        bed.setId(5L);
+        bed.setWardName("EMERGENCY-1");
+        bed.setBedNumber("EME-01");
+        bed.setBedType("GENERAL BED");
+        bed.setStatus("AVAILABLE");
+
+        when(consultationRepository.searchForIpLookup("OP-202612010001")).thenReturn(List.of(op));
+        when(admissionRepository.existsByPatientIdAndStatus(1L, "ADMITTED")).thenReturn(false);
+        when(wardBedRepository.findByWardNameAndBedNumber("EMERGENCY-1", "EME-01")).thenReturn(Optional.of(bed));
+        when(admissionRepository.findMaxIpidByPrefix(any())).thenReturn(Optional.empty());
+        when(admissionRepository.existsByIpid(any())).thenReturn(false);
+        when(admissionRepository.save(any(IpAdmission.class))).thenAnswer(inv -> {
+            IpAdmission a = inv.getArgument(0);
+            a.setId(100L);
+            a.setCreatedAt(LocalDateTime.now());
+            return a;
+        });
+
+        IpAdmissionRequest req = new IpAdmissionRequest(
+            "OP-202612010001", "PMRN-202612010001", null, "Unit 1",
+            "General Medicine", null, "Dr. Ramesh Kumar", "General", "NORMAL", "CASH",
+            "GENERAL BED", "EMERGENCY-1", "EME-01",
+            null, "Suresh Sharma", "Brother", "Indian", "172", "70", "Married",
+            "9876543210", "9876543211", "Madhapur", "Madhapur", "Hyderabad", "Telangana", "India", "Admitted"
+        );
+
+        IpAdmissionResponse res = service.admit(req);
+
+        assertTrue(res.ipid().startsWith("IP-"));
+        assertEquals("ADMITTED", res.status());
+        assertEquals("EMERGENCY-1", res.wardName());
+        assertEquals("EME-01", res.bedNumber());
+        assertEquals("OCCUPIED", bed.getStatus());
+        assertEquals(res.ipid(), bed.getCurrentIpid());
+    }
+
+    @Test
+    void transferMovesPatientAndSwapsBedStatuses() {
+        OpConsultation op = sampleConsultation(32);
+        IpAdmission admission = new IpAdmission();
+        admission.setId(100L);
+        admission.setIpid("IP-202612010001");
+        admission.setPatient(op.getPatient());
+        admission.setOpid("OP-202612010001");
+        admission.setPmrn("PMRN-202612010001");
+        admission.setAdmitDateTime(LocalDateTime.now());
+        admission.setStatus("ADMITTED");
+        admission.setSpecialization("General Medicine");
+        admission.setDoctor("Dr. Ramesh Kumar");
+        admission.setPatientType("General");
+        admission.setAdmissionType("NORMAL");
+        admission.setBedType("GENERAL BED");
+        admission.setWardName("EMERGENCY-1");
+        admission.setBedNumber("EME-01");
+
+        WardBed oldBed = new WardBed();
+        oldBed.setWardName("EMERGENCY-1");
+        oldBed.setBedNumber("EME-01");
+        oldBed.setBedType("GENERAL BED");
+        oldBed.setStatus("OCCUPIED");
+        oldBed.setCurrentIpid("IP-202612010001");
+
+        WardBed newBed = new WardBed();
+        newBed.setWardName("MEDICAL ICU");
+        newBed.setBedNumber("MICU-01");
+        newBed.setBedType("ICU");
+        newBed.setStatus("AVAILABLE");
+
+        when(admissionRepository.findByIpidWithPatient("IP-202612010001")).thenReturn(Optional.of(admission));
+        when(wardBedRepository.findByWardNameAndBedNumber("EMERGENCY-1", "EME-01")).thenReturn(Optional.of(oldBed));
+        when(wardBedRepository.findByWardNameAndBedNumber("MEDICAL ICU", "MICU-01")).thenReturn(Optional.of(newBed));
+        when(admissionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(transferRepository.save(any(IpBedTransfer.class))).thenAnswer(inv -> {
+            IpBedTransfer t = inv.getArgument(0);
+            t.setId(50L);
+            t.setTransferredAt(LocalDateTime.now());
+            return t;
+        });
+
+        IpTransferRequest req = new IpTransferRequest(
+            "IP-202612010001", "ICU", "ICU", "ICU Tariff", "MEDICAL ICU", "MICU-01"
+        );
+
+        IpTransferResponse res = service.transfer(req);
+
+        assertEquals("AVAILABLE", oldBed.getStatus());
+        assertNull(oldBed.getCurrentIpid());
+        assertEquals("OCCUPIED", newBed.getStatus());
+        assertEquals("IP-202612010001", newBed.getCurrentIpid());
+        assertEquals("MEDICAL ICU", res.admission().wardName());
+        assertEquals("MICU-01", res.admission().bedNumber());
+    }
+
+    @Test
+    void admitRejectsOccupiedBed() {
+        OpConsultation op = sampleConsultation(32);
+        WardBed occupied = new WardBed();
+        occupied.setWardName("EMERGENCY-1");
+        occupied.setBedNumber("EME-01");
+        occupied.setBedType("GENERAL BED");
+        occupied.setStatus("OCCUPIED");
+
+        when(consultationRepository.searchForIpLookup("OP-202612010001")).thenReturn(List.of(op));
+        when(admissionRepository.existsByPatientIdAndStatus(1L, "ADMITTED")).thenReturn(false);
+        when(wardBedRepository.findByWardNameAndBedNumber("EMERGENCY-1", "EME-01")).thenReturn(Optional.of(occupied));
+
+        IpAdmissionRequest req = new IpAdmissionRequest(
+            "OP-202612010001", "PMRN-202612010001", null, "Unit 1",
+            "General Medicine", null, "Dr. Ramesh Kumar", "General", "NORMAL", "CASH",
+            "GENERAL BED", "EMERGENCY-1", "EME-01",
+            null, null, null, null, null, null, null,
+            null, null, null, null, null, null, null, null
+        );
+
+        assertThrows(ResponseStatusException.class, () -> service.admit(req));
+    }
+}

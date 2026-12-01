@@ -1,0 +1,95 @@
+package com.hospital.management.entity;
+
+import jakarta.persistence.*;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "op_consultations", uniqueConstraints = {
+    @UniqueConstraint(name = "uk_consultation_opid", columnNames = "opid")
+})
+public class OpConsultation {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "patient_id", nullable = false)
+    private Patient patient;
+
+    @Column(nullable = false, unique = true, length = 32)
+    private String opid;
+
+    @Column(nullable = false)
+    private LocalDate registrationDate;
+
+    @Column(nullable = false)
+    private String patientType;
+
+    @Column(nullable = false)
+    private String specialization;
+
+    @Column(nullable = false)
+    private String doctor;
+
+    @Column(nullable = false)
+    private String unitName;
+
+    private String feeType;
+    private String caseType;
+
+    @Column(length = 16)
+    private String registrationType;
+
+    @Column(length = 16)
+    private String dataSource;
+
+    @Column(nullable = false)
+    private LocalDateTime createdAt;
+
+    @PrePersist
+    void beforeInsert() {
+        if (registrationDate == null) registrationDate = LocalDate.now();
+        if (dataSource == null) dataSource = "ACTUAL";
+        if (createdAt == null) createdAt = LocalDateTime.now();
+    }
+
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    public Patient getPatient() { return patient; }
+    public void setPatient(Patient patient) { this.patient = patient; }
+
+    public String getOpid() { return opid; }
+    public void setOpid(String opid) { this.opid = opid; }
+
+    public LocalDate getRegistrationDate() { return registrationDate; }
+    public void setRegistrationDate(LocalDate registrationDate) { this.registrationDate = registrationDate; }
+
+    public String getPatientType() { return patientType; }
+    public void setPatientType(String patientType) { this.patientType = patientType; }
+
+    public String getSpecialization() { return specialization; }
+    public void setSpecialization(String specialization) { this.specialization = specialization; }
+
+    public String getDoctor() { return doctor; }
+    public void setDoctor(String doctor) { this.doctor = doctor; }
+
+    public String getUnitName() { return unitName; }
+    public void setUnitName(String unitName) { this.unitName = unitName; }
+
+    public String getFeeType() { return feeType; }
+    public void setFeeType(String feeType) { this.feeType = feeType; }
+
+    public String getCaseType() { return caseType; }
+    public void setCaseType(String caseType) { this.caseType = caseType; }
+
+    public String getRegistrationType() { return registrationType; }
+    public void setRegistrationType(String registrationType) { this.registrationType = registrationType; }
+
+    public String getDataSource() { return dataSource; }
+    public void setDataSource(String dataSource) { this.dataSource = dataSource; }
+
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+}

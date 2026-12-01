@@ -1,0 +1,733 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Activity,
+  BarChart3,
+  CalendarDays,
+  ChevronDown,
+  ChevronUp,
+  HeartPulse,
+  Layers,
+  Menu,
+  Printer,
+  RotateCcw,
+  Save,
+  Search,
+  UserCheck,
+  UserPlus,
+  Users
+} from 'lucide-react';
+import { getPatients, registerPatient, searchPatients } from './api';
+import BulkRegistration from './BulkRegistration';
+import IpModule from './IpModule';
+import OldRegistration from './OldRegistration';
+import Reports from './Reports';
+import {
+  caseTypes,
+  doctorsBySpecialization,
+  extractErrorMessage,
+  feeTypes,
+  formatPatientName,
+  getLatestConsultation,
+  patientTypes,
+  printOpTicket,
+  unitOptions
+} from './opUtils';
+
+const blank = {
+  title: 'Mr',
+  firstName: '',
+  middleName: '',
+  lastName: '',
+  age: '',
+  gender: 'Male',
+  dateOfBirth: '',
+  patientType: 'General',
+  specialization: 'General Medicine',
+  doctor: '',
+  unitName: 'Unit 1',
+  feeType: 'Cash',
+  caseType: 'New',
+  fatherName: '',
+  motherName: '',
+  mobileNumber: '',
+  religion: '',
+  address: '',
+  area: '',
+  city: '',
+  state: 'Telangana',
+  country: 'India',
+  remarks: ''
+};
+
+function Field({ label, required, children, wide = false }) {
+  return (
+    <div className={`field ${wide ? 'wide' : ''}`}>
+      <label>
+        {label}
+        {required && <b> *</b>}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+const pageMeta = {
+  register: {
+    crumb: 'New Registration',
+    title: 'Patient Registration',
+    subtitle: 'Register a new outpatient and generate PMRN & OPID.'
+  },
+  old: {
+    crumb: 'Old Registration',
+    title: 'Old Patient Registration',
+    subtitle: 'Search an existing patient and register a new OP consultation with PMRN unchanged.'
+  },
+  search: {
+    crumb: 'Search Patient',
+    title: 'Search Patient Records',
+    subtitle: 'Find existing patients by Name, PMRN, or OPID and review previous OP visits.'
+  },
+  reports: {
+    crumb: 'Reports',
+    title: 'OP Registration Reports',
+    subtitle: 'View total patient registrations including new and old OP visits.'
+  },
+  bulk: {
+    crumb: 'Bulk Registration',
+    title: 'Bulk Patient Registration',
+    subtitle: 'Generate random New and Old patients per specialization from the 100-patient DB pool.'
+  },
+  ip: {
+    crumb: 'Admissions Module',
+    title: 'Inpatient Admissions & Bed Management',
+    subtitle: 'Admit outpatients to wards, transfer beds, view available/occupied beds, and run IP reports.'
+  }
+};
+
+function App() {
+  const [form, setForm] = useState(blank);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [registered, setRegistered] = useState(null);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState([]);
+  const [totalPatients, setTotalPatients] = useState(0);
+  const [totalVisits, setTotalVisits] = useState(0);
+  const [tab, setTab] = useState('register');
+  const [oldPatient, setOldPatient] = useState(null);
+  const [expandedPatientId, setExpandedPatientId] = useState(null);
+
+  const refreshCounts = () => {
+    getPatients()
+      .then(r => {
+        const list = r.data || [];
+        setTotalPatients(list.length);
+        const visits = list.reduce(
+          (sum, p) => sum + (Array.isArray(p.consultations) && p.consultations.length > 0 ? p.consultations.length : 1),
+          0
+        );
+        setTotalVisits(visits);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshCounts();
+  }, []);
+
+  const update = e => setForm({ ...form, [e.target.name]: e.target.value });
+  const clear = () => {
+    setForm(blank);
+    setRegistered(null);
+    setNotice('Form cleared.');
+  };
+
+  const submit = async e => {
+    e.preventDefault();
+    if (form.specialization === 'Pediatrics' && Number(form.age) > 14) {
+      setRegistered(null);
+      setNotice('Pediatrics registration accepts patients up to 14 years of age only.');
+      return;
+    }
+    setBusy(true);
+    setNotice('');
+    setRegistered(null);
+    try {
+      const payload = { ...form, age: Number(form.age), dateOfBirth: form.dateOfBirth || null };
+      const { data } = await registerPatient(payload);
+      setRegistered(data);
+      refreshCounts();
+      setNotice('Patient registered successfully.');
+      setForm(blank);
+    } catch (err) {
+      setNotice(
+        extractErrorMessage(
+          err,
+          'Unable to register patient. Check that backend and Docker MySQL are running.'
+        )
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const search = async e => {
+    e.preventDefault();
+    setNotice('');
+    try {
+      const { data } = await searchPatients(query);
+      setResults(data);
+    } catch {
+      setNotice('Search failed. Check backend connection.');
+    }
+  };
+
+  const openOldRegistration = (patient = null) => {
+    setOldPatient(patient);
+    setTab('old');
+  };
+
+  const control = (name, label, opts) => (
+    <Field
+      label={label}
+      required={[
+        'firstName',
+        'lastName',
+        'age',
+        'patientType',
+        'specialization',
+        'doctor',
+        'unitName',
+        'address'
+      ].includes(name)}
+    >
+      {opts ? (
+        <select
+          name={name}
+          value={form[name]}
+          onChange={e => {
+            update(e);
+            if (name === 'specialization') {
+              setForm(f => ({ ...f, specialization: e.target.value, doctor: '' }));
+            }
+          }}
+        >
+          {opts.map(o => (
+            <option key={o}>{o}</option>
+          ))}
+        </select>
+      ) : (
+        <input name={name} value={form[name]} onChange={update} />
+      )}
+    </Field>
+  );
+
+  const meta = pageMeta[tab];
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-icon">
+            <HeartPulse size={23} />
+          </div>
+          <div>
+            <strong>CarePoint</strong>
+            <small>HOSPITAL SYSTEM</small>
+          </div>
+        </div>
+        <div className="nav-caption">MAIN MENU</div>
+        <button className="nav-item">
+          <Activity size={18} /> Dashboard
+        </button>
+        <button
+          className={`nav-item ${tab === 'register' || tab === 'search' ? 'active' : ''}`}
+          onClick={() => setTab('register')}
+        >
+          <UserPlus size={18} /> OP Registration
+        </button>
+        <button
+          className={`nav-item ${tab === 'old' ? 'active' : ''}`}
+          onClick={() => openOldRegistration(null)}
+        >
+          <UserCheck size={18} /> Old Registration
+        </button>
+        <button
+          className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
+          onClick={() => setTab('bulk')}
+        >
+          <Layers size={18} /> Bulk Registration
+        </button>
+        <button
+          className={`nav-item ${tab === 'reports' ? 'active' : ''}`}
+          onClick={() => setTab('reports')}
+        >
+          <BarChart3 size={18} /> Reports
+        </button>
+        <button
+          className={`nav-item ${tab === 'ip' ? 'active' : ''}`}
+          onClick={() => setTab('ip')}
+        >
+          <Users size={18} /> IP Registration
+        </button>
+        <button className="nav-item">
+          <CalendarDays size={18} /> Operation Theatre
+        </button>
+        <button className="nav-item">
+          <Activity size={18} /> Laboratory
+        </button>
+        <button className="nav-item">
+          <HeartPulse size={18} /> Blood Bank
+        </button>
+        <div className="sidebar-bottom">
+          <div className="avatar">A</div>
+          <div>
+            <b>Administrator</b>
+            <small>Hospital Admin</small>
+          </div>
+        </div>
+      </aside>
+
+      <main className="main">
+        <header className="topbar">
+          <div>
+            <span className="crumb">Hospital Management</span>
+            <span className="slash"> / </span>
+            <span className="crumb">{tab === 'ip' ? 'IP Registration' : 'OP Registration'}</span>
+            <span className="slash"> / </span>
+            <b>{meta.crumb}</b>
+          </div>
+          <div className="top-right">
+            <span className="online-dot"></span> System Online{' '}
+            <span className="date">
+              {new Date().toLocaleDateString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+              })}
+            </span>
+          </div>
+        </header>
+
+        <div className="content">
+          <div className="page-heading">
+            <div>
+              <div className="eyebrow">
+                {tab === 'ip' ? 'INPATIENT DEPARTMENT' : 'OUTPATIENT DEPARTMENT'}
+              </div>
+              <h1>{meta.title}</h1>
+              <p>{meta.subtitle}</p>
+            </div>
+            <div className="heading-icon">
+              {tab === 'old' ? (
+                <UserCheck size={25} />
+              ) : tab === 'search' ? (
+                <Search size={25} />
+              ) : tab === 'reports' ? (
+                <BarChart3 size={25} />
+              ) : tab === 'bulk' ? (
+                <Layers size={25} />
+              ) : tab === 'ip' ? (
+                <Users size={25} />
+              ) : (
+                <UserPlus size={25} />
+              )}
+            </div>
+          </div>
+
+          {tab !== 'ip' && (
+            <div className="stats">
+              <div className="stat">
+                <div className="stat-icon blue">
+                  <Users />
+                </div>
+                <div>
+                  <small>Registered patients</small>
+                  <strong>{totalPatients}</strong>
+                </div>
+              </div>
+              <div className="stat">
+                <div className="stat-icon green">
+                  <UserPlus />
+                </div>
+                <div>
+                  <small>Total OP consultations</small>
+                  <strong>{totalVisits}</strong>
+                </div>
+              </div>
+              <div className="stat">
+                <div className="stat-icon purple">
+                  <CalendarDays />
+                </div>
+                <div>
+                  <small>Registration date</small>
+                  <strong>{new Date().toLocaleDateString('en-IN')}</strong>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab !== 'ip' && (
+            <div className="tabs">
+              <button className={tab === 'register' ? 'selected' : ''} onClick={() => setTab('register')}>
+                <UserPlus size={16} /> New Registration
+              </button>
+              <button
+                className={tab === 'old' ? 'selected' : ''}
+                onClick={() => openOldRegistration(null)}
+              >
+                <UserCheck size={16} /> Old Registration
+              </button>
+              <button className={tab === 'search' ? 'selected' : ''} onClick={() => setTab('search')}>
+                <Search size={16} /> Search Patient
+              </button>
+              <button className={tab === 'bulk' ? 'selected' : ''} onClick={() => setTab('bulk')}>
+                <Layers size={16} /> Bulk Registration
+              </button>
+              <button className={tab === 'reports' ? 'selected' : ''} onClick={() => setTab('reports')}>
+                <BarChart3 size={16} /> Reports
+              </button>
+            </div>
+          )}
+
+          {tab !== 'old' && tab !== 'reports' && tab !== 'bulk' && tab !== 'ip' && notice && (
+            <div className={`notice ${registered ? 'success' : ''}`}>{notice}</div>
+          )}
+
+          {tab === 'register' && (
+            <form className="card form-card" onSubmit={submit}>
+              <div className="section-title">
+                <div className="section-icon">
+                  <Users size={18} />
+                </div>
+                <div>
+                  <h2>Patient identification</h2>
+                  <p>Unique registration numbers are generated after saving.</p>
+                </div>
+              </div>
+              <div className="id-row">
+                <div>
+                  <small>PMRN NUMBER</small>
+                  <strong>Generated on save</strong>
+                </div>
+                <div>
+                  <small>OPID NUMBER</small>
+                  <strong>Generated on save</strong>
+                </div>
+                <div>
+                  <small>REGISTRATION DATE</small>
+                  <strong>{new Date().toLocaleDateString('en-IN')}</strong>
+                </div>
+              </div>
+
+              <div className="section-title">
+                <div className="section-icon">
+                  <UserPlus size={18} />
+                </div>
+                <div>
+                  <h2>Personal information</h2>
+                  <p>Enter patient details as shown on the identity document.</p>
+                </div>
+              </div>
+              <div className="form-grid">
+                {control('title', 'Title', ['Mr', 'Mrs', 'Ms', 'Master', 'Baby', 'Dr'])}
+                {control('firstName', 'First name')}
+                {control('middleName', 'Middle name')}
+                {control('lastName', 'Last name')}
+                <Field label={form.specialization === 'Pediatrics' ? 'Age (years · max 14)' : 'Age (years)'} required>
+                  <input
+                    type="number"
+                    min="0"
+                    max={form.specialization === 'Pediatrics' ? 14 : 125}
+                    name="age"
+                    value={form.age}
+                    onChange={update}
+                  />
+                </Field>
+                {control('gender', 'Gender', ['Male', 'Female', 'Other'])}
+                <Field label="Date of birth">
+                  <input type="date" name="dateOfBirth" value={form.dateOfBirth} onChange={update} />
+                </Field>
+                {control('fatherName', "Father's name")}
+                {control('motherName', "Mother's name")}
+                {control('mobileNumber', 'Mobile number')}
+                {control('religion', 'Religion', [
+                  '',
+                  'Hindu',
+                  'Muslim',
+                  'Christian',
+                  'Other',
+                  'Prefer not to say'
+                ])}
+              </div>
+
+              <div className="section-title">
+                <div className="section-icon">
+                  <Activity size={18} />
+                </div>
+                <div>
+                  <h2>Consultation details</h2>
+                  <p>Select the outpatient service and assigned doctor.</p>
+                </div>
+              </div>
+              <div className="form-grid">
+                {control('patientType', 'Patient type', patientTypes)}
+                <Field label="Specialization" required>
+                  <select
+                    name="specialization"
+                    value={form.specialization}
+                    onChange={e =>
+                      setForm(f => ({ ...f, specialization: e.target.value, doctor: '' }))
+                    }
+                  >
+                    {Object.keys(doctorsBySpecialization).map(x => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Doctor" required>
+                  <select name="doctor" value={form.doctor} onChange={update}>
+                    <option value="">Select doctor</option>
+                    {(doctorsBySpecialization[form.specialization] || []).map(x => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </Field>
+                {control('unitName', 'Unit', unitOptions)}
+                {control('feeType', 'Fee type', feeTypes)}
+                {control('caseType', 'Case type', caseTypes)}
+              </div>
+
+              <div className="section-title">
+                <div className="section-icon">
+                  <Menu size={18} />
+                </div>
+                <div>
+                  <h2>Contact & address</h2>
+                  <p>Patient contact and residential information.</p>
+                </div>
+              </div>
+              <div className="form-grid">
+                <Field label="Address" required wide>
+                  <textarea
+                    name="address"
+                    rows="2"
+                    value={form.address}
+                    onChange={update}
+                    placeholder="House number, street and landmark"
+                  />
+                </Field>
+                {control('area', 'Area / locality')}
+                {control('city', 'City')}
+                {control('state', 'State')}
+                {control('country', 'Country')}
+                <Field label="Remarks / patient background" wide>
+                  <textarea
+                    name="remarks"
+                    rows="3"
+                    value={form.remarks}
+                    onChange={update}
+                    placeholder="Optional notes"
+                  />
+                </Field>
+              </div>
+
+              <div className="form-actions">
+                <button type="button" className="btn light" onClick={clear}>
+                  <RotateCcw size={16} /> Clear form
+                </button>
+                <button disabled={busy} className="btn primary">
+                  <Save size={16} />
+                  {busy ? 'Saving...' : 'Save registration'}
+                </button>
+              </div>
+
+              {registered && (
+                <div className="saved-ticket">
+                  <div>
+                    <b>Registration successful</b>
+                    <span>
+                      {registered.pmrn} · {registered.opid}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn outline"
+                    onClick={() => printOpTicket(registered, null, setNotice)}
+                  >
+                    <Printer size={16} /> Print OP ticket
+                  </button>
+                </div>
+              )}
+            </form>
+          )}
+
+          {tab === 'old' && (
+            <OldRegistration
+              initialPatient={oldPatient}
+              onConsultationCreated={() => {
+                refreshCounts();
+              }}
+            />
+          )}
+
+          {tab === 'bulk' && <BulkRegistration onGenerated={() => refreshCounts()} />}
+
+          {tab === 'reports' && <Reports />}
+
+          {tab === 'ip' && <IpModule />}
+
+          {tab === 'search' && (
+            <div className="card search-card">
+              <h2>Find patient</h2>
+              <p>Search using PMRN, OPID, patient name or mobile number.</p>
+              <form className="searchbar" onSubmit={search}>
+                <input
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder="Enter PMRN, OPID, name or mobile number"
+                />
+                <button className="btn primary">
+                  <Search size={16} /> Search
+                </button>
+              </form>
+
+              {results.length > 0 ? (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>PMRN / Latest OPID</th>
+                        <th>Patient name</th>
+                        <th>Age / Gender</th>
+                        <th>Doctor</th>
+                        <th>OP Visits</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {results.map(p => {
+                        const latest = getLatestConsultation(p);
+                        const visits = p.consultations || [];
+                        const isExpanded = expandedPatientId === p.id;
+                        return (
+                          <React.Fragment key={p.id}>
+                            <tr>
+                              <td>
+                                <b>{p.pmrn}</b>
+                                <small>{latest?.opid || p.opid}</small>
+                              </td>
+                              <td>
+                                {formatPatientName(p)}
+                                <small>{p.mobileNumber || '—'}</small>
+                              </td>
+                              <td>
+                                {p.age} / {p.gender}
+                              </td>
+                              <td>
+                                {latest?.doctor || p.doctor}
+                                <small>{latest?.specialization || p.specialization}</small>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="badge-btn"
+                                  onClick={() =>
+                                    setExpandedPatientId(isExpanded ? null : p.id)
+                                  }
+                                >
+                                  {visits.length || 1}{' '}
+                                  {(visits.length || 1) === 1 ? 'visit' : 'visits'}{' '}
+                                  {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                                </button>
+                              </td>
+                              <td>
+                                <div className="row-actions">
+                                  <button
+                                    type="button"
+                                    className="btn outline btn-sm"
+                                    onClick={() => openOldRegistration(p)}
+                                  >
+                                    <UserCheck size={14} /> Old Reg
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    onClick={() => printOpTicket(p, latest, setNotice)}
+                                    title="Print latest OP ticket"
+                                  >
+                                    <Printer size={17} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                            {isExpanded && visits.length > 0 && (
+                              <tr className="visits-subrow">
+                                <td colSpan="6">
+                                  <div className="subtable-wrap">
+                                    <strong>All OP Visits for {p.pmrn}</strong>
+                                    <table>
+                                      <thead>
+                                        <tr>
+                                          <th>OPID</th>
+                                          <th>Date</th>
+                                          <th>Type</th>
+                                          <th>Specialization</th>
+                                          <th>Doctor</th>
+                                          <th>Unit</th>
+                                          <th>Fee / Case</th>
+                                          <th></th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {visits.map(v => (
+                                          <tr key={v.id || v.opid}>
+                                            <td><b>{v.opid}</b></td>
+                                            <td>{v.registrationDate}</td>
+                                            <td>{v.patientType}</td>
+                                            <td>{v.specialization}</td>
+                                            <td>{v.doctor}</td>
+                                            <td>{v.unitName}</td>
+                                            <td>
+                                              {v.feeType || '—'} / {v.caseType || '—'}
+                                            </td>
+                                            <td>
+                                              <button
+                                                type="button"
+                                                className="icon-btn"
+                                                onClick={() => printOpTicket(p, v, setNotice)}
+                                                title="Print OP ticket"
+                                              >
+                                                <Printer size={15} />
+                                              </button>
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="empty">No results yet. Enter a search term above.</div>
+              )}
+            </div>
+          )}
+
+          <footer>
+            CarePoint Hospital Management System <span>OP Registration · Development build</span>
+          </footer>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default App;
