@@ -59,6 +59,12 @@ export const deleteIpBed = bedId => api.delete(`/ip/management/beds/${bedId}`);
 export const getBulkIpSummary = () => api.get('/ip/bulk-admissions/summary');
 export const generateBulkIpAdmissions = data =>
   api.post('/ip/bulk-admissions/generate', data);
+export const getBulkInvestigationSummary = (params = {}) =>
+  api.get('/bulk-investigations/summary', { params });
+export const generateBulkInvestigations = data =>
+  api.post('/bulk-investigations/generate', data);
+export const getRecentBulkInvestigations = (params = {}) =>
+  api.get('/bulk-investigations/recent', { params });
 
 // Central Laboratory Masters
 export const getLabDepartments = (params = {}) => api.get('/lab/departments', { params });

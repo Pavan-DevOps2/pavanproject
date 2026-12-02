@@ -289,7 +289,7 @@ public class OpBillingService {
         );
     }
 
-    private String nextBillNo(LocalDate date) {
+    public String nextBillNo(LocalDate date) {
         String prefix = "OPB-" + date.format(DATE_FMT);
         int nextSeq = billRepository.findMaxBillNoByPrefix(prefix)
             .map(max -> Integer.parseInt(max.substring(prefix.length())) + 1)

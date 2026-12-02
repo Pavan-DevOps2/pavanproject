@@ -7,9 +7,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
+    @Query("select distinct o.opid from LabOrder o where o.encounterType = 'OP' and o.opid is not null")
+    List<String> findDistinctOpidsWithOrders();
+
+    @Query("select distinct o.ipid from LabOrder o where o.encounterType = 'IP' and o.ipid is not null")
+    List<String> findDistinctIpidsWithOrders();
     @Query("select max(o.labOrderNo) from LabOrder o where o.labOrderNo like concat(:prefix, '%')")
     Optional<String> findMaxOrderNoByPrefix(@Param("prefix") String prefix);
 

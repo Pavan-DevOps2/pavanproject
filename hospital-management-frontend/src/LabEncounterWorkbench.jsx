@@ -46,6 +46,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
+  const [billingStatusFilter, setBillingStatusFilter] = useState('BILLED');
 
   const [activeOrder, setActiveOrder] = useState(null);
   const [activeOrderTest, setActiveOrderTest] = useState(null);
@@ -69,16 +70,17 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
     nextSize = pageSize,
     nextSearch = search,
     nextStatus = statusFilter,
-    nextPriority = priorityFilter
+    nextPriority = priorityFilter,
+    nextBillingStatus = billingStatusFilter
   ) => {
     setLoading(true);
     try {
       const params = {
         encounterType,
-        billingStatus: 'BILLED',
         page: nextPage - 1,
         size: nextSize
       };
+      if (nextBillingStatus) params.billingStatus = nextBillingStatus;
       if (nextSearch.trim()) params.search = nextSearch.trim();
       if (nextStatus) params.status = nextStatus;
       if (nextPriority) params.priority = nextPriority;
@@ -99,8 +101,9 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
     setSearch('');
     setStatusFilter('');
     setPriorityFilter('');
+    setBillingStatusFilter('BILLED');
     setPage(1);
-    loadQueue(1, pageSize, '', '', '');
+    loadQueue(1, pageSize, '', '', '', 'BILLED');
   }, [encounterType]);
 
   useEffect(() => {
@@ -366,6 +369,20 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
             <option value="">All Priority</option>
             <option value="STAT">STAT</option>
             <option value="ROUTINE">ROUTINE</option>
+          </select>
+          <select
+            value={billingStatusFilter}
+            onChange={e => {
+              const next = e.target.value;
+              setBillingStatusFilter(next);
+              setPage(1);
+              loadQueue(1, pageSize, search, statusFilter, priorityFilter, next);
+            }}
+            style={{ maxWidth: 165 }}
+          >
+            <option value="BILLED">Billed Queue</option>
+            <option value="FREE">Bulk Free (Auto)</option>
+            <option value="">All Billing Types</option>
           </select>
           <button type="submit" className="btn primary" disabled={loading}>
             <Search size={15} /> {loading ? 'Loading...' : 'Search'}

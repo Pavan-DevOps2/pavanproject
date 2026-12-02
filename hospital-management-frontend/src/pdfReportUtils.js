@@ -509,3 +509,82 @@ export function exportBillingReceiptPdf({
   }
   printPdfDoc(doc, onPopupBlocked);
 }
+
+function safeParseSensitivity(jsonStr) {
+  if (!jsonStr) return [];
+  try {
+    const parsed = JSON.parse(jsonStr);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function exportLabOrderTestPdf({
+  order,
+  ot,
+  action = 'print',
+  onPopupBlocked = null
+}) {
+  if (!order || !ot) return;
+  const isIp = order.encounterType === 'IP';
+  const visitRef = isIp
+    ? `${order.ipid || '-'} (${order.wardName || '-'} / ${order.bedNumber || '-'})`
+    : order.opid || '-';
+
+  exportLabReportPdf({
+    action,
+    filename: `${(order.labOrderNo || 'lab').toLowerCase()}-${(ot.testCode || 'test').toLowerCase()}.pdf`,
+    template: {
+      templateName: ot.templateName,
+      templateType: ot.templateType,
+      headerNote: ot.headerNote,
+      footerDisclaimer: ot.footerDisclaimer,
+      signatoryTitle: ot.signatoryTitle
+    },
+    test: {
+      testName: ot.testName,
+      departmentName: ot.departmentName,
+      defaultSampleName: ot.sampleName || 'Specimen'
+    },
+    patient: {
+      name: order.patientName,
+      pmrn: order.pmrn,
+      opid: visitRef,
+      ageSex: `${order.age ?? '-'}${order.ageUnit || 'Y'} / ${order.gender || '-'}`,
+      doctorName: order.orderingDoctor || '-',
+      collectedAt: ot.collectedAt?.replace('T', ' ').slice(0, 16) || '-',
+      reportedAt: ot.verifiedAt?.replace('T', ' ').slice(0, 16) || '-'
+    },
+    rows: (ot.values || []).map(v => [
+      v.groupHeader ? `${v.parameterName} (${v.groupHeader})` : v.parameterName,
+      v.resultValue || '-',
+      v.unit || '-',
+      v.referenceRange || '-',
+      v.abnormalFlag || 'NORMAL'
+    ]),
+    narrativeText: [
+      ot.descriptiveFindings ? `Findings:\n${ot.descriptiveFindings}` : '',
+      ot.descriptiveImpression ? `\nImpression:\n${ot.descriptiveImpression}` : '',
+      ot.pathologistNote ? `\nComments:\n${ot.pathologistNote}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    cultureInfo:
+      ot.templateType === 'CULTURE'
+        ? {
+            organism: ot.cultureOrganism || 'No pathogenic organism isolated',
+            colonyCount: ot.cultureColonyCount || '-',
+            antibiotics: safeParseSensitivity(ot.sensitivityJson).map(a => [
+              a.antibiotic,
+              a.sensitivity
+            ])
+          }
+        : null,
+    verification: {
+      verifiedBy: ot.verifiedBy,
+      status: ot.status
+    },
+    onPopupBlocked
+  });
+}

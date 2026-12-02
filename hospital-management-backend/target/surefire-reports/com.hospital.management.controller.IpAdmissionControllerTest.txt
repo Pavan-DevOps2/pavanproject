@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.hospital.management.controller.IpAdmissionControllerTest
 -------------------------------------------------------------------------------
-Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.835 s -- in com.hospital.management.controller.IpAdmissionControllerTest
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.934 s -- in com.hospital.management.controller.IpAdmissionControllerTest

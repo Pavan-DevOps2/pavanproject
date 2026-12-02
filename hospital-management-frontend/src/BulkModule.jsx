@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Sparkles, Users } from 'lucide-react';
+import { FlaskConical, Sparkles, Users } from 'lucide-react';
+import BulkInvestigationScreen from './BulkInvestigationScreen';
 import BulkIpRegistrationScreen from './BulkIpRegistrationScreen';
 import BulkRegistration from './BulkRegistration';
 
@@ -21,12 +22,30 @@ export default function BulkModule({ opDepartments = [], onOpGenerated }) {
         >
           <Sparkles size={16} /> Bulk IP Registration
         </button>
+        <button
+          className={bulkTab === 'bulkOpInv' ? 'selected' : ''}
+          onClick={() => setBulkTab('bulkOpInv')}
+        >
+          <FlaskConical size={16} /> Bulk OP Investigations
+        </button>
+        <button
+          className={bulkTab === 'bulkIpInv' ? 'selected' : ''}
+          onClick={() => setBulkTab('bulkIpInv')}
+        >
+          <FlaskConical size={16} /> Bulk IP Investigations
+        </button>
       </div>
 
       {bulkTab === 'bulkOp' && (
         <BulkRegistration opDepartments={opDepartments} onGenerated={onOpGenerated} />
       )}
       {bulkTab === 'bulkIp' && <BulkIpRegistrationScreen />}
+      {bulkTab === 'bulkOpInv' && (
+        <BulkInvestigationScreen key="bulk-op-inv" scope="OP" opDepartments={opDepartments} />
+      )}
+      {bulkTab === 'bulkIpInv' && (
+        <BulkInvestigationScreen key="bulk-ip-inv" scope="IP" opDepartments={opDepartments} />
+      )}
     </div>
   );
 }

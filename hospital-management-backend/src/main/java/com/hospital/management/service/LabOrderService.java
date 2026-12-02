@@ -44,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -52,6 +53,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 public class LabOrderService {
@@ -242,6 +244,162 @@ public class LabOrderService {
         }
 
         return toOrderResponse(orderRepository.findDetailedById(savedOrder.getId()).orElse(savedOrder));
+    }
+
+    /**
+     * Creates a bulk-free lab order that bypasses sample collection and populates
+     * verified normal-range results so reports are immediately printable.
+     */
+    @Transactional
+    public LabOrderResponse createAutoVerifiedFreeOrder(
+        String encounterType,
+        Patient patient,
+        OpConsultation consultation,
+        IpAdmission admission,
+        String orderingDoctor,
+        String billRefNo,
+        String enteredBy,
+        String verifiedBy,
+        List<Long> testIds
+    ) {
+        String encounter = normalizeEncounter(encounterType);
+        LocalDateTime now = LocalDateTime.now();
+        LabOrder order = new LabOrder();
+        order.setLabOrderNo(nextOrderNo(encounter, now.toLocalDate()));
+        order.setEncounterType(encounter);
+        order.setPatient(patient);
+        order.setPmrn(patient.getPmrn());
+        order.setConsultation(consultation);
+        order.setOpid(consultation != null ? consultation.getOpid() : patient.getOpid());
+        order.setIpAdmission(admission);
+        order.setIpid(admission != null ? admission.getIpid() : null);
+        order.setWardName(admission != null ? admission.getWardName() : null);
+        order.setBedNumber(admission != null ? admission.getBedNumber() : null);
+        order.setOrderingDoctor(orderingDoctor);
+        order.setOrderDateTime(now);
+        order.setPriority("ROUTINE");
+        order.setBillingStatus("FREE");
+        order.setBillRefNo(trimToNull(billRefNo));
+        order.setStatus("VERIFIED");
+        order.setNotes("Bulk Free Auto-Processed");
+
+        LabOrder savedOrder = orderRepository.save(order);
+        int ageDays = toAgeDays(patient.getAge(), patient.getAgeUnit());
+        String patientGender = patient.getGender();
+        String effEnteredBy = trimToNull(enteredBy) != null ? enteredBy.trim() : "Auto-Analyzer (Bulk Free)";
+        String effVerifiedBy = trimToNull(verifiedBy) != null ? verifiedBy.trim() : "Consultant Pathologist";
+
+        List<LabOrderResponse.LabOrderTestDto> testDtos = new ArrayList<>();
+        for (Long testId : testIds) {
+            LabTest test = testRepository.findDetailedById(testId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lab test not found: " + testId));
+
+            LabOrderTest ot = buildOrderTestSnapshot(savedOrder, test);
+            ot.setChargedToIp(false);
+            ot.setCollectedAt(now);
+            ot.setEnteredAt(now);
+            ot.setEnteredBy(effEnteredBy);
+            ot.setVerifiedAt(now);
+            ot.setVerifiedBy(effVerifiedBy);
+            ot.setStatus("VERIFIED");
+
+            if ("CULTURE".equalsIgnoreCase(ot.getTestTypeSnapshot()) || "CULTURE".equalsIgnoreCase(ot.getTemplateTypeSnapshot())) {
+                ot.setCultureOrganism("No pathogenic organism isolated");
+                ot.setCultureColonyCount("No significant growth after 48 hours of aerobic incubation");
+                ot.setPathologistNote("Sterile culture. Correlate clinically.");
+            } else if ("DESCRIPTIVE".equalsIgnoreCase(ot.getTestTypeSnapshot()) || "DESCRIPTIVE".equalsIgnoreCase(ot.getTemplateTypeSnapshot())) {
+                ot.setDescriptiveFindings("Routine examination performed. Architecture and morphology are within normal physiological limits.");
+                ot.setDescriptiveImpression("Normal study - no significant abnormality detected.");
+                ot.setPathologistNote("Auto-processed normal report.");
+            } else {
+                ot.setPathologistNote("All parameters within normal reference limits.");
+            }
+
+            LabOrderTest savedOt = orderTestRepository.save(ot);
+            savedOt.setSampleBarcode("AUTO-" + String.format("%06d", savedOt.getId()));
+            savedOt = orderTestRepository.save(savedOt);
+
+            List<LabResultValue> resultRows = buildResultValueRows(savedOt, test, ageDays, patientGender);
+            for (LabResultValue rv : resultRows) {
+                rv.setResultValue(generateNormalResultValue(rv));
+                rv.setAbnormalFlag("NORMAL");
+            }
+            List<LabResultValue> savedRows = resultRows.isEmpty() ? List.of() : resultValueRepository.saveAll(resultRows);
+            testDtos.add(LabOrderResponse.LabOrderTestDto.from(savedOt, savedRows));
+        }
+
+        return LabOrderResponse.from(savedOrder, testDtos);
+    }
+
+    private String generateNormalResultValue(LabResultValue rv) {
+        String type = rv.getDataTypeSnapshot() != null ? rv.getDataTypeSnapshot().trim().toUpperCase() : "NUMERIC";
+        if ("DROPDOWN".equals(type) || "BOOLEAN".equals(type)) {
+            return pickNormalOptionValue(rv.getAllowedOptionsSnapshot(), rv.getReferenceRangeSnapshot());
+        }
+        if ("TEXT".equals(type)) {
+            String ref = trimToNull(rv.getReferenceRangeSnapshot());
+            if (ref != null && ref.length() <= 40 && !ref.contains("-")) {
+                return ref;
+            }
+            return "Normal";
+        }
+        BigDecimal low = rv.getNormalLowSnapshot();
+        BigDecimal high = rv.getNormalHighSnapshot();
+        if (low != null && high != null) {
+            return randomNumericWithin(low, high);
+        }
+        if (low == null && high != null) {
+            BigDecimal safeLow = high.multiply(new BigDecimal("0.20"));
+            BigDecimal safeHigh = high.multiply(new BigDecimal("0.75"));
+            return randomNumericWithin(safeLow, safeHigh);
+        }
+        if (low != null) {
+            BigDecimal safeHigh = low.multiply(new BigDecimal("1.25"));
+            return randomNumericWithin(low, safeHigh);
+        }
+        String ref = trimToNull(rv.getReferenceRangeSnapshot());
+        return ref != null && ref.length() <= 30 ? ref : "Normal";
+    }
+
+    private String randomNumericWithin(BigDecimal low, BigDecimal high) {
+        if (high.compareTo(low) <= 0) {
+            return low.stripTrailingZeros().toPlainString();
+        }
+        double span = high.doubleValue() - low.doubleValue();
+        double min = low.doubleValue() + span * 0.18;
+        double max = high.doubleValue() - span * 0.18;
+        double picked = min < max ? ThreadLocalRandom.current().nextDouble(min, max) : (low.doubleValue() + high.doubleValue()) / 2.0;
+        int scale = span >= 100 ? 0 : (span >= 5 ? 1 : 2);
+        BigDecimal val = BigDecimal.valueOf(picked).setScale(scale, RoundingMode.HALF_UP);
+        if (val.compareTo(low) < 0) val = low;
+        if (val.compareTo(high) > 0) val = high;
+        return val.stripTrailingZeros().toPlainString();
+    }
+
+    private String pickNormalOptionValue(String allowedOptions, String referenceRange) {
+        if (allowedOptions != null && !allowedOptions.isBlank()) {
+            String[] opts = allowedOptions.split(",");
+            List<String> preferred = List.of("negative", "non-reactive", "normal", "clear", "absent", "nil", "no growth", "false");
+            for (String keyword : preferred) {
+                for (String opt : opts) {
+                    if (opt.trim().toLowerCase().contains(keyword)) {
+                        return opt.trim();
+                    }
+                }
+            }
+            if (referenceRange != null && !referenceRange.isBlank()) {
+                for (String opt : opts) {
+                    if (referenceRange.toLowerCase().contains(opt.trim().toLowerCase())) {
+                        return opt.trim();
+                    }
+                }
+            }
+            return opts[0].trim();
+        }
+        if (referenceRange != null && !referenceRange.isBlank()) {
+            return referenceRange.trim();
+        }
+        return "Negative";
     }
 
     @Transactional
