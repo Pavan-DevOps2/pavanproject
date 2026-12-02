@@ -29,10 +29,11 @@ public class ReportController {
         @RequestParam(required = false) String unitName,
         @RequestParam(required = false) String feeType,
         @RequestParam(required = false) String caseType,
+        @RequestParam(required = false) String address,
         @RequestParam(defaultValue = "specialization") String groupBy
     ) {
         return reportService.getRegistrationReport(
-            type, source, fromDate, toDate, specialization, doctor, patientType, unitName, feeType, caseType, groupBy
+            type, source, fromDate, toDate, specialization, doctor, patientType, unitName, feeType, caseType, address, groupBy
         );
     }
 }

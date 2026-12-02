@@ -11,7 +11,8 @@ import {
   UserCheck,
   Users
 } from 'lucide-react';
-import { fetchRegistrationReport, getOpDepartments } from './api';
+import { fetchRegistrationReport, getAddresses, getOpDepartments } from './api';
+import AddressFilterInput from './AddressFilterInput';
 import {
   buildDoctorsMap,
   caseTypes,
@@ -20,6 +21,7 @@ import {
   formatAgeDisplay,
   formatDateTime,
   formatMoney,
+  formatRecordAddress,
   getTodayIso,
   patientTypes,
   unitOptions
@@ -56,12 +58,14 @@ const createInitialFilters = () => {
     patientType: '',
     unitName: '',
     feeType: '',
-    caseType: ''
+    caseType: '',
+    address: ''
   };
 };
 
 export default function Reports({ opDepartments: propDepts = [] }) {
   const [departments, setDepartments] = useState(propDepts);
+  const [savedAddresses, setSavedAddresses] = useState([]);
   const [sourceFilter, setSourceFilter] = useState('ALL');
   const [filters, setFilters] = useState(createInitialFilters);
   const [report, setReport] = useState(null);
@@ -77,6 +81,12 @@ export default function Reports({ opDepartments: propDepts = [] }) {
         .catch(() => {});
     }
   }, [propDepts]);
+
+  useEffect(() => {
+    getAddresses(true, true)
+      .then(({ data }) => setSavedAddresses(data || []))
+      .catch(() => {});
+  }, []);
 
   const doctorsMap = useMemo(() => buildDoctorsMap(departments), [departments]);
 
@@ -100,6 +110,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
       if (nextFilters.unitName) params.unitName = nextFilters.unitName;
       if (nextFilters.feeType) params.feeType = nextFilters.feeType;
       if (nextFilters.caseType) params.caseType = nextFilters.caseType;
+      if (nextFilters.address?.trim()) params.address = nextFilters.address.trim();
 
       const { data } = await fetchRegistrationReport(params);
       setReport(data);
@@ -425,6 +436,20 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                 ))}
               </select>
             </div>
+
+            <div className="field">
+              <label>Address</label>
+              <AddressFilterInput
+                value={filters.address}
+                savedAddresses={savedAddresses}
+                onChange={val => setFilters(prev => ({ ...prev, address: val }))}
+                onSelect={selected => {
+                  const next = { ...filters, address: selected };
+                  setFilters(next);
+                  loadReport(sourceFilter, next);
+                }}
+              />
+            </div>
           </div>
 
           <div className="form-actions report-actions">
@@ -524,6 +549,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                       <th>Patient type</th>
                       <th>Specialization / Doctor</th>
                       <th>Unit</th>
+                      <th>Address</th>
                       <th>Fee / Case</th>
                     </tr>
                   </thead>
@@ -566,6 +592,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                           <small>{r.doctor}</small>
                         </td>
                         <td>{r.unitName}</td>
+                        <td>{formatRecordAddress(r)}</td>
                         <td>
                           {r.feeType || '—'} · Net ₹{formatMoney(r.netAmount)}
                           <small>

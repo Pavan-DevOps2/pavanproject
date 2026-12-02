@@ -229,3 +229,19 @@ export function printOpTicket(patient, consultation = null, onPopupBlocked = nul
   );
   w.document.close();
 }
+
+export function formatRecordAddress(record) {
+  if (!record) return '—';
+  const parts = [
+    record.address,
+    record.locality || record.area,
+    record.village,
+    record.mandal,
+    record.district || record.city,
+    record.state,
+    record.pin
+  ]
+    .map(v => (v == null ? '' : String(v).trim()))
+    .filter(Boolean);
+  return parts.length > 0 ? Array.from(new Set(parts)).join(', ') : '—';
+}

@@ -101,8 +101,9 @@ public class IpAdmissionController {
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
         @RequestParam(defaultValue = "DEPT_WISE") String classification,
         @RequestParam(defaultValue = "DETAIL") String viewMode,
-        @RequestParam(required = false) List<String> departments
+        @RequestParam(required = false) List<String> departments,
+        @RequestParam(required = false) String address
     ) {
-        return ipReportService.generateReport(fromDate, toDate, classification, viewMode, departments);
+        return ipReportService.generateReport(fromDate, toDate, classification, viewMode, departments, address);
     }
 }

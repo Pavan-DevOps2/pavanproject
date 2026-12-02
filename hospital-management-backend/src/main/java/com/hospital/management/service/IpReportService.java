@@ -2,6 +2,7 @@ package com.hospital.management.service;
 
 import com.hospital.management.dto.IpAdmissionResponse;
 import com.hospital.management.dto.IpReportResponse;
+import com.hospital.management.entity.Address;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.repository.IpAdmissionRepository;
 import org.springframework.stereotype.Service;
@@ -10,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -32,8 +34,21 @@ public class IpReportService {
         String viewMode,
         List<String> departments
     ) {
+        return generateReport(fromDate, toDate, classification, viewMode, departments, null);
+    }
+
+    @Transactional(readOnly = true)
+    public IpReportResponse generateReport(
+        LocalDate fromDate,
+        LocalDate toDate,
+        String classification,
+        String viewMode,
+        List<String> departments,
+        String address
+    ) {
         String normClass = normalizeClassification(classification);
         String normView = "SUMMARY".equalsIgnoreCase(viewMode) ? "SUMMARY" : "DETAIL";
+        List<String> addressTokens = splitAddressTokens(address);
 
         LocalDateTime fromDt = fromDate != null ? fromDate.atStartOfDay() : null;
         LocalDateTime toDt = toDate != null ? toDate.atTime(LocalTime.MAX) : null;
@@ -52,6 +67,7 @@ public class IpReportService {
                 || deptFilter.contains(safeLower(a.getSpecialization()))
                 || deptFilter.contains(safeLower(a.getSubDepartment())))
             .filter(a -> matchesClassificationFilter(a, normClass))
+            .filter(a -> matchesAddressFilter(a, addressTokens))
             .map(IpAdmissionResponse::from)
             .toList();
 
@@ -96,10 +112,69 @@ public class IpReportService {
             case "DISCHARGE_PATIENTS", "SUB_DEPT_DISCHARGES" -> "DISCHARGED".equals(a.getStatus());
             case "ON_BED_STATUS", "WARD_WISE_ON_BED" -> "ADMITTED".equals(a.getStatus());
             case "NEW_BORN" -> "NEWBORN".equalsIgnoreCase(a.getAdmissionType())
-                || (a.getPatient().getAge() != null && a.getPatient().getAge() == 0)
-                || "Baby".equalsIgnoreCase(a.getPatient().getTitle());
+                || (a.getPatient() != null && a.getPatient().getAge() != null && a.getPatient().getAge() == 0)
+                || (a.getPatient() != null && "Baby".equalsIgnoreCase(a.getPatient().getTitle()));
             default -> true;
         };
+    }
+
+    private List<String> splitAddressTokens(String address) {
+        if (address == null || address.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(address.split(","))
+            .map(String::trim)
+            .filter(s -> !s.isEmpty())
+            .map(String::toLowerCase)
+            .toList();
+    }
+
+    private boolean matchesAddressFilter(IpAdmission a, List<String> addressTokens) {
+        if (addressTokens.isEmpty()) {
+            return true;
+        }
+        for (String addressNeedle : addressTokens) {
+            if (!matchesAddressToken(a, addressNeedle)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean matchesAddressToken(IpAdmission a, String addressNeedle) {
+        if (containsIgnoreCase(a.getAddress(), addressNeedle)
+            || containsIgnoreCase(a.getArea(), addressNeedle)
+            || containsIgnoreCase(a.getCity(), addressNeedle)
+            || containsIgnoreCase(a.getState(), addressNeedle)
+            || containsIgnoreCase(a.getCountry(), addressNeedle)) {
+            return true;
+        }
+        if (a.getPatient() == null) {
+            return false;
+        }
+        if (containsIgnoreCase(a.getPatient().getAddress(), addressNeedle)
+            || containsIgnoreCase(a.getPatient().getArea(), addressNeedle)
+            || containsIgnoreCase(a.getPatient().getCity(), addressNeedle)
+            || containsIgnoreCase(a.getPatient().getState(), addressNeedle)
+            || containsIgnoreCase(a.getPatient().getCountry(), addressNeedle)) {
+            return true;
+        }
+        Address addr = a.getPatient().getAddressRecord();
+        if (addr == null) {
+            return false;
+        }
+        return containsIgnoreCase(addr.getAddressLine(), addressNeedle)
+            || containsIgnoreCase(addr.getLocality(), addressNeedle)
+            || containsIgnoreCase(addr.getVillage(), addressNeedle)
+            || containsIgnoreCase(addr.getMandal(), addressNeedle)
+            || containsIgnoreCase(addr.getDistrict(), addressNeedle)
+            || containsIgnoreCase(addr.getState(), addressNeedle)
+            || containsIgnoreCase(addr.getCountry(), addressNeedle)
+            || containsIgnoreCase(addr.getPin(), addressNeedle);
+    }
+
+    private boolean containsIgnoreCase(String value, String needle) {
+        return value != null && value.toLowerCase().contains(needle);
     }
 
     private Function<IpAdmissionResponse, String> groupExtractor(String classification) {

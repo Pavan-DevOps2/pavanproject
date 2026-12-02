@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart3, Download, Printer, RotateCcw } from 'lucide-react';
-import { fetchIpReport } from './api';
+import { fetchIpReport, getAddresses } from './api';
+import AddressFilterInput from './AddressFilterInput';
 import { extractErrorMessage, getTodayIso } from './opUtils';
 
 const CLASSIFICATIONS = [
@@ -37,11 +38,19 @@ export default function IpReportsScreen() {
   const [toDate, setToDate] = useState(getTodayIso);
   const [classification, setClassification] = useState('DEPT_WISE');
   const [viewMode, setViewMode] = useState('DETAIL');
+  const [address, setAddress] = useState('');
+  const [savedAddresses, setSavedAddresses] = useState([]);
   const [checkAll, setCheckAll] = useState(true);
   const [selectedDepts, setSelectedDepts] = useState([]);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    getAddresses(true, true)
+      .then(({ data }) => setSavedAddresses(data || []))
+      .catch(() => {});
+  }, []);
 
   const runReport = async (overrides = {}) => {
     setLoading(true);
@@ -55,8 +64,10 @@ export default function IpReportsScreen() {
       };
       const fDate = overrides.fromDate ?? fromDate;
       const tDate = overrides.toDate ?? toDate;
+      const activeAddress = (overrides.address ?? address).trim();
       if (fDate) params.fromDate = fDate;
       if (tDate) params.toDate = tDate;
+      if (activeAddress) params.address = activeAddress;
       if (!activeCheckAll && activeDepts.length > 0) {
         params.departments = activeDepts.join(',');
       }
@@ -95,6 +106,7 @@ export default function IpReportsScreen() {
     setToDate(todayIso);
     setClassification('DEPT_WISE');
     setViewMode('DETAIL');
+    setAddress('');
     setCheckAll(true);
     setSelectedDepts([]);
     runReport({
@@ -102,6 +114,7 @@ export default function IpReportsScreen() {
       toDate: todayIso,
       classification: 'DEPT_WISE',
       viewMode: 'DETAIL',
+      address: '',
       checkAll: true,
       selectedDepts: []
     });
@@ -253,6 +266,16 @@ export default function IpReportsScreen() {
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="field">
+              <label>Address</label>
+              <AddressFilterInput
+                value={address}
+                savedAddresses={savedAddresses}
+                onChange={setAddress}
+                onSelect={selected => runReport({ address: selected })}
+                onEnter={() => runReport()}
+              />
             </div>
           </div>
 
@@ -432,8 +455,8 @@ export default function IpReportsScreen() {
                         <small>{r.bedNumber}</small>
                       </td>
                       <td>
-                        {r.city || '—'}, {r.state || '—'}
-                        <small>{r.country || '—'}</small>
+                        {[r.area, r.city || '—', r.state || '—'].filter(Boolean).join(', ')}
+                        <small>{[r.address, r.country || '—'].filter(Boolean).join(' · ')}</small>
                       </td>
                     </tr>
                   ))}
