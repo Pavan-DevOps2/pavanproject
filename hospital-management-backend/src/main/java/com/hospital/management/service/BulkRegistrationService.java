@@ -43,7 +43,7 @@ public class BulkRegistrationService {
     private static final List<String> FEE_TYPES = List.of("Cash", "Credit", "Insurance", "Free");
     private static final List<String> OLD_CASE_TYPES = List.of("Follow-up", "Review");
 
-    private record GenerationSlot(String specialization, boolean isNew) {}
+    private record GenerationSlot(String specialization, boolean isNew, String gender) {}
 
     private static final String[] MALE_FIRST_NAMES = {
         "Aarav", "Vivaan", "Aditya", "Karthik", "Rohan", "Siddharth", "Vikram", "Nikhil", "Arjun", "Pranav",
@@ -201,20 +201,21 @@ public class BulkRegistrationService {
     @Transactional(readOnly = true)
     public BulkPoolSummaryResponse getPoolSummary() {
         List<BulkPatientPool> pool = poolRepository.findAll();
-        long systemCount = patientRepository.findByDataSource("SYSTEM").size();
-        long actualCount = patientRepository.findByDataSource("ACTUAL").size();
+        LocalDate today = LocalDate.now();
+        long systemCount = patientRepository.countByDataSourceAndRegistrationDate("SYSTEM", today);
+        long actualCount = patientRepository.countByDataSourceAndRegistrationDate("ACTUAL", today);
         return new BulkPoolSummaryResponse(pool.size(), systemCount, actualCount, pool);
     }
 
     @Transactional
     public synchronized BulkGenerationResponse generateBulkPatients(BulkGenerationRequest request) {
         int requestedTotal = request.items().stream()
-            .mapToInt(item -> item.newCount() + item.oldCount())
+            .mapToInt(BulkGenerationRequest.SpecializationCount::totalCount)
             .sum();
         if (requestedTotal <= 0) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
-                "Enter at least 1 New or Old patient count to generate"
+                "Enter at least 1 Male or Female patient count to generate"
             );
         }
 
@@ -240,11 +241,17 @@ public class BulkRegistrationService {
         List<GenerationSlot> slots = new ArrayList<>(requestedTotal);
         for (BulkGenerationRequest.SpecializationCount item : request.items()) {
             String specialization = item.specialization().trim();
-            for (int i = 0; i < item.newCount(); i++) {
-                slots.add(new GenerationSlot(specialization, true));
+            for (int i = 0; i < item.newMaleCount(); i++) {
+                slots.add(new GenerationSlot(specialization, true, "Male"));
             }
-            for (int i = 0; i < item.oldCount(); i++) {
-                slots.add(new GenerationSlot(specialization, false));
+            for (int i = 0; i < item.newFemaleCount(); i++) {
+                slots.add(new GenerationSlot(specialization, true, "Female"));
+            }
+            for (int i = 0; i < item.oldMaleCount(); i++) {
+                slots.add(new GenerationSlot(specialization, false, "Male"));
+            }
+            for (int i = 0; i < item.oldFemaleCount(); i++) {
+                slots.add(new GenerationSlot(specialization, false, "Female"));
             }
         }
         Collections.shuffle(slots, rng);
@@ -253,9 +260,12 @@ public class BulkRegistrationService {
         List<ReportItemResponse> generatedRecords = new ArrayList<>(requestedTotal);
         int totalNew = 0;
         int totalOld = 0;
+        int totalMale = 0;
+        int totalFemale = 0;
 
         for (GenerationSlot slot : slots) {
             String specialization = slot.specialization();
+            String gender = slot.gender();
             boolean pediatric = "Pediatrics".equalsIgnoreCase(specialization);
             String doctor = pickDoctor(specialization, rng);
             String patientType = DEFAULT_PATIENT_TYPE;
@@ -264,7 +274,7 @@ public class BulkRegistrationService {
 
             if (slot.isNew()) {
                 BulkPatientPool template = nextUnusedPoolTemplate(
-                    pool, takenPatientNames, usedNamesInBatch, pediatric, rng
+                    pool, takenPatientNames, usedNamesInBatch, pediatric, gender, rng
                 );
                 String pmrn = patientService.generateNextPmrn(today);
                 String opid = patientService.generateNextOpid(today);
@@ -289,12 +299,12 @@ public class BulkRegistrationService {
                 String caseType = OLD_CASE_TYPES.get(rng.nextInt(OLD_CASE_TYPES.size()));
 
                 Patient targetPatient = findUnusedOldPatient(
-                    availableOldPatients, usedPatientIdsInBatch, usedNamesInBatch, pediatric
+                    availableOldPatients, usedPatientIdsInBatch, usedNamesInBatch, pediatric, gender
                 );
 
                 if (targetPatient == null) {
                     BulkPatientPool template = nextUnusedPoolTemplate(
-                        pool, takenPatientNames, usedNamesInBatch, pediatric, rng
+                        pool, takenPatientNames, usedNamesInBatch, pediatric, gender, rng
                     );
                     String pmrn = patientService.generateNextPmrn(today);
                     Patient basePatient = buildPatientFromPool(
@@ -315,12 +325,20 @@ public class BulkRegistrationService {
                 generatedRecords.add(ReportItemResponse.from(savedConsultation));
                 totalOld++;
             }
+
+            if ("Male".equalsIgnoreCase(gender)) {
+                totalMale++;
+            } else {
+                totalFemale++;
+            }
         }
 
         return new BulkGenerationResponse(
             totalNew + totalOld,
             totalNew,
             totalOld,
+            totalMale,
+            totalFemale,
             "SYSTEM",
             generatedRecords
         );
@@ -330,13 +348,15 @@ public class BulkRegistrationService {
         List<Patient> availableOldPatients,
         Set<Long> usedPatientIdsInBatch,
         Set<String> usedNamesInBatch,
-        boolean pediatric
+        boolean pediatric,
+        String gender
     ) {
         if (pediatric) {
             for (Patient candidate : availableOldPatients) {
                 String candidateKey = normalizeName(candidate.getFirstName(), candidate.getLastName());
                 if (!usedPatientIdsInBatch.contains(candidate.getId())
                     && !usedNamesInBatch.contains(candidateKey)
+                    && gender.equalsIgnoreCase(candidate.getGender())
                     && candidate.getAge() != null
                     && candidate.getAge() <= 14) {
                     return candidate;
@@ -348,7 +368,8 @@ public class BulkRegistrationService {
         for (Patient candidate : availableOldPatients) {
             String candidateKey = normalizeName(candidate.getFirstName(), candidate.getLastName());
             if (!usedPatientIdsInBatch.contains(candidate.getId())
-                && !usedNamesInBatch.contains(candidateKey)) {
+                && !usedNamesInBatch.contains(candidateKey)
+                && gender.equalsIgnoreCase(candidate.getGender())) {
                 if (candidate.getAge() == null || candidate.getAge() > 14) {
                     return candidate;
                 }
@@ -365,49 +386,63 @@ public class BulkRegistrationService {
         Set<String> takenPatientNames,
         Set<String> usedNamesInBatch,
         boolean pediatric,
+        String gender,
         Random rng
     ) {
         if (pediatric) {
             for (BulkPatientPool candidate : pool) {
                 String key = normalizeName(candidate.getFirstName(), candidate.getLastName());
                 if (!takenPatientNames.contains(key) && !usedNamesInBatch.contains(key)
+                    && gender.equalsIgnoreCase(candidate.getGender())
                     && candidate.getAge() != null && candidate.getAge() <= 14) {
                     return candidate;
                 }
             }
             for (BulkPatientPool candidate : pool) {
                 String key = normalizeName(candidate.getFirstName(), candidate.getLastName());
-                if (!takenPatientNames.contains(key) && !usedNamesInBatch.contains(key)) {
-                    return copyAsPediatric(candidate, candidate.getFirstName(), candidate.getLastName(), rng);
+                if (!takenPatientNames.contains(key) && !usedNamesInBatch.contains(key)
+                    && gender.equalsIgnoreCase(candidate.getGender())) {
+                    return copyAsPediatric(candidate, candidate.getFirstName(), candidate.getLastName(), gender, rng);
                 }
             }
         } else {
             for (BulkPatientPool candidate : pool) {
                 String key = normalizeName(candidate.getFirstName(), candidate.getLastName());
                 if (!takenPatientNames.contains(key) && !usedNamesInBatch.contains(key)
+                    && gender.equalsIgnoreCase(candidate.getGender())
                     && (candidate.getAge() == null || candidate.getAge() > 14)) {
                     return candidate;
                 }
             }
             for (BulkPatientPool candidate : pool) {
                 String key = normalizeName(candidate.getFirstName(), candidate.getLastName());
-                if (!takenPatientNames.contains(key) && !usedNamesInBatch.contains(key)) {
+                if (!takenPatientNames.contains(key) && !usedNamesInBatch.contains(key)
+                    && gender.equalsIgnoreCase(candidate.getGender())) {
                     return candidate;
                 }
             }
         }
 
-        BulkPatientPool base = pool.get(rng.nextInt(pool.size()));
-        boolean female = "Female".equalsIgnoreCase(base.getGender());
+        BulkPatientPool base = pool.stream()
+            .filter(p -> gender.equalsIgnoreCase(p.getGender()))
+            .findFirst()
+            .orElse(pool.get(rng.nextInt(pool.size())));
+        boolean female = "Female".equalsIgnoreCase(gender);
         Set<String> combined = new HashSet<>(takenPatientNames);
         combined.addAll(usedNamesInBatch);
         String[] picked = pickUniqueNamePair(female, combined, rng);
 
         if (pediatric) {
-            return copyAsPediatric(base, picked[0], picked[1], rng);
+            return copyAsPediatric(base, picked[0], picked[1], gender, rng);
         }
 
         BulkPatientPool clone = copyPoolTemplate(base, picked[0], picked[1]);
+        clone.setGender(female ? "Female" : "Male");
+        if (clone.getAge() != null && clone.getAge() < 12) {
+            clone.setTitle(female ? "Baby" : "Master");
+        } else {
+            clone.setTitle(female ? (clone.getAge() != null && clone.getAge() > 26 ? "Mrs" : "Ms") : "Mr");
+        }
         return clone;
     }
 
@@ -415,11 +450,13 @@ public class BulkRegistrationService {
         BulkPatientPool base,
         String firstName,
         String lastName,
+        String gender,
         Random rng
     ) {
         BulkPatientPool clone = copyPoolTemplate(base, firstName, lastName);
         int pedAge = 1 + rng.nextInt(14);
-        boolean female = "Female".equalsIgnoreCase(clone.getGender());
+        boolean female = "Female".equalsIgnoreCase(gender);
+        clone.setGender(female ? "Female" : "Male");
         clone.setAge(pedAge);
         clone.setDateOfBirth(LocalDate.now().minusYears(pedAge).minusDays(rng.nextInt(360)));
         if (pedAge < 12) {

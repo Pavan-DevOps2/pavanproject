@@ -16,7 +16,7 @@ import {
   UserPlus,
   Users
 } from 'lucide-react';
-import { getPatients, registerPatient, searchPatients } from './api';
+import { fetchRegistrationReport, registerPatient, searchPatients } from './api';
 import BulkRegistration from './BulkRegistration';
 import IpModule from './IpModule';
 import OldRegistration from './OldRegistration';
@@ -28,6 +28,7 @@ import {
   feeTypes,
   formatPatientName,
   getLatestConsultation,
+  getTodayIso,
   patientTypes,
   printOpTicket,
   unitOptions
@@ -118,15 +119,16 @@ function App() {
   const [expandedPatientId, setExpandedPatientId] = useState(null);
 
   const refreshCounts = () => {
-    getPatients()
-      .then(r => {
-        const list = r.data || [];
-        setTotalPatients(list.length);
-        const visits = list.reduce(
-          (sum, p) => sum + (Array.isArray(p.consultations) && p.consultations.length > 0 ? p.consultations.length : 1),
-          0
-        );
-        setTotalVisits(visits);
+    const todayIso = getTodayIso();
+    fetchRegistrationReport({
+      type: 'ALL',
+      source: 'ALL',
+      fromDate: todayIso,
+      toDate: todayIso
+    })
+      .then(({ data }) => {
+        setTotalPatients(data?.newCount || 0);
+        setTotalVisits(data?.totalCount || 0);
       })
       .catch(() => {});
   };

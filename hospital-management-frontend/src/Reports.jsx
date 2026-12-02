@@ -17,6 +17,7 @@ import {
   doctorsBySpecialization,
   extractErrorMessage,
   feeTypes,
+  getTodayIso,
   patientTypes,
   unitOptions
 } from './opUtils';
@@ -42,20 +43,23 @@ const SOURCE_OPTIONS = [
   }
 ];
 
-const initialFilters = {
-  fromDate: '',
-  toDate: '',
-  specialization: '',
-  doctor: '',
-  patientType: '',
-  unitName: '',
-  feeType: '',
-  caseType: ''
+const createInitialFilters = () => {
+  const todayIso = getTodayIso();
+  return {
+    fromDate: todayIso,
+    toDate: todayIso,
+    specialization: '',
+    doctor: '',
+    patientType: '',
+    unitName: '',
+    feeType: '',
+    caseType: ''
+  };
 };
 
 export default function Reports() {
   const [sourceFilter, setSourceFilter] = useState('ALL');
-  const [filters, setFilters] = useState(initialFilters);
+  const [filters, setFilters] = useState(createInitialFilters);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
@@ -91,7 +95,7 @@ export default function Reports() {
   };
 
   useEffect(() => {
-    loadReport('ALL', initialFilters);
+    loadReport('ALL', createInitialFilters());
   }, []);
 
   const handleSourceSelect = nextSource => {
@@ -116,17 +120,20 @@ export default function Reports() {
   };
 
   const handleReset = () => {
-    setFilters(initialFilters);
-    loadReport(sourceFilter, initialFilters);
+    const defaults = createInitialFilters();
+    setFilters(defaults);
+    loadReport(sourceFilter, defaults);
   };
 
   const applyTodayFilter = () => {
-    const now = new Date();
-    const yyyy = now.getFullYear();
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const dd = String(now.getDate()).padStart(2, '0');
-    const todayIso = `${yyyy}-${mm}-${dd}`;
+    const todayIso = getTodayIso();
     const next = { ...filters, fromDate: todayIso, toDate: todayIso };
+    setFilters(next);
+    loadReport(sourceFilter, next);
+  };
+
+  const applyAllDatesFilter = () => {
+    const next = { ...filters, fromDate: '', toDate: '' };
     setFilters(next);
     loadReport(sourceFilter, next);
   };
@@ -273,9 +280,14 @@ export default function Reports() {
                 <h2>Out Patient reports</h2>
                 <p>Fetch all registrations (including New and Old) filtered by date or visit details.</p>
               </div>
-              <button type="button" className="btn outline btn-sm" onClick={applyTodayFilter}>
-                <CalendarDays size={14} /> Today
-              </button>
+              <div className="row-actions">
+                <button type="button" className="btn outline btn-sm" onClick={applyTodayFilter}>
+                  <CalendarDays size={14} /> Today
+                </button>
+                <button type="button" className="btn light btn-sm" onClick={applyAllDatesFilter}>
+                  All Dates
+                </button>
+              </div>
             </div>
           </div>
 

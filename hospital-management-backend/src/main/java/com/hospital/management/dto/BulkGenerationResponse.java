@@ -6,6 +6,8 @@ public record BulkGenerationResponse(
     int totalGenerated,
     int totalNewGenerated,
     int totalOldGenerated,
+    int totalMaleGenerated,
+    int totalFemaleGenerated,
     String dataSource,
     List<ReportItemResponse> generatedPatients
 ) {}

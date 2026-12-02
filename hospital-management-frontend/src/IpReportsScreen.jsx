@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart3, Download, Printer, RotateCcw } from 'lucide-react';
 import { fetchIpReport } from './api';
-import { extractErrorMessage } from './opUtils';
+import { extractErrorMessage, getTodayIso } from './opUtils';
 
 const CLASSIFICATIONS = [
   { value: 'DEPT_WISE', label: 'Dept Wise' },
@@ -33,8 +33,8 @@ const DEPARTMENTS = [
 ];
 
 export default function IpReportsScreen() {
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [fromDate, setFromDate] = useState(getTodayIso);
+  const [toDate, setToDate] = useState(getTodayIso);
   const [classification, setClassification] = useState('DEPT_WISE');
   const [viewMode, setViewMode] = useState('DETAIL');
   const [checkAll, setCheckAll] = useState(true);
@@ -90,20 +90,27 @@ export default function IpReportsScreen() {
   };
 
   const handleReset = () => {
-    setFromDate('');
-    setToDate('');
+    const todayIso = getTodayIso();
+    setFromDate(todayIso);
+    setToDate(todayIso);
     setClassification('DEPT_WISE');
     setViewMode('DETAIL');
     setCheckAll(true);
     setSelectedDepts([]);
     runReport({
-      fromDate: '',
-      toDate: '',
+      fromDate: todayIso,
+      toDate: todayIso,
       classification: 'DEPT_WISE',
       viewMode: 'DETAIL',
       checkAll: true,
       selectedDepts: []
     });
+  };
+
+  const applyAllDates = () => {
+    setFromDate('');
+    setToDate('');
+    runReport({ fromDate: '', toDate: '' });
   };
 
   const exportCsv = () => {
@@ -303,8 +310,11 @@ export default function IpReportsScreen() {
           </div>
 
           <div className="form-actions report-actions">
+            <button type="button" className="btn light" onClick={applyAllDates}>
+              All Dates
+            </button>
             <button type="button" className="btn light" onClick={handleReset}>
-              <RotateCcw size={16} /> Reset
+              <RotateCcw size={16} /> Today / Reset
             </button>
             <button type="button" className="btn outline" disabled={!report} onClick={exportCsv}>
               <Download size={16} /> Export CSV

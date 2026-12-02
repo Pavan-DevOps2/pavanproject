@@ -1,3 +1,4 @@
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\BulkIpController.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\BulkRegistrationController.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\GlobalExceptionHandler.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\HealthController.java
@@ -9,6 +10,9 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\BedStatusResponse.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\BulkGenerationRequest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\BulkGenerationResponse.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\BulkIpGenerationRequest.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\BulkIpGenerationResponse.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\BulkIpSummaryResponse.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\BulkPoolSummaryResponse.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\ConsultationRequest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\ConsultationResponse.java
@@ -44,6 +48,7 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\repository\OpConsultationRepository.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\repository\PatientRepository.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\repository\WardBedRepository.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\BulkIpAdmissionService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\BulkRegistrationService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\IpAdmissionService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\IpManagementService.java

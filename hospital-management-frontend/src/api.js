@@ -39,3 +39,7 @@ export const createIpWard = data => api.post('/ip/management/wards', data);
 export const createIpBed = data => api.post('/ip/management/beds', data);
 export const deleteIpWard = wardId => api.delete(`/ip/management/wards/${wardId}`);
 export const deleteIpBed = bedId => api.delete(`/ip/management/beds/${bedId}`);
+
+export const getBulkIpSummary = () => api.get('/ip/bulk-admissions/summary');
+export const generateBulkIpAdmissions = data =>
+  api.post('/ip/bulk-admissions/generate', data);

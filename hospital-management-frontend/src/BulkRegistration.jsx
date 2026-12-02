@@ -18,7 +18,7 @@ const SPECIALIZATIONS = Object.keys(doctorsBySpecialization);
 
 const createInitialCounts = () =>
   SPECIALIZATIONS.reduce((acc, spec) => {
-    acc[spec] = { newCount: 0, oldCount: 0 };
+    acc[spec] = { newMaleCount: 0, newFemaleCount: 0, oldMaleCount: 0, oldFemaleCount: 0 };
     return acc;
   }, {});
 
@@ -53,9 +53,11 @@ export default function BulkRegistration({ onGenerated }) {
     }));
   };
 
-  const totalNew = SPECIALIZATIONS.reduce((s, spec) => s + (counts[spec]?.newCount || 0), 0);
-  const totalOld = SPECIALIZATIONS.reduce((s, spec) => s + (counts[spec]?.oldCount || 0), 0);
-  const grandTotal = totalNew + totalOld;
+  const totalNewMale = SPECIALIZATIONS.reduce((s, spec) => s + (counts[spec]?.newMaleCount || 0), 0);
+  const totalNewFemale = SPECIALIZATIONS.reduce((s, spec) => s + (counts[spec]?.newFemaleCount || 0), 0);
+  const totalOldMale = SPECIALIZATIONS.reduce((s, spec) => s + (counts[spec]?.oldMaleCount || 0), 0);
+  const totalOldFemale = SPECIALIZATIONS.reduce((s, spec) => s + (counts[spec]?.oldFemaleCount || 0), 0);
+  const grandTotal = totalNewMale + totalNewFemale + totalOldMale + totalOldFemale;
 
   const handleClear = () => {
     setCounts(createInitialCounts());
@@ -65,7 +67,7 @@ export default function BulkRegistration({ onGenerated }) {
   const handleGenerate = async e => {
     e.preventDefault();
     if (grandTotal <= 0) {
-      setNotice('Please enter at least 1 New or Old patient count for any specialization.');
+      setNotice('Please enter at least 1 Male or Female patient count for any specialization.');
       return;
     }
     setBusy(true);
@@ -74,14 +76,16 @@ export default function BulkRegistration({ onGenerated }) {
       const payload = {
         items: SPECIALIZATIONS.map(spec => ({
           specialization: spec,
-          newCount: counts[spec]?.newCount || 0,
-          oldCount: counts[spec]?.oldCount || 0
+          newMaleCount: counts[spec]?.newMaleCount || 0,
+          newFemaleCount: counts[spec]?.newFemaleCount || 0,
+          oldMaleCount: counts[spec]?.oldMaleCount || 0,
+          oldFemaleCount: counts[spec]?.oldFemaleCount || 0
         }))
       };
       const { data } = await generateBulkPatients(payload);
       setResult(data);
       setNotice(
-        `Generated ${data.totalGenerated} system patients (${data.totalNewGenerated} New, ${data.totalOldGenerated} Old) from the 100-patient DB pool.`
+        `Generated ${data.totalGenerated} system patients (${data.totalNewGenerated} New, ${data.totalOldGenerated} Old · ${data.totalMaleGenerated} Male, ${data.totalFemaleGenerated} Female) from the 100-patient DB pool.`
       );
       loadPool();
       if (onGenerated) onGenerated(data);
@@ -142,8 +146,8 @@ export default function BulkRegistration({ onGenerated }) {
             <div>
               <h2>Bulk Patient Registration (By Specialization)</h2>
               <p>
-                Enter the number of New and Old patients per specialization. Patients are picked
-                randomly from the {poolInfo.poolCount}-patient database pool.
+                Enter Male and Female patient counts for New and Old registrations per specialization.
+                Patients are picked randomly from the {poolInfo.poolCount}-patient database pool.
               </p>
             </div>
             <button
@@ -166,15 +170,23 @@ export default function BulkRegistration({ onGenerated }) {
                 <tr>
                   <th>Specialization</th>
                   <th>Assigned doctors</th>
-                  <th>New patients</th>
-                  <th>Old patients</th>
+                  <th>New Male</th>
+                  <th>New Female</th>
+                  <th>Old Male</th>
+                  <th>Old Female</th>
                   <th>Total</th>
                 </tr>
               </thead>
               <tbody>
                 {SPECIALIZATIONS.map(spec => {
-                  const row = counts[spec] || { newCount: 0, oldCount: 0 };
-                  const rowTotal = row.newCount + row.oldCount;
+                  const row = counts[spec] || {
+                    newMaleCount: 0,
+                    newFemaleCount: 0,
+                    oldMaleCount: 0,
+                    oldFemaleCount: 0
+                  };
+                  const rowTotal =
+                    row.newMaleCount + row.newFemaleCount + row.oldMaleCount + row.oldFemaleCount;
                   return (
                     <tr key={spec}>
                       <td>
@@ -194,8 +206,8 @@ export default function BulkRegistration({ onGenerated }) {
                           min="0"
                           max="500"
                           className="count-input"
-                          value={row.newCount}
-                          onChange={e => updateCount(spec, 'newCount', e.target.value)}
+                          value={row.newMaleCount}
+                          onChange={e => updateCount(spec, 'newMaleCount', e.target.value)}
                         />
                       </td>
                       <td>
@@ -204,8 +216,28 @@ export default function BulkRegistration({ onGenerated }) {
                           min="0"
                           max="500"
                           className="count-input"
-                          value={row.oldCount}
-                          onChange={e => updateCount(spec, 'oldCount', e.target.value)}
+                          value={row.newFemaleCount}
+                          onChange={e => updateCount(spec, 'newFemaleCount', e.target.value)}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          max="500"
+                          className="count-input"
+                          value={row.oldMaleCount}
+                          onChange={e => updateCount(spec, 'oldMaleCount', e.target.value)}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          max="500"
+                          className="count-input"
+                          value={row.oldFemaleCount}
+                          onChange={e => updateCount(spec, 'oldFemaleCount', e.target.value)}
                         />
                       </td>
                       <td>
@@ -222,12 +254,22 @@ export default function BulkRegistration({ onGenerated }) {
                   </td>
                   <td>
                     <span className="badge reg-new">
-                      <UserPlus size={12} /> {totalNew} New
+                      <UserPlus size={12} /> {totalNewMale} M
+                    </span>
+                  </td>
+                  <td>
+                    <span className="badge reg-new">
+                      <UserPlus size={12} /> {totalNewFemale} F
                     </span>
                   </td>
                   <td>
                     <span className="badge reg-old">
-                      <UserCheck size={12} /> {totalOld} Old
+                      <UserCheck size={12} /> {totalOldMale} M
+                    </span>
+                  </td>
+                  <td>
+                    <span className="badge reg-old">
+                      <UserCheck size={12} /> {totalOldFemale} F
                     </span>
                   </td>
                   <td>
@@ -309,7 +351,8 @@ export default function BulkRegistration({ onGenerated }) {
               <h2>Generated Patient List ({result.generatedPatients?.length || 0})</h2>
               <p>
                 System-generated patients ({result.totalNewGenerated} New · {result.totalOldGenerated}{' '}
-                Old) with all required registration and consultation details.
+                Old · {result.totalMaleGenerated} Male · {result.totalFemaleGenerated} Female) with
+                all required registration and consultation details.
               </p>
             </div>
           </div>

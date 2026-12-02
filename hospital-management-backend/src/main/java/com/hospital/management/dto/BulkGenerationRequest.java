@@ -13,11 +13,21 @@ public record BulkGenerationRequest(
 ) {
     public record SpecializationCount(
         @NotBlank(message = "Specialization is required") String specialization,
-        @Min(value = 0, message = "New count cannot be negative")
-        @Max(value = 500, message = "New count cannot exceed 500")
-        int newCount,
-        @Min(value = 0, message = "Old count cannot be negative")
-        @Max(value = 500, message = "Old count cannot exceed 500")
-        int oldCount
-    ) {}
+        @Min(value = 0, message = "New male count cannot be negative")
+        @Max(value = 500, message = "New male count cannot exceed 500")
+        int newMaleCount,
+        @Min(value = 0, message = "New female count cannot be negative")
+        @Max(value = 500, message = "New female count cannot exceed 500")
+        int newFemaleCount,
+        @Min(value = 0, message = "Old male count cannot be negative")
+        @Max(value = 500, message = "Old male count cannot exceed 500")
+        int oldMaleCount,
+        @Min(value = 0, message = "Old female count cannot be negative")
+        @Max(value = 500, message = "Old female count cannot exceed 500")
+        int oldFemaleCount
+    ) {
+        public int totalCount() {
+            return newMaleCount + newFemaleCount + oldMaleCount + oldFemaleCount;
+        }
+    }
 }

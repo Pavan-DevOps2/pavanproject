@@ -97,8 +97,8 @@ class BulkRegistrationServiceTest {
         });
 
         BulkGenerationRequest req = new BulkGenerationRequest(List.of(
-            new BulkGenerationRequest.SpecializationCount("Cardiology", 2, 1),
-            new BulkGenerationRequest.SpecializationCount("Orthopedics", 1, 2)
+            new BulkGenerationRequest.SpecializationCount("Cardiology", 1, 1, 1, 0),
+            new BulkGenerationRequest.SpecializationCount("Orthopedics", 1, 0, 1, 1)
         ));
 
         BulkGenerationResponse res = service.generateBulkPatients(req);
@@ -106,6 +106,10 @@ class BulkRegistrationServiceTest {
         assertEquals(6, res.totalGenerated());
         assertEquals(3, res.totalNewGenerated());
         assertEquals(3, res.totalOldGenerated());
+        assertEquals(4, res.totalMaleGenerated());
+        assertEquals(2, res.totalFemaleGenerated());
+        assertEquals(4L, res.generatedPatients().stream().filter(r -> "Male".equals(r.gender())).count());
+        assertEquals(2L, res.generatedPatients().stream().filter(r -> "Female".equals(r.gender())).count());
         assertEquals("SYSTEM", res.dataSource());
         assertEquals(6, res.generatedPatients().size());
         assertTrue(res.generatedPatients().stream().allMatch(r -> "SYSTEM".equals(r.dataSource())));
@@ -149,19 +153,21 @@ class BulkRegistrationServiceTest {
         });
 
         BulkGenerationRequest req = new BulkGenerationRequest(List.of(
-            new BulkGenerationRequest.SpecializationCount("Pediatrics", 2, 1)
+            new BulkGenerationRequest.SpecializationCount("Pediatrics", 1, 1, 0, 1)
         ));
 
         BulkGenerationResponse res = service.generateBulkPatients(req);
 
         assertEquals(3, res.totalGenerated());
+        assertEquals(1, res.totalMaleGenerated());
+        assertEquals(2, res.totalFemaleGenerated());
         assertTrue(res.generatedPatients().stream().allMatch(r -> r.age() != null && r.age() <= 14));
     }
 
     @Test
     void rejectsAllZeroCounts() {
         BulkGenerationRequest req = new BulkGenerationRequest(List.of(
-            new BulkGenerationRequest.SpecializationCount("Cardiology", 0, 0)
+            new BulkGenerationRequest.SpecializationCount("Cardiology", 0, 0, 0, 0)
         ));
         assertThrows(ResponseStatusException.class, () -> service.generateBulkPatients(req));
     }

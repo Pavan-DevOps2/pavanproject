@@ -82,6 +82,9 @@ public class IpAdmission {
     @Column(length = 2000)
     private String remarks;
 
+    @Column(length = 16)
+    private String dataSource;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
@@ -89,6 +92,7 @@ public class IpAdmission {
     void beforeInsert() {
         if (admitDateTime == null) admitDateTime = LocalDateTime.now();
         if (status == null) status = "ADMITTED";
+        if (dataSource == null) dataSource = "ACTUAL";
         if (createdAt == null) createdAt = LocalDateTime.now();
     }
 
@@ -190,6 +194,9 @@ public class IpAdmission {
 
     public String getRemarks() { return remarks; }
     public void setRemarks(String remarks) { this.remarks = remarks; }
+
+    public String getDataSource() { return dataSource; }
+    public void setDataSource(String dataSource) { this.dataSource = dataSource; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

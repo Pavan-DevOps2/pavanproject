@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowRightLeft, BarChart3, BedDouble, Layers, UserPlus } from 'lucide-react';
+import { ArrowRightLeft, BarChart3, BedDouble, Layers, Sparkles, UserPlus } from 'lucide-react';
+import BulkIpRegistrationScreen from './BulkIpRegistrationScreen';
 import IpAdmissionScreen from './IpAdmissionScreen';
 import IpBedStatusScreen from './IpBedStatusScreen';
 import IpManagementScreen from './IpManagementScreen';
@@ -33,6 +34,12 @@ export default function IpModule() {
           <Layers size={16} /> IP Management
         </button>
         <button
+          className={ipTab === 'bulkIp' ? 'selected' : ''}
+          onClick={() => setIpTab('bulkIp')}
+        >
+          <Sparkles size={16} /> Bulk IP Registration
+        </button>
+        <button
           className={ipTab === 'reports' ? 'selected' : ''}
           onClick={() => setIpTab('reports')}
         >
@@ -55,6 +62,7 @@ export default function IpModule() {
         />
       )}
       {ipTab === 'management' && <IpManagementScreen />}
+      {ipTab === 'bulkIp' && <BulkIpRegistrationScreen />}
       {ipTab === 'reports' && <IpReportsScreen />}
     </div>
   );

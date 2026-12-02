@@ -24,6 +24,9 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
     @Query("select c from OpConsultation c join fetch c.patient where c.registrationType is null or c.dataSource is null")
     List<OpConsultation> findMissingMetadata();
 
+    @Query("select c from OpConsultation c join fetch c.patient p where c.dataSource = :dataSource order by c.createdAt desc, c.id desc")
+    List<OpConsultation> findByDataSourceWithPatient(@Param("dataSource") String dataSource);
+
     @Query("""
         select c from OpConsultation c
         join fetch c.patient p

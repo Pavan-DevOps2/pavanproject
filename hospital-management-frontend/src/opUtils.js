@@ -10,6 +10,14 @@ export const unitOptions = ['Unit 1', 'Unit 2', 'Unit 3'];
 export const feeTypes = ['Cash', 'Credit', 'Insurance', 'Free'];
 export const caseTypes = ['New', 'Review', 'Follow-up'];
 
+export function getTodayIso() {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 export function formatPatientName(p) {
   if (!p) return '';
   return [p.title, p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ');
