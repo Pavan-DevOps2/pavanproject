@@ -6,6 +6,7 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\PatientControllerTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\ReportControllerTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\AddressServiceTest.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\BillingReportServiceTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\BillingServicesTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\BulkIpAdmissionServiceTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\BulkRegistrationServiceTest.java

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +19,20 @@ public interface IpFinalBillRepository extends JpaRepository<IpFinalBill, Long> 
 
     @Query("select b from IpFinalBill b join fetch b.patient join fetch b.ipAdmission where b.id = :id")
     Optional<IpFinalBill> findDetailedById(@Param("id") Long id);
+
+    @Query("""
+        select b from IpFinalBill b
+        join fetch b.ipAdmission a
+        join fetch b.patient p
+        left join fetch p.addressRecord
+        where (:fromDate is null or b.billDate >= :fromDate)
+          and (:toDate is null or b.billDate <= :toDate)
+        order by b.billDate desc, b.id desc
+        """)
+    List<IpFinalBill> findForBillingReport(
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate
+    );
 
     @Query(
         value = """

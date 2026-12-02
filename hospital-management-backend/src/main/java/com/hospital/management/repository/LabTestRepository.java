@@ -7,9 +7,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface LabTestRepository extends JpaRepository<LabTest, Long> {
+    @Query("select t from LabTest t join fetch t.department left join fetch t.defaultSampleType")
+    List<LabTest> findAllWithDepartment();
     Optional<LabTest> findByTestCodeIgnoreCase(String testCode);
 
     boolean existsByTestCodeIgnoreCase(String testCode);

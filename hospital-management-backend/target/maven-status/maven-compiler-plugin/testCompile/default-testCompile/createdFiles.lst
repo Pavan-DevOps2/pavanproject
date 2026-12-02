@@ -10,3 +10,4 @@ com\hospital\management\service\PatientServiceTest.class
 com\hospital\management\service\BillingServicesTest.class
 com\hospital\management\service\LabOperationsTest.class
 com\hospital\management\service\BulkIpAdmissionServiceTest.class
+com\hospital\management\service\BillingReportServiceTest.class

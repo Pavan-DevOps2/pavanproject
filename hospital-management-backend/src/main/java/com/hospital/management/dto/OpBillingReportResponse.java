@@ -1,0 +1,113 @@
+package com.hospital.management.dto;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+public record OpBillingReportResponse(
+    String groupBy,
+    boolean itemLevelGrouping,
+    long totalBills,
+    long activeBills,
+    long paidBills,
+    long partialBills,
+    long dueBills,
+    long cancelledBills,
+    long totalLineItems,
+    long totalQuantity,
+    BigDecimal itemsGrossAmount,
+    BigDecimal itemsDiscountAmount,
+    BigDecimal itemsNetAmount,
+    BigDecimal billGrossAmount,
+    BigDecimal billDiscountAmount,
+    BigDecimal billCharityAmount,
+    BigDecimal billNetAmount,
+    BigDecimal totalPaidAmount,
+    BigDecimal totalDueAmount,
+    BigDecimal cancelledBillAmount,
+    List<OpBillingSummaryRow> breakdown,
+    List<OpBillingItemRow> records,
+    List<OpBillingBillRow> bills
+) {
+    public record OpBillingSummaryRow(
+        String label,
+        String subLabel,
+        long billCount,
+        long itemCount,
+        long totalQuantity,
+        BigDecimal grossAmount,
+        BigDecimal discountAmount,
+        BigDecimal charityAmount,
+        BigDecimal netAmount,
+        BigDecimal paidAmount,
+        BigDecimal dueAmount
+    ) {}
+
+    public record OpBillingItemRow(
+        Long itemId,
+        Long billId,
+        String billNo,
+        LocalDate billDate,
+        Long patientId,
+        String pmrn,
+        String opid,
+        String patientName,
+        String gender,
+        String mobileNumber,
+        String formattedAddress,
+        String specialization,
+        String doctor,
+        String patientType,
+        String unitName,
+        String feeType,
+        String caseType,
+        String dataSource,
+        String serviceCategory,
+        String labDepartment,
+        String itemCode,
+        String itemName,
+        Long serviceId,
+        Long labTestId,
+        Integer quantity,
+        BigDecimal unitPrice,
+        BigDecimal itemGrossAmount,
+        BigDecimal itemDiscountAmount,
+        BigDecimal itemNetAmount,
+        BigDecimal billNetAmount,
+        BigDecimal billPaidAmount,
+        BigDecimal billDueAmount,
+        String paymentMode,
+        String billStatus,
+        String remarks
+    ) {}
+
+    public record OpBillingBillRow(
+        Long billId,
+        String billNo,
+        LocalDate billDate,
+        Long patientId,
+        String pmrn,
+        String opid,
+        String patientName,
+        String gender,
+        String mobileNumber,
+        String formattedAddress,
+        String specialization,
+        String doctor,
+        String patientType,
+        String unitName,
+        String feeType,
+        String caseType,
+        String dataSource,
+        long matchedItemCount,
+        BigDecimal grossAmount,
+        BigDecimal discountAmount,
+        BigDecimal charityAmount,
+        BigDecimal netAmount,
+        BigDecimal paidAmount,
+        BigDecimal dueAmount,
+        String paymentMode,
+        String status,
+        String remarks
+    ) {}
+}

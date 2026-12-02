@@ -144,6 +144,8 @@ export const cancelIpCharge = chargeId => api.post(`/billing/ip/charges/${charge
 export const recordIpAdvance = data => api.post('/billing/ip/advances', data);
 export const finalizeIpBill = data => api.post('/billing/ip/finalize', data);
 export const getIpFinalBills = (params = {}) => api.get('/billing/ip/final-bills', { params });
+export const fetchOpBillingReport = (params = {}) => api.get('/reports/billing/op', { params });
+export const fetchIpBillingReport = (params = {}) => api.get('/reports/billing/ip', { params });
 
 // OP & IP Laboratory Operations
 export const getLabOrders = (params = {}) => api.get('/lab/orders', { params });
