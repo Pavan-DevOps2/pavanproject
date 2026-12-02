@@ -180,3 +180,332 @@ export function exportTablePdf({
   }
   printPdfDoc(doc, onPopupBlocked);
 }
+
+export function exportLabReportPdf({
+  action = 'print',
+  filename = 'lab-report-preview.pdf',
+  hospitalName = 'CAREPOINT HOSPITAL & DIAGNOSTICS',
+  template = {},
+  test = {},
+  patient = {},
+  rows = [],
+  narrativeText = '',
+  cultureInfo = null,
+  verification = {},
+  onPopupBlocked = null
+}) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 12;
+
+  // Hospital Banner
+  doc.setFillColor(13, 148, 136);
+  doc.rect(marginX, 10, 12, 12, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(255, 255, 255);
+  doc.text('LAB', marginX + 6, 17.5, { align: 'center' });
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(16, 42, 67);
+  doc.text(hospitalName, marginX + 16, 15);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(77, 96, 117);
+  doc.text(
+    template.headerNote || 'Central Diagnostic Laboratory - Accredited Clinical Reporting',
+    marginX + 16,
+    20.5
+  );
+
+  doc.setDrawColor(203, 213, 225);
+  doc.line(marginX, 25, pageWidth - marginX, 25);
+
+  // Patient & Sample Header Box
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(marginX, 28, pageWidth - marginX * 2, 28, 2, 2, 'FD');
+
+  doc.setFontSize(8.5);
+  doc.setTextColor(16, 42, 67);
+  const leftCol = marginX + 3;
+  const rightCol = pageWidth / 2 + 4;
+
+  doc.setFont('helvetica', 'bold');
+  doc.text(`Patient Name: `, leftCol, 34);
+  doc.setFont('helvetica', 'normal');
+  doc.text(patient.name || 'Sample Patient (Preview)', leftCol + 24, 34);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text(`PMRN / OPID: `, leftCol, 40);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`${patient.pmrn || 'PMRN-SAMPLE'} / ${patient.opid || 'OP-SAMPLE'}`, leftCol + 24, 40);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text(`Age / Sex: `, leftCol, 46);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`${patient.ageSex || '32 Y / Male'}`, leftCol + 24, 46);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text(`Ref. Doctor: `, leftCol, 52);
+  doc.setFont('helvetica', 'normal');
+  doc.text(patient.doctorName || 'Dr. Ramesh Kumar', leftCol + 24, 52);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text(`Department: `, rightCol, 34);
+  doc.setFont('helvetica', 'normal');
+  doc.text(test.departmentName || 'Central Laboratory', rightCol + 25, 34);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text(`Sample Type: `, rightCol, 40);
+  doc.setFont('helvetica', 'normal');
+  doc.text(test.defaultSampleName || 'Whole Blood - EDTA', rightCol + 25, 40);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text(`Collected At: `, rightCol, 46);
+  doc.setFont('helvetica', 'normal');
+  doc.text(patient.collectedAt || new Date().toLocaleString('en-IN'), rightCol + 25, 46);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text(`Report Date: `, rightCol, 52);
+  doc.setFont('helvetica', 'normal');
+  doc.text(patient.reportedAt || new Date().toLocaleString('en-IN'), rightCol + 25, 52);
+
+  // Report Title
+  let y = 64;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(13, 148, 136);
+  doc.text(
+    `${(test.testName || template.templateName || 'LABORATORY INVESTIGATION REPORT').toUpperCase()}`,
+    pageWidth / 2,
+    y,
+    { align: 'center' }
+  );
+  y += 5;
+
+  const tplType = (template.templateType || 'PARAMETER').toUpperCase();
+  if (tplType === 'DESCRIPTIVE') {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(23, 43, 77);
+    const bodyText =
+      narrativeText ||
+      'Specimen Received: Tissue / Smear Sample\n\nGross & Microscopic Findings:\nNormal cellular architecture observed. No malignant cells seen.\n\nImpression:\nDescriptive template preview for clinical review.';
+    const lines = doc.splitTextToSize(bodyText, pageWidth - marginX * 2);
+    doc.text(lines, marginX, y + 4);
+  } else if (tplType === 'CULTURE') {
+    const c = cultureInfo || {
+      organism: 'Escherichia coli (Preview)',
+      colonyCount: '> 100,000 CFU/mL',
+      antibiotics: [
+        ['Amikacin', 'Sensitive (S)'],
+        ['Ciprofloxacin', 'Resistant (R)'],
+        ['Nitrofurantoin', 'Sensitive (S)'],
+        ['Piperacillin-Tazobactam', 'Sensitive (S)']
+      ]
+    };
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(16, 42, 67);
+    doc.text(`Isolated Organism: ${c.organism}`, marginX, y + 3);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Colony Count: ${c.colonyCount}`, marginX, y + 8);
+    autoTable(doc, {
+      startY: y + 12,
+      margin: { left: marginX, right: marginX, bottom: 34 },
+      head: [['Antibiotic', 'Sensitivity']],
+      body: c.antibiotics,
+      theme: 'grid',
+      headStyles: { fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 9 },
+      styles: { fontSize: 8.5, cellPadding: 2.5 }
+    });
+  } else {
+    const tableRows =
+      rows.length > 0
+        ? rows
+        : [[
+            'Sample Parameter',
+            'Normal',
+            '-',
+            'Reference Range',
+            'NORMAL'
+          ]];
+    autoTable(doc, {
+      startY: y + 2,
+      margin: { left: marginX, right: marginX, bottom: 34 },
+      head: [['Investigation / Parameter', 'Result', 'Unit', 'Reference Range', 'Flag']],
+      body: tableRows,
+      theme: 'grid',
+      headStyles: { fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 8.5 },
+      styles: { fontSize: 8.5, cellPadding: 2.5, textColor: [23, 43, 77] },
+      alternateRowStyles: { fillColor: [248, 250, 252] }
+    });
+  }
+
+  const totalPages = doc.getNumberOfPages();
+  for (let i = 1; i <= totalPages; i++) {
+    doc.setPage(i);
+    const sigY = pageHeight - 24;
+    doc.setDrawColor(220, 229, 237);
+    doc.line(marginX, sigY - 3, pageWidth - marginX, sigY - 3);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(77, 96, 117);
+    doc.text(
+      `Verified By: ${verification.verifiedBy || 'Authorized Lab Staff'} (${verification.status || 'VERIFIED'})`,
+      marginX,
+      sigY + 2
+    );
+    doc.setFont('helvetica', 'bold');
+    doc.text(
+      template.signatoryTitle || 'Consultant Pathologist',
+      pageWidth - marginX,
+      sigY + 6,
+      { align: 'right' }
+    );
+
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.5);
+    doc.setTextColor(120, 136, 150);
+    doc.text(
+      template.footerDisclaimer || 'Results correlate clinically. Not valid for medico-legal purposes unless signed.',
+      marginX,
+      pageHeight - 8
+    );
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Page ${i} of ${totalPages}`, pageWidth - marginX, pageHeight - 8, { align: 'right' });
+  }
+
+  if (action === 'download') {
+    doc.save(filename);
+    return;
+  }
+  printPdfDoc(doc, onPopupBlocked);
+}
+
+export function exportBillingReceiptPdf({
+  action = 'print',
+  filename = 'hospital-bill.pdf',
+  hospitalName = 'CAREPOINT HOSPITAL',
+  billTitle = 'BILL / RECEIPT',
+  billNo = '',
+  billDate = '',
+  status = '',
+  patient = {},
+  lineHead = [['#', 'Service / Description', 'Category', 'Qty', 'Rate', 'Disc', 'Net Amt']],
+  lineRows = [],
+  summaryRows = [],
+  footerNote = 'Thank you. This is a computer-generated hospital bill receipt.',
+  onPopupBlocked = null
+}) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 12;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(13, 148, 136);
+  doc.text(hospitalName, marginX, 14);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(16, 42, 67);
+  doc.text(billTitle, pageWidth - marginX, 14, { align: 'right' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(77, 96, 117);
+  doc.text(`Bill / Receipt No: ${billNo || '-'}   |   Date: ${billDate || '-'}`, marginX, 20);
+  if (status) {
+    doc.text(`Status: ${status}`, pageWidth - marginX, 20, { align: 'right' });
+  }
+
+  doc.setDrawColor(203, 213, 225);
+  doc.line(marginX, 23.5, pageWidth - marginX, 23.5);
+
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(marginX, 26.5, pageWidth - marginX * 2, 22, 2, 2, 'FD');
+
+  doc.setFontSize(8.5);
+  doc.setTextColor(16, 42, 67);
+  const left = marginX + 3;
+  const right = pageWidth / 2 + 4;
+
+  doc.setFont('helvetica', 'bold');
+  doc.text('Patient:', left, 32.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(patient.name || '-', left + 18, 32.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text('PMRN:', left, 38.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(patient.pmrn || '-', left + 18, 38.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text('Age / Sex:', left, 44.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(patient.ageSex || '-', left + 18, 44.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text('Visit / Ref:', right, 32.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(patient.visitRef || '-', right + 22, 32.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text('Mobile:', right, 38.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(patient.mobile || '-', right + 22, 38.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text('Ward / Dept:', right, 44.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(patient.department || '-', right + 22, 44.5);
+
+  autoTable(doc, {
+    startY: 53,
+    margin: { left: marginX, right: marginX, bottom: 26 },
+    head: lineHead,
+    body: lineRows.length > 0 ? lineRows : [['-', 'No items', '-', '-', '-', '-', '0.00']],
+    theme: 'grid',
+    headStyles: { fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 8.5 },
+    styles: { fontSize: 8.5, cellPadding: 2.2, textColor: [23, 43, 77] },
+    alternateRowStyles: { fillColor: [248, 250, 252] }
+  });
+
+  if (summaryRows.length > 0) {
+    const summaryStartY = (doc.lastAutoTable?.finalY || 90) + 5;
+    autoTable(doc, {
+      startY: summaryStartY,
+      margin: { left: pageWidth - marginX - 82, right: marginX, bottom: 22 },
+      body: summaryRows,
+      theme: 'grid',
+      styles: { fontSize: 8.5, cellPadding: 2, textColor: [16, 42, 67] },
+      columnStyles: {
+        0: { fontStyle: 'bold', fillColor: [246, 250, 252] },
+        1: { halign: 'right' }
+      }
+    });
+  }
+
+  const totalPages = doc.getNumberOfPages();
+  for (let i = 1; i <= totalPages; i++) {
+    doc.setPage(i);
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.5);
+    doc.setTextColor(120, 136, 150);
+    doc.text(footerNote, marginX, pageHeight - 9);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Page ${i} of ${totalPages}`, pageWidth - marginX, pageHeight - 9, { align: 'right' });
+  }
+
+  if (action === 'download') {
+    doc.save(filename);
+    return;
+  }
+  printPdfDoc(doc, onPopupBlocked);
+}

@@ -9,6 +9,7 @@ import {
   Layers,
   Menu,
   Printer,
+  Receipt,
   RotateCcw,
   Save,
   Search,
@@ -25,8 +26,10 @@ import {
   searchPatients
 } from './api';
 import AdminModule from './AdminModule';
+import BillingModule from './BillingModule';
 import BulkModule from './BulkModule';
 import IpModule from './IpModule';
+import LabModule from './LabModule';
 import OldRegistration from './OldRegistration';
 import Reports from './Reports';
 import {
@@ -135,6 +138,16 @@ const pageMeta = {
     crumb: 'Admissions Module',
     title: 'Inpatient Admissions & Bed Management',
     subtitle: 'Admit outpatients to wards, transfer beds, view available/occupied beds, and run IP reports.'
+  },
+  lab: {
+    crumb: 'Central Laboratory',
+    title: 'Central Laboratory Master Setup',
+    subtitle: 'Manage lab departments, sample types, tests, parameters, reference ranges, and report templates.'
+  },
+  billing: {
+    crumb: 'OP & IP Billing',
+    title: 'Hospital Billing & Service Tariffs',
+    subtitle: 'Manage OP billing, IP inpatient charges & advances, final discharge bills, and service tariff rates.'
   }
 };
 
@@ -439,8 +452,17 @@ function App() {
         <button className="nav-item">
           <CalendarDays size={18} /> Operation Theatre
         </button>
-        <button className="nav-item">
+        <button
+          className={`nav-item ${tab === 'lab' ? 'active' : ''}`}
+          onClick={() => setTab('lab')}
+        >
           <Activity size={18} /> Laboratory
+        </button>
+        <button
+          className={`nav-item ${tab === 'billing' ? 'active' : ''}`}
+          onClick={() => setTab('billing')}
+        >
+          <Receipt size={18} /> Billing
         </button>
         <button className="nav-item">
           <HeartPulse size={18} /> Blood Bank
@@ -881,6 +903,10 @@ function App() {
           )}
 
           {tab === 'ip' && <IpModule />}
+
+          {tab === 'lab' && <LabModule />}
+
+          {tab === 'billing' && <BillingModule />}
 
           {tab === 'search' && (
             <div className="card search-card">

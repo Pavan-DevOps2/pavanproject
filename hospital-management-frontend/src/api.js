@@ -59,3 +59,99 @@ export const deleteIpBed = bedId => api.delete(`/ip/management/beds/${bedId}`);
 export const getBulkIpSummary = () => api.get('/ip/bulk-admissions/summary');
 export const generateBulkIpAdmissions = data =>
   api.post('/ip/bulk-admissions/generate', data);
+
+// Central Laboratory Masters
+export const getLabDepartments = (params = {}) => api.get('/lab/departments', { params });
+export const createLabDepartment = data => api.post('/lab/departments', data);
+export const updateLabDepartment = (id, data) => api.put(`/lab/departments/${id}`, data);
+export const toggleLabDepartmentStatus = id => api.patch(`/lab/departments/${id}/status`);
+export const deleteLabDepartment = id => api.delete(`/lab/departments/${id}`);
+
+export const getLabSampleTypes = (params = {}) => api.get('/lab/sample-types', { params });
+export const createLabSampleType = data => api.post('/lab/sample-types', data);
+export const updateLabSampleType = (id, data) => api.put(`/lab/sample-types/${id}`, data);
+export const toggleLabSampleTypeStatus = id => api.patch(`/lab/sample-types/${id}/status`);
+export const deleteLabSampleType = id => api.delete(`/lab/sample-types/${id}`);
+
+export const getLabTests = (params = {}) => api.get('/lab/tests', { params });
+export const getLabTestById = id => api.get(`/lab/tests/${id}`);
+export const createLabTest = data => api.post('/lab/tests', data);
+export const updateLabTest = (id, data) => api.put(`/lab/tests/${id}`, data);
+export const toggleLabTestStatus = id => api.patch(`/lab/tests/${id}/status`);
+
+export const getLabTestSamples = testId => api.get(`/lab/tests/${testId}/samples`);
+export const getAllLabSampleMappings = (departmentId = null) =>
+  api.get('/lab/test-samples', { params: departmentId ? { departmentId } : {} });
+export const addLabTestSampleMapping = data => api.post('/lab/test-samples', data);
+export const setDefaultLabTestSampleMapping = id => api.patch(`/lab/test-samples/${id}/default`);
+export const toggleLabTestSampleMappingStatus = id => api.patch(`/lab/test-samples/${id}/status`);
+export const deleteLabTestSampleMapping = id => api.delete(`/lab/test-samples/${id}`);
+
+export const getLabTestParameters = (testId, includeInactive = true) =>
+  api.get(`/lab/tests/${testId}/parameters`, { params: { includeInactive } });
+export const createLabTestParameter = (testId, data) =>
+  api.post(`/lab/tests/${testId}/parameters`, data);
+export const updateLabTestParameter = (id, data) => api.put(`/lab/parameters/${id}`, data);
+export const toggleLabParameterStatus = id => api.patch(`/lab/parameters/${id}/status`);
+export const reorderLabTestParameters = (testId, orderedParameterIds) =>
+  api.put(`/lab/tests/${testId}/parameters/reorder`, { orderedParameterIds });
+
+export const getLabParameterRanges = (parameterId, includeInactive = true) =>
+  api.get(`/lab/parameters/${parameterId}/ranges`, { params: { includeInactive } });
+export const createLabParameterRange = (parameterId, data) =>
+  api.post(`/lab/parameters/${parameterId}/ranges`, data);
+export const updateLabParameterRange = (id, data) => api.put(`/lab/ranges/${id}`, data);
+export const toggleLabRangeStatus = id => api.patch(`/lab/ranges/${id}/status`);
+export const deleteLabParameterRange = id => api.delete(`/lab/ranges/${id}`);
+
+export const getLabReportTemplates = (params = {}) => api.get('/lab/report-templates', { params });
+export const createLabReportTemplate = data => api.post('/lab/report-templates', data);
+export const updateLabReportTemplate = (id, data) => api.put(`/lab/report-templates/${id}`, data);
+export const toggleLabReportTemplateStatus = id =>
+  api.patch(`/lab/report-templates/${id}/status`);
+
+export const getLabTestReportMappings = testId =>
+  api.get(`/lab/tests/${testId}/report-mappings`);
+export const createLabTestReportMapping = data => api.post('/lab/test-report-mappings', data);
+export const updateLabTestReportMapping = (id, data) =>
+  api.put(`/lab/test-report-mappings/${id}`, data);
+export const toggleLabTestReportMappingStatus = id =>
+  api.patch(`/lab/test-report-mappings/${id}/status`);
+
+// OP & IP Billing + Service Tariffs
+export const getBillingCategories = () => api.get('/billing/services/categories');
+export const getBillingServices = (params = {}) => api.get('/billing/services', { params });
+export const createBillingService = data => api.post('/billing/services', data);
+export const updateBillingService = (id, data) => api.put(`/billing/services/${id}`, data);
+export const toggleBillingServiceStatus = id => api.patch(`/billing/services/${id}/status`);
+export const syncLabTestsToBilling = () => api.post('/billing/services/sync-lab-tests');
+
+export const getOpBills = (params = {}) => api.get('/billing/op/bills', { params });
+export const getOpBillById = id => api.get(`/billing/op/bills/${id}`);
+export const createOpBill = data => api.post('/billing/op/bills', data);
+export const collectOpBillPayment = (id, data) =>
+  api.post(`/billing/op/bills/${id}/payments`, data);
+export const cancelOpBill = id => api.post(`/billing/op/bills/${id}/cancel`);
+
+export const getIpBillingLedger = admissionId =>
+  api.get(`/billing/ip/admissions/${admissionId}/ledger`);
+export const getIpBillingLedgerByIpid = ipid =>
+  api.get('/billing/ip/ledger', { params: { ipid } });
+export const postIpCharge = data => api.post('/billing/ip/charges', data);
+export const postIpDailyBedRent = admissionId =>
+  api.post(`/billing/ip/admissions/${admissionId}/bed-rent`);
+export const cancelIpCharge = chargeId => api.post(`/billing/ip/charges/${chargeId}/cancel`);
+export const recordIpAdvance = data => api.post('/billing/ip/advances', data);
+export const finalizeIpBill = data => api.post('/billing/ip/finalize', data);
+export const getIpFinalBills = (params = {}) => api.get('/billing/ip/final-bills', { params });
+
+// OP & IP Laboratory Operations
+export const getLabOrders = (params = {}) => api.get('/lab/orders', { params });
+export const getLabOrderById = id => api.get(`/lab/orders/${id}`);
+export const createLabOrder = data => api.post('/lab/orders', data);
+export const collectLabSample = orderTestId =>
+  api.post(`/lab/orders/tests/${orderTestId}/collect`);
+export const enterLabResults = (orderTestId, data) =>
+  api.post(`/lab/orders/tests/${orderTestId}/results`, data);
+export const verifyLabTest = (orderTestId, data) =>
+  api.post(`/lab/orders/tests/${orderTestId}/verify`, data);

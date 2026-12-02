@@ -12,6 +12,8 @@ import java.util.Optional;
 public interface OpConsultationRepository extends JpaRepository<OpConsultation, Long> {
     boolean existsByOpid(String opid);
 
+    Optional<OpConsultation> findByOpid(String opid);
+
     long countByPatientId(Long patientId);
 
     List<OpConsultation> findByPatientIdOrderByCreatedAtDescIdDesc(Long patientId);

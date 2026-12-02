@@ -1,0 +1,27 @@
+# Created at 2026-12-02T18:25:11.789
+Corrupted channel by directly writing to native stream in forked JVM 1. Stream '#'.
+
+# Created at 2026-12-02T18:25:11.799
+Corrupted channel by directly writing to native stream in forked JVM 1. Stream '# There is insufficient memory for the Java Runtime Environment to continue.'.
+
+# Created at 2026-12-02T18:25:11.806
+Corrupted channel by directly writing to native stream in forked JVM 1. Stream '# Native memory allocation (malloc) failed to allocate 1059696 bytes for Chunk::new'.
+
+# Created at 2026-12-02T18:25:11.811
+Corrupted channel by directly writing to native stream in forked JVM 1. Stream '# An error report file with more information is saved as:'.
+
+# Created at 2026-12-02T18:25:11.951
+Corrupted channel by directly writing to native stream in forked JVM 1. Stream '# C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\hs_err_pid16008.log'.
+
+# Created at 2026-12-02T18:25:12.141
+Corrupted channel by directly writing to native stream in forked JVM 1. Stream '[thread 12592 also had an error]'.
+
+# Created at 2026-12-02T18:25:12.143
+Corrupted channel by directly writing to native stream in forked JVM 1. Stream '#'.
+
+# Created at 2026-12-02T18:25:12.152
+Corrupted channel by directly writing to native stream in forked JVM 1. Stream '# Compiler replay data is saved as:'.
+
+# Created at 2026-12-02T18:25:12.818
+Corrupted channel by directly writing to native stream in forked JVM 1. Stream '# C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\replay_pid16008.log'.
+
