@@ -1,6 +1,7 @@
 package com.hospital.management.entity;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -36,6 +37,12 @@ public class OpConsultation {
     private String unitName;
 
     private String feeType;
+    @Column(precision = 10, scale = 2)
+    private BigDecimal consultationFee;
+    @Column(precision = 10, scale = 2)
+    private BigDecimal charity;
+    @Column(precision = 10, scale = 2)
+    private BigDecimal netAmount;
     private String caseType;
 
     @Column(length = 16)
@@ -80,6 +87,15 @@ public class OpConsultation {
 
     public String getFeeType() { return feeType; }
     public void setFeeType(String feeType) { this.feeType = feeType; }
+
+    public BigDecimal getConsultationFee() { return consultationFee; }
+    public void setConsultationFee(BigDecimal consultationFee) { this.consultationFee = consultationFee; }
+
+    public BigDecimal getCharity() { return charity; }
+    public void setCharity(BigDecimal charity) { this.charity = charity; }
+
+    public BigDecimal getNetAmount() { return netAmount; }
+    public void setNetAmount(BigDecimal netAmount) { this.netAmount = netAmount; }
 
     public String getCaseType() { return caseType; }
     public void setCaseType(String caseType) { this.caseType = caseType; }

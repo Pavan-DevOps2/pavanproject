@@ -18,6 +18,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -60,8 +61,9 @@ class PatientServiceTest {
     @Test
     void registerCreatesPatientAndInitialConsultation() {
         PatientRequest req = new PatientRequest(
-            "Mr", "Rohan", null, "Sharma", 34, "Male", LocalDate.of(1992, 5, 10),
-            "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash", "New",
+            "Mr", "Rohan", null, "Sharma", 34, "Y", "Male", LocalDate.of(1992, 5, 10),
+            "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
+            new BigDecimal("300.00"), new BigDecimal("50.00"), "New",
             "Suresh", "Lakshmi", "9876543210", "Hindu", "12 MG Road", "Central",
             "Hyderabad", "Telangana", "India", "Initial visit"
         );
@@ -93,8 +95,12 @@ class PatientServiceTest {
 
         assertEquals("PMRN-" + todayStr + "0001", res.pmrn());
         assertEquals("OP-" + todayStr + "0001", res.opid());
+        assertEquals(new BigDecimal("300.00"), res.consultationFee());
+        assertEquals(new BigDecimal("50.00"), res.charity());
+        assertEquals(new BigDecimal("250.00"), res.netAmount());
         assertEquals(1, res.consultations().size());
         assertEquals("OP-" + todayStr + "0001", res.consultations().get(0).opid());
+        assertEquals(new BigDecimal("250.00"), res.consultations().get(0).netAmount());
     }
 
     @Test
@@ -149,7 +155,7 @@ class PatientServiceTest {
         });
 
         ConsultationRequest req = new ConsultationRequest(
-            "Corporate", "Cardiology", "Dr. Suresh Reddy", "Unit 2", "Insurance", "Follow-up"
+            "Corporate", "Cardiology", "Dr. Suresh Reddy", "Unit 2", "Insurance", null, null, "Follow-up"
         );
 
         when(consultationRepository.findByPatientIdOrderByCreatedAtDescIdDesc(1L)).thenAnswer(inv -> {
@@ -196,7 +202,7 @@ class PatientServiceTest {
     void addConsultationThrowsNotFoundForMissingPatient() {
         when(patientRepository.findById(999L)).thenReturn(Optional.empty());
         ConsultationRequest req = new ConsultationRequest(
-            "General", "Cardiology", "Dr. Suresh Reddy", "Unit 1", "Cash", "Review"
+            "General", "Cardiology", "Dr. Suresh Reddy", "Unit 1", "Cash", null, null, "Review"
         );
         assertThrows(ResponseStatusException.class, () -> service.addConsultation(999L, req));
     }
@@ -206,8 +212,8 @@ class PatientServiceTest {
         when(opDepartmentRepository.findByNameIgnoreCase("Pediatrics"))
             .thenReturn(Optional.of(opDept("Pediatrics", 14)));
         PatientRequest req = new PatientRequest(
-            "Mr", "Rohan", null, "Sharma", 15, "Male", LocalDate.of(2011, 5, 10),
-            "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", "New",
+            "Mr", "Rohan", null, "Sharma", 15, "Y", "Male", LocalDate.of(2011, 5, 10),
+            "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", null, null, "New",
             null, null, "9876543210", null, "12 MG Road", null, null, null, null, null
         );
         assertThrows(ResponseStatusException.class, () -> service.register(req));
@@ -224,7 +230,7 @@ class PatientServiceTest {
             .thenReturn(Optional.of(opDept("Pediatrics", 14)));
 
         ConsultationRequest req = new ConsultationRequest(
-            "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", "Review"
+            "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", null, null, "Review"
         );
         assertThrows(ResponseStatusException.class, () -> service.addConsultation(2L, req));
         verify(consultationRepository, never()).save(any());
@@ -234,8 +240,8 @@ class PatientServiceTest {
     void registerRejectsUnknownOpDepartment() {
         when(opDepartmentRepository.findByNameIgnoreCase("UnknownDept")).thenReturn(Optional.empty());
         PatientRequest req = new PatientRequest(
-            "Mr", "Rohan", null, "Sharma", 30, "Male", LocalDate.of(1996, 5, 10),
-            "General", "UnknownDept", "Dr. On Duty", "Unit 1", "Cash", "New",
+            "Mr", "Rohan", null, "Sharma", 30, "Y", "Male", LocalDate.of(1996, 5, 10),
+            "General", "UnknownDept", "Dr. On Duty", "Unit 1", "Cash", null, null, "New",
             null, null, "9876543210", null, "12 MG Road", null, null, null, null, null
         );
         assertThrows(ResponseStatusException.class, () -> service.register(req));
@@ -250,11 +256,61 @@ class PatientServiceTest {
             .thenReturn(Optional.of(geriatrics));
 
         PatientRequest req = new PatientRequest(
-            "Mr", "Rohan", null, "Sharma", 45, "Male", LocalDate.of(1981, 5, 10),
-            "General", "Geriatrics", "Dr. On Duty", "Unit 1", "Cash", "New",
+            "Mr", "Rohan", null, "Sharma", 45, "Y", "Male", LocalDate.of(1981, 5, 10),
+            "General", "Geriatrics", "Dr. On Duty", "Unit 1", "Cash", null, null, "New",
             null, null, "9876543210", null, "12 MG Road", null, null, null, null, null
         );
         assertThrows(ResponseStatusException.class, () -> service.register(req));
         verify(patientRepository, never()).save(any());
+    }
+
+    @Test
+    void registerRejectsCharityExceedingConsultationFee() {
+        when(opDepartmentRepository.findByNameIgnoreCase("General Medicine"))
+            .thenReturn(Optional.of(opDept("General Medicine", null)));
+
+        PatientRequest req = new PatientRequest(
+            "Mr", "Rohan", null, "Sharma", 30, "Y", "Male", LocalDate.of(1996, 5, 10),
+            "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
+            new BigDecimal("100.00"), new BigDecimal("150.00"), "New",
+            null, null, "9876543210", null, "12 MG Road", null, null, null, null, null
+        );
+        assertThrows(ResponseStatusException.class, () -> service.register(req));
+        verify(patientRepository, never()).save(any());
+    }
+
+    @Test
+    void registerAllowsPediatricsInfantInMonths() {
+        when(opDepartmentRepository.findByNameIgnoreCase("Pediatrics"))
+            .thenReturn(Optional.of(opDept("Pediatrics", 14)));
+        when(patientRepository.countByRegistrationDate(any())).thenReturn(0L);
+        when(patientRepository.findMaxPmrnByPrefix("PMRN-" + todayStr)).thenReturn(Optional.empty());
+        when(consultationRepository.findMaxOpidByPrefix("OP-" + todayStr)).thenReturn(Optional.empty());
+        when(patientRepository.findMaxOpidByPrefix("OP-" + todayStr)).thenReturn(Optional.empty());
+        when(patientRepository.existsByPmrn(any())).thenReturn(false);
+        when(consultationRepository.existsByOpid(any())).thenReturn(false);
+        when(patientRepository.existsByOpid(any())).thenReturn(false);
+        when(patientRepository.save(any(Patient.class))).thenAnswer(inv -> {
+            Patient p = inv.getArgument(0);
+            p.setId(5L);
+            p.setCreatedAt(LocalDateTime.now());
+            return p;
+        });
+        when(consultationRepository.save(any(OpConsultation.class))).thenAnswer(inv -> {
+            OpConsultation c = inv.getArgument(0);
+            c.setId(50L);
+            if (c.getCreatedAt() == null) c.setCreatedAt(LocalDateTime.now());
+            return c;
+        });
+
+        PatientRequest req = new PatientRequest(
+            "Baby", "Ananya", null, "Rao", 18, "M", "Female", null,
+            "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", null, null, "New",
+            "Venkatesh", null, "9876543210", null, "12 MG Road", null, null, null, null, null
+        );
+        PatientResponse res = service.register(req);
+
+        assertEquals(18, res.age());
+        assertEquals("M", res.ageUnit());
     }
 }

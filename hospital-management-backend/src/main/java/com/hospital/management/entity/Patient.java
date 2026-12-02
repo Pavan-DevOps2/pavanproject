@@ -1,6 +1,7 @@
 package com.hospital.management.entity;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ public class Patient {
     private String middleName;
     @Column(nullable=false) private String lastName;
     @Column(nullable=false) private Integer age;
+    @Column(length=4) private String ageUnit;
     private String gender;
     private LocalDate dateOfBirth;
     @Column(nullable=false) private String patientType;
@@ -29,6 +31,9 @@ public class Patient {
     @Column(nullable=false) private String doctor;
     @Column(nullable=false) private String unitName;
     private String feeType;
+    @Column(precision = 10, scale = 2) private BigDecimal consultationFee;
+    @Column(precision = 10, scale = 2) private BigDecimal charity;
+    @Column(precision = 10, scale = 2) private BigDecimal netAmount;
     private String caseType;
     private String fatherName;
     private String motherName;
@@ -50,6 +55,7 @@ public class Patient {
     @PrePersist
     void beforeInsert() {
         if (registrationDate == null) registrationDate = LocalDate.now();
+        if (ageUnit == null || ageUnit.isBlank()) ageUnit = "Y";
         if (dataSource == null) dataSource = "ACTUAL";
         createdAt = LocalDateTime.now();
     }
@@ -63,6 +69,7 @@ public class Patient {
     public String getMiddleName(){return middleName;} public void setMiddleName(String v){middleName=v;}
     public String getLastName(){return lastName;} public void setLastName(String v){lastName=v;}
     public Integer getAge(){return age;} public void setAge(Integer v){age=v;}
+    public String getAgeUnit(){return ageUnit;} public void setAgeUnit(String v){ageUnit=v;}
     public String getGender(){return gender;} public void setGender(String v){gender=v;}
     public LocalDate getDateOfBirth(){return dateOfBirth;} public void setDateOfBirth(LocalDate v){dateOfBirth=v;}
     public String getPatientType(){return patientType;} public void setPatientType(String v){patientType=v;}
@@ -70,6 +77,9 @@ public class Patient {
     public String getDoctor(){return doctor;} public void setDoctor(String v){doctor=v;}
     public String getUnitName(){return unitName;} public void setUnitName(String v){unitName=v;}
     public String getFeeType(){return feeType;} public void setFeeType(String v){feeType=v;}
+    public BigDecimal getConsultationFee(){return consultationFee;} public void setConsultationFee(BigDecimal v){consultationFee=v;}
+    public BigDecimal getCharity(){return charity;} public void setCharity(BigDecimal v){charity=v;}
+    public BigDecimal getNetAmount(){return netAmount;} public void setNetAmount(BigDecimal v){netAmount=v;}
     public String getCaseType(){return caseType;} public void setCaseType(String v){caseType=v;}
     public String getFatherName(){return fatherName;} public void setFatherName(String v){fatherName=v;}
     public String getMotherName(){return motherName;} public void setMotherName(String v){motherName=v;}

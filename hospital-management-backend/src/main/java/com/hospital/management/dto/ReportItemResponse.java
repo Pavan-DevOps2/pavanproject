@@ -2,6 +2,7 @@ package com.hospital.management.dto;
 
 import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.Patient;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Objects;
@@ -18,6 +19,7 @@ public record ReportItemResponse(
     LocalDate registrationDate,
     String patientName,
     Integer age,
+    String ageUnit,
     String gender,
     LocalDate dateOfBirth,
     String mobileNumber,
@@ -26,6 +28,9 @@ public record ReportItemResponse(
     String doctor,
     String unitName,
     String feeType,
+    BigDecimal consultationFee,
+    BigDecimal charity,
+    BigDecimal netAmount,
     String caseType,
     String address,
     String city,
@@ -59,6 +64,7 @@ public record ReportItemResponse(
             c.getRegistrationDate(),
             fullName,
             p.getAge(),
+            p.getAgeUnit() != null ? p.getAgeUnit() : "Y",
             p.getGender(),
             p.getDateOfBirth(),
             p.getMobileNumber(),
@@ -67,6 +73,9 @@ public record ReportItemResponse(
             c.getDoctor(),
             c.getUnitName(),
             c.getFeeType(),
+            c.getConsultationFee(),
+            c.getCharity(),
+            c.getNetAmount(),
             c.getCaseType(),
             p.getAddress(),
             p.getCity(),

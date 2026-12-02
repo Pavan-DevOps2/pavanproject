@@ -17,6 +17,9 @@ import {
   caseTypes,
   extractErrorMessage,
   feeTypes,
+  formatAgeDisplay,
+  formatDateTime,
+  formatMoney,
   getTodayIso,
   patientTypes,
   unitOptions
@@ -168,6 +171,9 @@ export default function Reports({ opDepartments: propDepts = [] }) {
       'Doctor',
       'Unit',
       'Fee Type',
+      'Con. Fee',
+      'Charity',
+      'Net Amount',
       'Case Type',
       'Address'
     ];
@@ -178,9 +184,9 @@ export default function Reports({ opDepartments: propDepts = [] }) {
         r.opid,
         r.dataSource,
         r.registrationType,
-        r.registrationDate,
+        formatDateTime(r.registrationDate, r.createdAt),
         r.patientName,
-        r.age,
+        formatAgeDisplay(r.age, r.ageUnit),
         r.gender,
         r.mobileNumber,
         r.patientType,
@@ -188,6 +194,9 @@ export default function Reports({ opDepartments: propDepts = [] }) {
         r.doctor,
         r.unitName,
         r.feeType,
+        formatMoney(r.consultationFee),
+        formatMoney(r.charity),
+        formatMoney(r.netAmount),
         r.caseType,
         r.address
       ]
@@ -219,14 +228,17 @@ export default function Reports({ opDepartments: propDepts = [] }) {
           <td>${r.opid}</td>
           <td>${r.dataSource}</td>
           <td>${r.registrationType}</td>
-          <td>${r.registrationDate}</td>
+          <td>${formatDateTime(r.registrationDate, r.createdAt)}</td>
           <td>${r.patientName}</td>
-          <td>${r.age} / ${r.gender || ''}</td>
+          <td>${formatAgeDisplay(r.age, r.ageUnit)} / ${r.gender || ''}</td>
           <td>${r.patientType}</td>
           <td>${r.specialization}</td>
           <td>${r.doctor}</td>
           <td>${r.unitName}</td>
           <td>${r.feeType || '—'}</td>
+          <td>${formatMoney(r.consultationFee)}</td>
+          <td>${formatMoney(r.charity)}</td>
+          <td>${formatMoney(r.netAmount)}</td>
           <td>${r.caseType || '—'}</td>
         </tr>`
       )
@@ -237,8 +249,8 @@ export default function Reports({ opDepartments: propDepts = [] }) {
       </head><body>
       <h2>HOSPITAL — OUT PATIENT REPORTS (${sourceLabel.toUpperCase()})</h2>
       <p>Total: ${report.totalCount} | Actual: ${report.actualCount} | System: ${report.systemCount} | New: ${report.newCount} | Old: ${report.oldCount}</p>
-      <table><thead><tr><th>PMRN</th><th>OPID</th><th>Source</th><th>Type</th><th>Date</th><th>Patient Name</th><th>Age/Gender</th><th>Patient Type</th><th>Specialization</th><th>Doctor</th><th>Unit</th><th>Fee</th><th>Case</th></tr></thead>
-      <tbody>${rowsHtml || '<tr><td colspan="13">No records found</td></tr>'}</tbody></table>
+      <table><thead><tr><th>PMRN</th><th>OPID</th><th>Source</th><th>Type</th><th>Date</th><th>Patient Name</th><th>Age/Gender</th><th>Patient Type</th><th>Specialization</th><th>Doctor</th><th>Unit</th><th>Fee</th><th>Con. Fee</th><th>Charity</th><th>Net</th><th>Case</th></tr></thead>
+      <tbody>${rowsHtml || '<tr><td colspan="16">No records found</td></tr>'}</tbody></table>
       <script>window.onload=()=>window.print()<\/script></body></html>
     `);
     w.document.close();
@@ -526,13 +538,13 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                             {r.registrationType}
                           </span>
                         </td>
-                        <td>{r.registrationDate}</td>
+                        <td>{formatDateTime(r.registrationDate, r.createdAt)}</td>
                         <td>
                           <b>{r.patientName}</b>
                           <small>{r.mobileNumber || '—'}</small>
                         </td>
                         <td>
-                          {r.age} / {r.gender || '—'}
+                          {formatAgeDisplay(r.age, r.ageUnit)} / {r.gender || '—'}
                         </td>
                         <td>{r.patientType}</td>
                         <td>
@@ -541,8 +553,10 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                         </td>
                         <td>{r.unitName}</td>
                         <td>
-                          {r.feeType || '—'}
-                          <small>{r.caseType || '—'}</small>
+                          {r.feeType || '—'} · Net ₹{formatMoney(r.netAmount)}
+                          <small>
+                            Fee ₹{formatMoney(r.consultationFee)} · Charity ₹{formatMoney(r.charity)} · {r.caseType || '—'}
+                          </small>
                         </td>
                       </tr>
                     ))}

@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -38,7 +39,7 @@ class PatientControllerTest {
 
     @Test
     void addConsultationValidatesRequiredFields() throws Exception {
-        ConsultationRequest invalid = new ConsultationRequest("", "", "", "", "Cash", "Review");
+        ConsultationRequest invalid = new ConsultationRequest("", "", "", "", "Cash", null, null, "Review");
         mockMvc.perform(post("/api/patients/1/consultations")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(invalid)))
@@ -54,12 +55,14 @@ class PatientControllerTest {
         ConsultationResponse visit = new ConsultationResponse(
             2L, "OP-202612010002", "PMRN-202612010001", 1L, "OLD", "ACTUAL",
             LocalDate.of(2026, 12, 1), "Private", "Cardiology",
-            "Dr. Suresh Reddy", "Unit 2", "Card", "Follow-up", LocalDateTime.now()
+            "Dr. Suresh Reddy", "Unit 2", "Card", BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            "Follow-up", LocalDateTime.now()
         );
         PatientResponse patient = new PatientResponse(
             1L, "PMRN-202612010001", "OP-202612010001", LocalDate.of(2026, 12, 1),
-            "Mr", "Pavan", null, "K", 30, "Male", null,
-            "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash", "New",
+            "Mr", "Pavan", null, "K", 30, "Y", "Male", null,
+            "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "New",
             null, null, "9999999999", null, "Hyderabad", null, null, "Telangana", "India", null,
             "ACTUAL", LocalDateTime.now(), List.of(visit)
         );
@@ -67,7 +70,7 @@ class PatientControllerTest {
             .thenReturn(new OldRegistrationResponse(visit, patient));
 
         ConsultationRequest valid = new ConsultationRequest(
-            "Private", "Cardiology", "Dr. Suresh Reddy", "Unit 2", "Card", "Follow-up"
+            "Private", "Cardiology", "Dr. Suresh Reddy", "Unit 2", "Card", null, null, "Follow-up"
         );
 
         mockMvc.perform(post("/api/patients/1/consultations")
@@ -83,8 +86,9 @@ class PatientControllerTest {
     void getPatientByIdReturnsPatient() throws Exception {
         PatientResponse patient = new PatientResponse(
             1L, "PMRN-202612010001", "OP-202612010001", LocalDate.of(2026, 12, 1),
-            "Mr", "Pavan", null, "K", 30, "Male", null,
-            "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash", "New",
+            "Mr", "Pavan", null, "K", 30, "Y", "Male", null,
+            "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "New",
             null, null, null, null, "Hyderabad", null, null, "Telangana", "India", null,
             "ACTUAL", LocalDateTime.now(), List.of()
         );

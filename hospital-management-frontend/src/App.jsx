@@ -25,11 +25,17 @@ import OldRegistration from './OldRegistration';
 import Reports from './Reports';
 import {
   buildDoctorsMap,
+  calculateAgeFromDob,
+  calculateNetAmount,
   caseTypes,
   extractErrorMessage,
   feeTypes,
   findOpDepartment,
+  formatAgeDisplay,
   formatAgeRange,
+  formatDateTime,
+  formatLiveDateTime,
+  formatMoney,
   formatPatientName,
   getAgeErrorMessage,
   getLatestConsultation,
@@ -42,9 +48,9 @@ import {
 const blank = {
   title: 'Mr',
   firstName: '',
-  middleName: '',
   lastName: '',
   age: '',
+  ageUnit: 'Y',
   gender: 'Male',
   dateOfBirth: '',
   patientType: 'General',
@@ -52,9 +58,10 @@ const blank = {
   doctor: '',
   unitName: 'Unit 1',
   feeType: 'Cash',
+  consultationFee: '',
+  charity: '',
   caseType: 'New',
   fatherName: '',
-  motherName: '',
   mobileNumber: '',
   religion: '',
   address: '',
@@ -135,6 +142,7 @@ function App() {
   const [oldPatient, setOldPatient] = useState(null);
   const [expandedPatientId, setExpandedPatientId] = useState(null);
   const [opDepartments, setOpDepartments] = useState([]);
+  const [now, setNow] = useState(() => new Date());
 
   const loadOpDepartments = () => {
     getOpDepartments()
@@ -169,6 +177,8 @@ function App() {
   useEffect(() => {
     loadOpDepartments();
     refreshCounts();
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
   }, []);
 
   const doctorsMap = buildDoctorsMap(opDepartments);
@@ -180,7 +190,30 @@ function App() {
       ? ['Dr. On Duty']
       : [];
 
-  const update = e => setForm({ ...form, [e.target.name]: e.target.value });
+  const update = e => {
+    const { name, value } = e.target;
+    if (name === 'feeType' && value === 'Free') {
+      setForm(prev => ({ ...prev, feeType: value, consultationFee: '0', charity: '0' }));
+      return;
+    }
+    setForm(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleDobChange = e => {
+    const dob = e.target.value;
+    if (!dob) {
+      setForm(prev => ({ ...prev, dateOfBirth: '' }));
+      return;
+    }
+    const { age, ageUnit } = calculateAgeFromDob(dob);
+    setForm(prev => ({
+      ...prev,
+      dateOfBirth: dob,
+      age,
+      ageUnit
+    }));
+  };
+
   const clear = () => {
     setForm({ ...blank, specialization: getDefaultSpecialization(opDepartments) });
     setRegistered(null);
@@ -194,10 +227,22 @@ function App() {
       setNotice('No active OP specialization found in OP_department.');
       return;
     }
-    const ageErr = getAgeErrorMessage(selectedDept, form.age);
+    const ageErr = getAgeErrorMessage(selectedDept, form.age, form.ageUnit);
     if (ageErr) {
       setRegistered(null);
       setNotice(ageErr);
+      return;
+    }
+    const feeNum = Number(form.consultationFee || 0);
+    const charityNum = Number(form.charity || 0);
+    if (feeNum < 0 || charityNum < 0) {
+      setRegistered(null);
+      setNotice('Con. Fee and Charity cannot be negative.');
+      return;
+    }
+    if (charityNum > feeNum) {
+      setRegistered(null);
+      setNotice('Charity cannot exceed Con. Fee.');
       return;
     }
     setBusy(true);
@@ -206,9 +251,14 @@ function App() {
     try {
       const payload = {
         ...form,
+        middleName: null,
+        motherName: null,
         doctor: form.doctor || (configuredDoctors.length === 0 ? 'Dr. On Duty' : ''),
         age: Number(form.age),
-        dateOfBirth: form.dateOfBirth || null
+        ageUnit: form.ageUnit || 'Y',
+        dateOfBirth: form.dateOfBirth || null,
+        consultationFee: feeNum,
+        charity: charityNum
       };
       const { data } = await registerPatient(payload);
       setRegistered(data);
@@ -438,8 +488,8 @@ function App() {
                   <CalendarDays />
                 </div>
                 <div>
-                  <small>Registration date</small>
-                  <strong>{new Date().toLocaleDateString('en-IN')}</strong>
+                  <small>Registration date & time</small>
+                  <strong>{formatLiveDateTime(now)}</strong>
                 </div>
               </div>
             </div>
@@ -490,8 +540,8 @@ function App() {
                   <strong>Generated on save</strong>
                 </div>
                 <div>
-                  <small>REGISTRATION DATE</small>
-                  <strong>{new Date().toLocaleDateString('en-IN')}</strong>
+                  <small>REGISTRATION DATE & TIME</small>
+                  <strong>{formatLiveDateTime(now)}</strong>
                 </div>
               </div>
 
@@ -507,31 +557,52 @@ function App() {
               <div className="form-grid">
                 {control('title', 'Title', ['Mr', 'Mrs', 'Ms', 'Master', 'Baby', 'Dr'])}
                 {control('firstName', 'First name')}
-                {control('middleName', 'Middle name')}
                 {control('lastName', 'Last name')}
+                <Field label="Date of birth">
+                  <input
+                    type="date"
+                    name="dateOfBirth"
+                    max={getTodayIso()}
+                    value={form.dateOfBirth}
+                    onChange={handleDobChange}
+                  />
+                </Field>
                 <Field
                   label={
                     formatAgeRange(selectedDept)
-                      ? `Age (years · ${formatAgeRange(selectedDept)})`
-                      : 'Age (years)'
+                      ? `Age · ${formatAgeRange(selectedDept)}`
+                      : 'Age'
                   }
                   required
                 >
-                  <input
-                    type="number"
-                    min={selectedDept?.minAge ?? 0}
-                    max={selectedDept?.maxAge ?? 125}
-                    name="age"
-                    value={form.age}
-                    onChange={update}
-                  />
+                  <div className="age-input-group">
+                    <input
+                      type="number"
+                      min="0"
+                      max={
+                        form.ageUnit === 'M'
+                          ? selectedDept?.maxAge != null
+                            ? selectedDept.maxAge * 12
+                            : 1500
+                          : form.ageUnit === 'D'
+                            ? selectedDept?.maxAge != null
+                              ? selectedDept.maxAge * 365
+                              : 45000
+                            : selectedDept?.maxAge ?? 125
+                      }
+                      name="age"
+                      value={form.age}
+                      onChange={update}
+                    />
+                    <select name="ageUnit" value={form.ageUnit} onChange={update} aria-label="Age unit">
+                      <option value="Y">Y</option>
+                      <option value="M">M</option>
+                      <option value="D">D</option>
+                    </select>
+                  </div>
                 </Field>
                 {control('gender', 'Gender', ['Male', 'Female', 'Other'])}
-                <Field label="Date of birth">
-                  <input type="date" name="dateOfBirth" value={form.dateOfBirth} onChange={update} />
-                </Field>
-                {control('fatherName', "Father's name")}
-                {control('motherName', "Mother's name")}
+                {control('fatherName', "Father's name / Husband name")}
                 {control('mobileNumber', 'Mobile number')}
                 {control('religion', 'Religion', [
                   '',
@@ -583,6 +654,37 @@ function App() {
                 {control('unitName', 'Unit', unitOptions)}
                 {control('feeType', 'Fee type', feeTypes)}
                 {control('caseType', 'Case type', caseTypes)}
+                <Field label="Con. Fee">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    name="consultationFee"
+                    value={form.consultationFee}
+                    onChange={update}
+                    placeholder="0.00"
+                  />
+                </Field>
+                <Field label="Charity">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    name="charity"
+                    value={form.charity}
+                    onChange={update}
+                    placeholder="0.00"
+                  />
+                </Field>
+                <div className="field readonly-field">
+                  <label>Net Amount</label>
+                  <input
+                    type="text"
+                    value={calculateNetAmount(form.consultationFee, form.charity)}
+                    readOnly
+                    disabled
+                  />
+                </div>
               </div>
 
               <div className="section-title">
@@ -714,7 +816,7 @@ function App() {
                                 <small>{p.mobileNumber || '—'}</small>
                               </td>
                               <td>
-                                {p.age} / {p.gender}
+                                {formatAgeDisplay(p.age, p.ageUnit)} / {p.gender}
                               </td>
                               <td>
                                 {latest?.doctor || p.doctor}
@@ -775,13 +877,14 @@ function App() {
                                         {visits.map(v => (
                                           <tr key={v.id || v.opid}>
                                             <td><b>{v.opid}</b></td>
-                                            <td>{v.registrationDate}</td>
+                                            <td>{formatDateTime(v.registrationDate, v.createdAt)}</td>
                                             <td>{v.patientType}</td>
                                             <td>{v.specialization}</td>
                                             <td>{v.doctor}</td>
                                             <td>{v.unitName}</td>
                                             <td>
-                                              {v.feeType || '—'} / {v.caseType || '—'}
+                                              {v.feeType || '—'} · Net ₹{formatMoney(v.netAmount)}
+                                              <small>{v.caseType || '—'}</small>
                                             </td>
                                             <td>
                                               <button

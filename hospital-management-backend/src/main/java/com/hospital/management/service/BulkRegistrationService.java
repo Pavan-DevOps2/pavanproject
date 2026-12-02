@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,8 +36,8 @@ public class BulkRegistrationService {
     private static final int POOL_SIZE = 100;
 
     private static final String DEFAULT_PATIENT_TYPE = "General";
+    private static final String DEFAULT_FEE_TYPE = "Free";
     private static final List<String> UNITS = List.of("Unit 1", "Unit 2", "Unit 3");
-    private static final List<String> FEE_TYPES = List.of("Cash", "Credit", "Insurance", "Free");
     private static final List<String> OLD_CASE_TYPES = List.of("Follow-up", "Review");
 
     private record GenerationSlot(OpDepartment department, boolean isNew, String gender) {}
@@ -280,7 +281,7 @@ public class BulkRegistrationService {
             String doctor = pickDoctor(dept, rng);
             String patientType = DEFAULT_PATIENT_TYPE;
             String unitName = UNITS.get(rng.nextInt(UNITS.size()));
-            String feeType = FEE_TYPES.get(rng.nextInt(FEE_TYPES.size()));
+            String feeType = DEFAULT_FEE_TYPE;
 
             if (slot.isNew()) {
                 BulkPatientPool template = nextUnusedPoolTemplate(
@@ -540,6 +541,9 @@ public class BulkRegistrationService {
         p.setDoctor(doctor);
         p.setUnitName(unitName);
         p.setFeeType(feeType);
+        p.setConsultationFee(BigDecimal.ZERO);
+        p.setCharity(BigDecimal.ZERO);
+        p.setNetAmount(BigDecimal.ZERO);
         p.setCaseType(caseType);
         p.setFatherName(template.getFatherName());
         p.setMotherName(template.getMotherName());
@@ -576,6 +580,9 @@ public class BulkRegistrationService {
         c.setDoctor(doctor);
         c.setUnitName(unitName);
         c.setFeeType(feeType);
+        c.setConsultationFee(BigDecimal.ZERO);
+        c.setCharity(BigDecimal.ZERO);
+        c.setNetAmount(BigDecimal.ZERO);
         c.setCaseType(caseType);
         c.setRegistrationType(registrationType);
         c.setDataSource("SYSTEM");

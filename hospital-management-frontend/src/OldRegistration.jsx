@@ -21,7 +21,10 @@ import {
   extractErrorMessage,
   feeTypes,
   findOpDepartment,
+  formatAgeDisplay,
   formatAgeRange,
+  formatDateTime,
+  formatLiveDateTime,
   formatPatientName,
   getAgeErrorMessage,
   getLatestConsultation,
@@ -34,7 +37,7 @@ import {
 function buildConsultationDefaults(patient, opDepartments = []) {
   const latest = getLatestConsultation(patient);
   const age = patient?.age != null ? Number(patient.age) : null;
-  const isAllowed = dept => dept && isAgeAllowedForDept(dept, age);
+  const isAllowed = dept => dept && isAgeAllowedForDept(dept, age, patient?.ageUnit || 'Y');
 
   const matched = findOpDepartment(opDepartments, latest?.specialization);
   const chosenDept = isAllowed(matched)
@@ -157,7 +160,7 @@ export default function OldRegistration({
     e.preventDefault();
     if (!selectedPatient) return;
     const chosenDept = findOpDepartment(departments, consultationForm.specialization);
-    const ageErr = getAgeErrorMessage(chosenDept, selectedPatient.age);
+    const ageErr = getAgeErrorMessage(chosenDept, selectedPatient.age, selectedPatient.ageUnit || 'Y');
     if (ageErr) {
       setNotice(ageErr);
       return;
@@ -256,7 +259,7 @@ export default function OldRegistration({
                         <small>{p.mobileNumber || 'No mobile'}</small>
                       </td>
                       <td>
-                        {p.age} / {p.gender || '—'}
+                        {formatAgeDisplay(p.age, p.ageUnit)} / {p.gender || '—'}
                       </td>
                       <td>
                         {latest?.specialization || p.specialization}
@@ -337,8 +340,8 @@ export default function OldRegistration({
             <strong>{savedVisit ? savedVisit.opid : 'Generated on save'}</strong>
           </div>
           <div>
-            <small>CONSULTATION DATE</small>
-            <strong>{new Date().toLocaleDateString('en-IN')}</strong>
+            <small>CONSULTATION DATE & TIME</small>
+            <strong>{formatLiveDateTime()}</strong>
           </div>
         </div>
 
@@ -362,14 +365,16 @@ export default function OldRegistration({
           <ReadOnlyField label="First name" value={selectedPatient.firstName} />
           <ReadOnlyField label="Middle name" value={selectedPatient.middleName} />
           <ReadOnlyField label="Last name" value={selectedPatient.lastName} />
-          <ReadOnlyField label="Age (years)" value={selectedPatient.age} />
+          <ReadOnlyField label="Age" value={formatAgeDisplay(selectedPatient.age, selectedPatient.ageUnit)} />
           <ReadOnlyField label="Gender" value={selectedPatient.gender} />
           <ReadOnlyField label="Date of birth" value={selectedPatient.dateOfBirth} />
-          <ReadOnlyField label="Father's name" value={selectedPatient.fatherName} />
-          <ReadOnlyField label="Mother's name" value={selectedPatient.motherName} />
+          <ReadOnlyField label="Father's name / Husband name" value={selectedPatient.fatherName} />
           <ReadOnlyField label="Mobile number" value={selectedPatient.mobileNumber} />
           <ReadOnlyField label="Religion" value={selectedPatient.religion} />
-          <ReadOnlyField label="Original reg. date" value={selectedPatient.registrationDate} />
+          <ReadOnlyField
+            label="Original reg. date & time"
+            value={formatDateTime(selectedPatient.registrationDate, selectedPatient.createdAt)}
+          />
         </div>
 
         <div className="section-title">
@@ -442,7 +447,11 @@ export default function OldRegistration({
               >
                 {departments.length === 0 && <option value="">Loading specializations...</option>}
                 {departments.map(dept => {
-                  const ageBlocked = !isAgeAllowedForDept(dept, selectedPatient.age);
+                  const ageBlocked = !isAgeAllowedForDept(
+                    dept,
+                    selectedPatient.age,
+                    selectedPatient.ageUnit || 'Y'
+                  );
                   const ageHint = formatAgeRange(dept);
                   return (
                     <option key={dept.id || dept.name} value={dept.name} disabled={ageBlocked}>
@@ -574,7 +583,7 @@ export default function OldRegistration({
                     </td>
                     <td>
                       <span className="inline-date">
-                        <CalendarDays size={13} /> {v.registrationDate}
+                        <CalendarDays size={13} /> {formatDateTime(v.registrationDate, v.createdAt)}
                       </span>
                     </td>
                     <td>{v.patientType}</td>

@@ -10,6 +10,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -33,8 +34,9 @@ class ReportControllerTest {
     void getRegistrationReportSupportsSourceFilter() throws Exception {
         ReportItemResponse item = new ReportItemResponse(
             1L, 1L, "PMRN-202612010001", "OP-202612010001", "NEW", "SYSTEM",
-            LocalDate.of(2026, 12, 1), "Mr Aarav Sharma", 30, "Male", LocalDate.of(1996, 1, 1),
-            "9848000001", "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash", "New",
+            LocalDate.of(2026, 12, 1), "Mr Aarav Sharma", 30, "Y", "Male", LocalDate.of(1996, 1, 1),
+            "9848000001", "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "New",
             "Hyderabad", "Hyderabad", "Telangana", "India", LocalDateTime.now()
         );
         RegistrationReportResponse response = new RegistrationReportResponse(
