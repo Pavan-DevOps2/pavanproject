@@ -206,7 +206,21 @@ export function printOpTicket(patient, consultation = null, onPopupBlocked = nul
     ['Net Amount', formatMoney(visit?.netAmount ?? patient.netAmount)],
     ['Case Type', visit?.caseType || patient.caseType || '—'],
     ['Mobile', patient.mobileNumber || ''],
-    ['Address', patient.address || '']
+    [
+      'Address',
+      [
+        patient.address,
+        patient.locality || patient.area,
+        patient.village,
+        patient.mandal,
+        patient.district || patient.city,
+        patient.state,
+        patient.country,
+        patient.pin
+      ]
+        .filter(Boolean)
+        .join(', ')
+    ]
   ];
   w.document.write(
     `<html><head><title>OP Ticket</title><style>body{font:14px Arial;padding:32px;color:#111}h2{text-align:center}table{width:100%;border-collapse:collapse}td{padding:9px;border:1px solid #ccc}.muted{color:#555}</style></head><body><h2>HOSPITAL — OP REGISTRATION TICKET</h2><p class="muted">Outpatient Department</p><table>${rows

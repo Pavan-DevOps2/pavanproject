@@ -175,7 +175,14 @@ export default function Reports({ opDepartments: propDepts = [] }) {
       'Charity',
       'Net Amount',
       'Case Type',
-      'Address'
+      'Address',
+      'Locality',
+      'Village',
+      'Mandal',
+      'District',
+      'State',
+      'Country',
+      'Pin'
     ];
     const escapeCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const rows = report.records.map(r =>
@@ -198,7 +205,14 @@ export default function Reports({ opDepartments: propDepts = [] }) {
         formatMoney(r.charity),
         formatMoney(r.netAmount),
         r.caseType,
-        r.address
+        r.address,
+        r.locality,
+        r.village,
+        r.mandal,
+        r.district,
+        r.state,
+        r.country,
+        r.pin
       ]
         .map(escapeCsv)
         .join(',')

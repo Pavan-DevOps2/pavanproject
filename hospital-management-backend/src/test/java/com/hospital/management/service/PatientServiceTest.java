@@ -65,7 +65,8 @@ class PatientServiceTest {
             "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
             new BigDecimal("300.00"), new BigDecimal("50.00"), "New",
             "Suresh", "Lakshmi", "9876543210", "Hindu", "12 MG Road", "Central",
-            "Hyderabad", "Telangana", "India", "Initial visit"
+            "Madhapur", "Serilingampally", "Serilingampally", "Rangareddy",
+            "Hyderabad", "Telangana", "India", "500081", "Initial visit"
         );
 
         when(opDepartmentRepository.findByNameIgnoreCase("General Medicine"))
@@ -95,6 +96,11 @@ class PatientServiceTest {
 
         assertEquals("PMRN-" + todayStr + "0001", res.pmrn());
         assertEquals("OP-" + todayStr + "0001", res.opid());
+        assertEquals("Madhapur", res.locality());
+        assertEquals("Serilingampally", res.village());
+        assertEquals("Serilingampally", res.mandal());
+        assertEquals("Rangareddy", res.district());
+        assertEquals("500081", res.pin());
         assertEquals(new BigDecimal("300.00"), res.consultationFee());
         assertEquals(new BigDecimal("50.00"), res.charity());
         assertEquals(new BigDecimal("250.00"), res.netAmount());
@@ -214,7 +220,8 @@ class PatientServiceTest {
         PatientRequest req = new PatientRequest(
             "Mr", "Rohan", null, "Sharma", 15, "Y", "Male", LocalDate.of(2011, 5, 10),
             "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", null, null, "New",
-            null, null, "9876543210", null, "12 MG Road", null, null, null, null, null
+            null, null, "9876543210", null, "12 MG Road", null, null, null, null, null,
+            null, null, null, null, null
         );
         assertThrows(ResponseStatusException.class, () -> service.register(req));
         verify(patientRepository, never()).save(any());
@@ -242,7 +249,8 @@ class PatientServiceTest {
         PatientRequest req = new PatientRequest(
             "Mr", "Rohan", null, "Sharma", 30, "Y", "Male", LocalDate.of(1996, 5, 10),
             "General", "UnknownDept", "Dr. On Duty", "Unit 1", "Cash", null, null, "New",
-            null, null, "9876543210", null, "12 MG Road", null, null, null, null, null
+            null, null, "9876543210", null, "12 MG Road", null, null, null, null, null,
+            null, null, null, null, null
         );
         assertThrows(ResponseStatusException.class, () -> service.register(req));
         verify(patientRepository, never()).save(any());
@@ -258,7 +266,8 @@ class PatientServiceTest {
         PatientRequest req = new PatientRequest(
             "Mr", "Rohan", null, "Sharma", 45, "Y", "Male", LocalDate.of(1981, 5, 10),
             "General", "Geriatrics", "Dr. On Duty", "Unit 1", "Cash", null, null, "New",
-            null, null, "9876543210", null, "12 MG Road", null, null, null, null, null
+            null, null, "9876543210", null, "12 MG Road", null, null, null, null, null,
+            null, null, null, null, null
         );
         assertThrows(ResponseStatusException.class, () -> service.register(req));
         verify(patientRepository, never()).save(any());
@@ -273,7 +282,8 @@ class PatientServiceTest {
             "Mr", "Rohan", null, "Sharma", 30, "Y", "Male", LocalDate.of(1996, 5, 10),
             "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
             new BigDecimal("100.00"), new BigDecimal("150.00"), "New",
-            null, null, "9876543210", null, "12 MG Road", null, null, null, null, null
+            null, null, "9876543210", null, "12 MG Road", null, null, null, null, null,
+            null, null, null, null, null
         );
         assertThrows(ResponseStatusException.class, () -> service.register(req));
         verify(patientRepository, never()).save(any());
@@ -306,7 +316,8 @@ class PatientServiceTest {
         PatientRequest req = new PatientRequest(
             "Baby", "Ananya", null, "Rao", 18, "M", "Female", null,
             "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", null, null, "New",
-            "Venkatesh", null, "9876543210", null, "12 MG Road", null, null, null, null, null
+            "Venkatesh", null, "9876543210", null, "12 MG Road", null, null, null, null, null,
+            null, null, null, null, null
         );
         PatientResponse res = service.register(req);
 

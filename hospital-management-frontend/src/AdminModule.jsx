@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Building2, Layers } from 'lucide-react';
+import { Building2, Layers, MapPin } from 'lucide-react';
+import AddressManager from './AddressManager';
 import IpManagementScreen from './IpManagementScreen';
 import OpDepartmentManager from './OpDepartmentManager';
 
-export default function AdminModule({ onOpDepartmentsChanged }) {
+export default function AdminModule({ onOpDepartmentsChanged, onAddressesChanged }) {
   const [adminTab, setAdminTab] = useState('specialization');
 
   return (
@@ -21,12 +22,19 @@ export default function AdminModule({ onOpDepartmentsChanged }) {
         >
           <Layers size={16} /> IP Management
         </button>
+        <button
+          className={adminTab === 'address' ? 'selected' : ''}
+          onClick={() => setAdminTab('address')}
+        >
+          <MapPin size={16} /> Address
+        </button>
       </div>
 
       {adminTab === 'specialization' && (
         <OpDepartmentManager onChanged={onOpDepartmentsChanged} />
       )}
       {adminTab === 'ipManagement' && <IpManagementScreen />}
+      {adminTab === 'address' && <AddressManager onChanged={onAddressesChanged} />}
     </div>
   );
 }

@@ -18,6 +18,11 @@ export const getOpDepartments = (includeInactive = false) =>
 export const createOpDepartment = data => api.post('/op/departments', data);
 export const updateOpDepartment = (id, data) => api.put(`/op/departments/${id}`, data);
 export const toggleOpDepartmentStatus = id => api.patch(`/op/departments/${id}/status`);
+export const getAddresses = (includeInactive = false, masterOnly = true) =>
+  api.get('/addresses', { params: { includeInactive, masterOnly } });
+export const createAddress = data => api.post('/addresses', data);
+export const updateAddress = (id, data) => api.put(`/addresses/${id}`, data);
+export const toggleAddressStatus = id => api.patch(`/addresses/${id}/status`);
 export const getBulkPoolSummary = () => api.get('/bulk-patients/pool');
 export const generateBulkPatients = data => api.post('/bulk-patients/generate', data);
 

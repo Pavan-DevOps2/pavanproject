@@ -5,6 +5,7 @@ import com.hospital.management.dto.BulkGenerationResponse;
 import com.hospital.management.dto.BulkPoolSummaryResponse;
 import com.hospital.management.dto.OpDepartmentResponse;
 import com.hospital.management.dto.ReportItemResponse;
+import com.hospital.management.entity.Address;
 import com.hospital.management.entity.BulkPatientPool;
 import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.OpDepartment;
@@ -554,6 +555,20 @@ public class BulkRegistrationService {
         p.setCity(template.getCity());
         p.setState(template.getState());
         p.setCountry(template.getCountry());
+
+        Address addr = new Address();
+        addr.setPmrn(pmrn);
+        addr.setAddressLine(template.getAddress());
+        addr.setLocality(template.getArea());
+        addr.setVillage(template.getArea());
+        addr.setMandal(template.getArea());
+        addr.setDistrict(template.getCity());
+        addr.setState(template.getState());
+        addr.setCountry(template.getCountry());
+        addr.setPin("500001");
+        addr.setMobileNumber(template.getMobileNumber());
+        p.setAddressRecord(addr);
+
         p.setRemarks(template.getRemarks());
         p.setDataSource("SYSTEM");
         return p;

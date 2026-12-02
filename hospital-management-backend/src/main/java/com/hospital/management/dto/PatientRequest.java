@@ -27,8 +27,13 @@ public record PatientRequest(
     String religion,
     @NotBlank(message="Address is required") String address,
     String area,
+    String locality,
+    String village,
+    String mandal,
+    String district,
     String city,
     String state,
     String country,
+    @Pattern(regexp="^$|^[0-9]{4,10}$", message="Enter a valid PIN code") String pin,
     String remarks
 ) {}

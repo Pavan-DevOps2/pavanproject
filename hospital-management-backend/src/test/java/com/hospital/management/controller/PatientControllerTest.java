@@ -63,7 +63,8 @@ class PatientControllerTest {
             "Mr", "Pavan", null, "K", 30, "Y", "Male", null,
             "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
             BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "New",
-            null, null, "9999999999", null, "Hyderabad", null, null, "Telangana", "India", null,
+            null, null, "9999999999", null, "Hyderabad", null, null, null, null, null,
+            null, "Telangana", "India", null, null,
             "ACTUAL", LocalDateTime.now(), List.of(visit)
         );
         when(service.addConsultation(eq(1L), any(ConsultationRequest.class)))
@@ -89,7 +90,8 @@ class PatientControllerTest {
             "Mr", "Pavan", null, "K", 30, "Y", "Male", null,
             "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
             BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "New",
-            null, null, null, null, "Hyderabad", null, null, "Telangana", "India", null,
+            null, null, null, null, "Hyderabad", null, null, null, null, null,
+            null, "Telangana", "India", null, null,
             "ACTUAL", LocalDateTime.now(), List.of()
         );
         when(service.getById(1L)).thenReturn(patient);

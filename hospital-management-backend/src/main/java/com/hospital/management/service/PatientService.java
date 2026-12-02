@@ -5,6 +5,7 @@ import com.hospital.management.dto.ConsultationResponse;
 import com.hospital.management.dto.OldRegistrationResponse;
 import com.hospital.management.dto.PatientRequest;
 import com.hospital.management.dto.PatientResponse;
+import com.hospital.management.entity.Address;
 import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.Patient;
@@ -54,6 +55,18 @@ public class PatientService {
             repository.save(patient);
         }
         for (Patient patient : repository.findAll()) {
+            if (patient.getAddressRecord() == null) {
+                Address backfilledAddress = new Address();
+                backfilledAddress.setPmrn(patient.getPmrn());
+                backfilledAddress.setAddressLine(patient.getAddress());
+                backfilledAddress.setLocality(patient.getArea());
+                backfilledAddress.setDistrict(patient.getCity());
+                backfilledAddress.setState(patient.getState());
+                backfilledAddress.setCountry(patient.getCountry());
+                backfilledAddress.setMobileNumber(patient.getMobileNumber());
+                patient.setAddressRecord(backfilledAddress);
+                repository.save(patient);
+            }
             if (patient.getOpid() != null && !consultationRepository.existsByOpid(patient.getOpid())) {
                 OpConsultation initial = new OpConsultation();
                 initial.setPatient(patient);
@@ -124,15 +137,39 @@ public class PatientService {
         p.setCharity(fees.charity());
         p.setNetAmount(fees.netAmount());
         p.setCaseType(trimToNull(r.caseType()));
+        String locality = trimToNull(r.locality()) != null ? trimToNull(r.locality()) : trimToNull(r.area());
+        String village = trimToNull(r.village());
+        String mandal = trimToNull(r.mandal());
+        String district = trimToNull(r.district()) != null ? trimToNull(r.district()) : trimToNull(r.city());
+        String city = trimToNull(r.city()) != null ? trimToNull(r.city()) : district;
+        String state = trimToNull(r.state());
+        String country = trimToNull(r.country());
+        String pin = trimToNull(r.pin());
+        String mobile = trimToNull(r.mobileNumber());
+        String addressLine = r.address().trim();
+
+        Address addressRecord = new Address();
+        addressRecord.setPmrn(pmrn);
+        addressRecord.setAddressLine(addressLine);
+        addressRecord.setLocality(locality);
+        addressRecord.setVillage(village);
+        addressRecord.setMandal(mandal);
+        addressRecord.setDistrict(district);
+        addressRecord.setState(state);
+        addressRecord.setCountry(country);
+        addressRecord.setPin(pin);
+        addressRecord.setMobileNumber(mobile);
+
         p.setFatherName(trimToNull(r.fatherName()));
         p.setMotherName(trimToNull(r.motherName()));
-        p.setMobileNumber(trimToNull(r.mobileNumber()));
+        p.setMobileNumber(mobile);
         p.setReligion(trimToNull(r.religion()));
-        p.setAddress(r.address().trim());
-        p.setArea(trimToNull(r.area()));
-        p.setCity(trimToNull(r.city()));
-        p.setState(trimToNull(r.state()));
-        p.setCountry(trimToNull(r.country()));
+        p.setAddress(addressLine);
+        p.setArea(locality);
+        p.setCity(city);
+        p.setState(state);
+        p.setCountry(country);
+        p.setAddressRecord(addressRecord);
         p.setRemarks(trimToNull(r.remarks()));
         p.setDataSource("ACTUAL");
         Patient savedPatient = repository.save(p);

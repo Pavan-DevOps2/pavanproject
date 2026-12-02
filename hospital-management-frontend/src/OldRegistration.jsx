@@ -369,7 +369,7 @@ export default function OldRegistration({
           <ReadOnlyField label="Gender" value={selectedPatient.gender} />
           <ReadOnlyField label="Date of birth" value={selectedPatient.dateOfBirth} />
           <ReadOnlyField label="Father's name / Husband name" value={selectedPatient.fatherName} />
-          <ReadOnlyField label="Mobile number" value={selectedPatient.mobileNumber} />
+          <ReadOnlyField label="Mobile Number" value={selectedPatient.mobileNumber} />
           <ReadOnlyField label="Religion" value={selectedPatient.religion} />
           <ReadOnlyField
             label="Original reg. date & time"
@@ -392,10 +392,13 @@ export default function OldRegistration({
             <label>Address</label>
             <textarea rows="2" value={selectedPatient.address || '—'} readOnly disabled />
           </div>
-          <ReadOnlyField label="Area / locality" value={selectedPatient.area} />
-          <ReadOnlyField label="City" value={selectedPatient.city} />
+          <ReadOnlyField label="Locality" value={selectedPatient.locality || selectedPatient.area} />
+          <ReadOnlyField label="Village" value={selectedPatient.village} />
+          <ReadOnlyField label="Mandal" value={selectedPatient.mandal} />
+          <ReadOnlyField label="District" value={selectedPatient.district || selectedPatient.city} />
           <ReadOnlyField label="State" value={selectedPatient.state} />
           <ReadOnlyField label="Country" value={selectedPatient.country} />
+          <ReadOnlyField label="Pin" value={selectedPatient.pin} />
           <div className="field readonly-field wide">
             <label>Remarks / patient background</label>
             <textarea rows="2" value={selectedPatient.remarks || '—'} readOnly disabled />

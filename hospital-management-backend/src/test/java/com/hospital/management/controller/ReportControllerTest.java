@@ -37,7 +37,7 @@ class ReportControllerTest {
             LocalDate.of(2026, 12, 1), "Mr Aarav Sharma", 30, "Y", "Male", LocalDate.of(1996, 1, 1),
             "9848000001", "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
             BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "New",
-            "Hyderabad", "Hyderabad", "Telangana", "India", LocalDateTime.now()
+            "Hyderabad", null, null, null, null, "Hyderabad", "Telangana", "India", null, LocalDateTime.now()
         );
         RegistrationReportResponse response = new RegistrationReportResponse(
             "ALL",

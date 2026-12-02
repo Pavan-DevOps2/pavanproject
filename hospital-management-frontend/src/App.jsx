@@ -17,7 +17,13 @@ import {
   UserPlus,
   Users
 } from 'lucide-react';
-import { fetchRegistrationReport, getOpDepartments, registerPatient, searchPatients } from './api';
+import {
+  fetchRegistrationReport,
+  getAddresses,
+  getOpDepartments,
+  registerPatient,
+  searchPatients
+} from './api';
 import AdminModule from './AdminModule';
 import BulkModule from './BulkModule';
 import IpModule from './IpModule';
@@ -65,10 +71,13 @@ const blank = {
   mobileNumber: '',
   religion: '',
   address: '',
-  area: '',
-  city: '',
+  locality: '',
+  village: '',
+  mandal: '',
+  district: '',
   state: 'Telangana',
   country: 'India',
+  pin: '',
   remarks: ''
 };
 
@@ -142,7 +151,16 @@ function App() {
   const [oldPatient, setOldPatient] = useState(null);
   const [expandedPatientId, setExpandedPatientId] = useState(null);
   const [opDepartments, setOpDepartments] = useState([]);
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [addressQuery, setAddressQuery] = useState('');
+  const [showAddressSuggestions, setShowAddressSuggestions] = useState(false);
   const [now, setNow] = useState(() => new Date());
+
+  const loadSavedAddresses = () => {
+    getAddresses(false, true)
+      .then(({ data }) => setSavedAddresses(data || []))
+      .catch(() => {});
+  };
 
   const loadOpDepartments = () => {
     getOpDepartments()
@@ -176,6 +194,7 @@ function App() {
 
   useEffect(() => {
     loadOpDepartments();
+    loadSavedAddresses();
     refreshCounts();
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
@@ -216,8 +235,39 @@ function App() {
 
   const clear = () => {
     setForm({ ...blank, specialization: getDefaultSpecialization(opDepartments) });
+    setAddressQuery('');
+    setShowAddressSuggestions(false);
     setRegistered(null);
     setNotice('Form cleared.');
+  };
+
+  const filteredAddressSuggestions = savedAddresses.filter(a => {
+    const q = addressQuery.trim().toLowerCase();
+    if (!q) return true;
+    const haystack = [a.locality, a.village, a.mandal, a.district, a.state, a.country, a.pin]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+
+  const applySavedAddress = chosen => {
+    setForm(prev => ({
+      ...prev,
+      locality: chosen.locality || '',
+      village: chosen.village || '',
+      mandal: chosen.mandal || '',
+      district: chosen.district || '',
+      state: chosen.state || prev.state,
+      country: chosen.country || prev.country,
+      pin: chosen.pin || ''
+    }));
+    setAddressQuery(
+      [chosen.locality, chosen.village, chosen.mandal, chosen.district, chosen.pin]
+        .filter(Boolean)
+        .join(', ')
+    );
+    setShowAddressSuggestions(false);
   };
 
   const submit = async e => {
@@ -253,6 +303,8 @@ function App() {
         ...form,
         middleName: null,
         motherName: null,
+        area: form.locality,
+        city: form.district,
         doctor: form.doctor || (configuredDoctors.length === 0 ? 'Dr. On Duty' : ''),
         age: Number(form.age),
         ageUnit: form.ageUnit || 'Y',
@@ -265,6 +317,8 @@ function App() {
       refreshCounts();
       setNotice('Patient registered successfully.');
       setForm({ ...blank, specialization: getDefaultSpecialization(opDepartments) });
+      setAddressQuery('');
+      setShowAddressSuggestions(false);
     } catch (err) {
       setNotice(
         extractErrorMessage(
@@ -603,7 +657,7 @@ function App() {
                 </Field>
                 {control('gender', 'Gender', ['Male', 'Female', 'Other'])}
                 {control('fatherName', "Father's name / Husband name")}
-                {control('mobileNumber', 'Mobile number')}
+                {control('mobileNumber', 'Mobile Number')}
                 {control('religion', 'Religion', [
                   '',
                   'Hindu',
@@ -697,6 +751,55 @@ function App() {
                 </div>
               </div>
               <div className="form-grid">
+                {savedAddresses.length > 0 && (
+                  <Field label="Select saved address (search for suggestions)" wide>
+                    <div className="autocomplete-wrap">
+                      <input
+                        type="text"
+                        value={addressQuery}
+                        onFocus={() => setShowAddressSuggestions(true)}
+                        onBlur={() => setTimeout(() => setShowAddressSuggestions(false), 150)}
+                        onChange={e => {
+                          setAddressQuery(e.target.value);
+                          setShowAddressSuggestions(true);
+                        }}
+                        placeholder="Search by locality, village, mandal, district, or pin..."
+                      />
+                      {showAddressSuggestions && (
+                        <div className="suggestions-list">
+                          {filteredAddressSuggestions.length > 0 ? (
+                            filteredAddressSuggestions.slice(0, 12).map(a => (
+                              <button
+                                key={a.id}
+                                type="button"
+                                className="suggestion-item"
+                                onMouseDown={e => {
+                                  e.preventDefault();
+                                  applySavedAddress(a);
+                                }}
+                              >
+                                <span>
+                                  {[a.locality, a.village, a.mandal, a.district]
+                                    .filter(Boolean)
+                                    .join(', ') || 'Saved Address'}
+                                </span>
+                                <small>
+                                  {[a.state, a.country, a.pin ? `PIN: ${a.pin}` : '']
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </small>
+                              </button>
+                            ))
+                          ) : (
+                            <div className="suggestion-empty">
+                              No matching saved addresses found.
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </Field>
+                )}
                 <Field label="Address" required wide>
                   <textarea
                     name="address"
@@ -706,10 +809,13 @@ function App() {
                     placeholder="House number, street and landmark"
                   />
                 </Field>
-                {control('area', 'Area / locality')}
-                {control('city', 'City')}
+                {control('locality', 'Locality')}
+                {control('village', 'Village')}
+                {control('mandal', 'Mandal')}
+                {control('district', 'District')}
                 {control('state', 'State')}
                 {control('country', 'Country')}
+                {control('pin', 'Pin')}
                 <Field label="Remarks / patient background" wide>
                   <textarea
                     name="remarks"
@@ -767,7 +873,12 @@ function App() {
 
           {tab === 'reports' && <Reports opDepartments={opDepartments} />}
 
-          {tab === 'admin' && <AdminModule onOpDepartmentsChanged={loadOpDepartments} />}
+          {tab === 'admin' && (
+            <AdminModule
+              onOpDepartmentsChanged={loadOpDepartments}
+              onAddressesChanged={loadSavedAddresses}
+            />
+          )}
 
           {tab === 'ip' && <IpModule />}
 

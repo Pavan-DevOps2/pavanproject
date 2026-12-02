@@ -44,6 +44,9 @@ public class Patient {
     private String city;
     private String state;
     private String country;
+    @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
+    @JoinColumn(name = "address_id")
+    private Address addressRecord;
     @Column(length=2000) private String remarks;
     @Column(length=16) private String dataSource;
     private LocalDateTime createdAt;
@@ -90,6 +93,7 @@ public class Patient {
     public String getCity(){return city;} public void setCity(String v){city=v;}
     public String getState(){return state;} public void setState(String v){state=v;}
     public String getCountry(){return country;} public void setCountry(String v){country=v;}
+    public Address getAddressRecord(){return addressRecord;} public void setAddressRecord(Address v){addressRecord=v;}
     public String getRemarks(){return remarks;} public void setRemarks(String v){remarks=v;}
     public String getDataSource(){return dataSource;} public void setDataSource(String v){dataSource=v;}
     public LocalDateTime getCreatedAt(){return createdAt;} public void setCreatedAt(LocalDateTime v){createdAt=v;}
