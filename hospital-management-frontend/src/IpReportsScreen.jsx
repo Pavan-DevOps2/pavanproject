@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BarChart3, Download, Printer, RotateCcw } from 'lucide-react';
+import { BarChart3, Download, FileText, Printer, RotateCcw } from 'lucide-react';
 import { fetchIpReport, getAddresses } from './api';
 import AddressFilterInput from './AddressFilterInput';
 import PaginationBar from './PaginationBar';
-import { extractErrorMessage, getTodayIso } from './opUtils';
+import { exportTablePdf } from './pdfReportUtils';
+import { extractErrorMessage, formatRecordAddress, getTodayIso } from './opUtils';
 
 const CLASSIFICATIONS = [
   { value: 'DEPT_WISE', label: 'Dept Wise' },
@@ -190,37 +191,87 @@ export default function IpReportsScreen() {
     URL.revokeObjectURL(url);
   };
 
-  const printIpReport = () => {
+  const handleIpPdf = action => {
     if (!report) return;
-    const w = window.open('', '_blank', 'width=1000,height=750');
-    if (!w) {
-      setNotice('Allow pop-ups to print the IP report.');
+    const label = CLASSIFICATIONS.find(c => c.value === classification)?.label || classification;
+    const filterParts = [];
+    if (fromDate || toDate) {
+      filterParts.push(`Admit Date: ${fromDate || 'Start'} to ${toDate || 'Today'}`);
+    }
+    if (!checkAll && selectedDepts.length > 0) {
+      filterParts.push(`Departments: ${selectedDepts.join(', ')}`);
+    } else {
+      filterParts.push('Departments: All');
+    }
+    if (address.trim()) {
+      filterParts.push(`Address: ${address.trim()}`);
+    }
+
+    const summaryLine = `Total: ${report.totalCount}  |  Admitted: ${report.admittedCount}  |  Discharged: ${report.dischargedCount}  |  Cancelled: ${report.cancelledCount}`;
+
+    if (viewMode === 'SUMMARY') {
+      const rows = report.summaryRows || [];
+      exportTablePdf({
+        action,
+        filename: `ip-report-${classification.toLowerCase()}-summary.pdf`,
+        orientation: 'portrait',
+        fontSize: 9,
+        title: `INPATIENT REPORT - ${label.toUpperCase()} (SUMMARY)`,
+        filterSummary: filterParts.join(' | '),
+        summaryLine,
+        head: [['Classification Group', 'Admitted', 'Discharged', 'Cancelled', 'Total']],
+        body: rows.map(r => [
+          r.label,
+          r.admittedCount,
+          r.dischargedCount,
+          r.cancelledCount,
+          r.totalCount
+        ]),
+        foot: [[
+          'Grand Total',
+          rows.reduce((s, r) => s + Number(r.admittedCount || 0), 0),
+          rows.reduce((s, r) => s + Number(r.dischargedCount || 0), 0),
+          rows.reduce((s, r) => s + Number(r.cancelledCount || 0), 0),
+          rows.reduce((s, r) => s + Number(r.totalCount || 0), 0)
+        ]],
+        onPopupBlocked: msg => setNotice(msg)
+      });
       return;
     }
-    const label = CLASSIFICATIONS.find(c => c.value === classification)?.label || classification;
-    const bodyHtml =
-      viewMode === 'SUMMARY'
-        ? `<table><thead><tr><th>Group</th><th>Admitted</th><th>Discharged</th><th>Cancelled</th><th>Total</th></tr></thead><tbody>${(
-            report.summaryRows || []
-          )
-            .map(
-              r =>
-                `<tr><td>${r.label}</td><td>${r.admittedCount}</td><td>${r.dischargedCount}</td><td>${r.cancelledCount}</td><td>${r.totalCount}</td></tr>`
-            )
-            .join('')}</tbody></table>`
-        : `<table><thead><tr><th>IPID</th><th>PMRN</th><th>Status</th><th>Patient</th><th>Specialization</th><th>Doctor</th><th>Ward / Bed</th><th>City / State</th></tr></thead><tbody>${(
-            report.detailRows || []
-          )
-            .map(
-              r =>
-                `<tr><td>${r.ipid}</td><td>${r.pmrn}</td><td>${r.status}</td><td>${r.patientName}</td><td>${r.specialization}</td><td>${r.doctor}</td><td>${r.wardName} / ${r.bedNumber}</td><td>${r.city || ''} / ${r.state || ''}</td></tr>`
-            )
-            .join('')}</tbody></table>`;
 
-    w.document.write(
-      `<html><head><title>IP Report - ${label}</title><style>body{font:12px Arial;padding:24px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px 8px;text-align:left}th{background:#f2f6f9}</style></head><body><h2>INPATIENT REPORT — ${label.toUpperCase()} (${viewMode})</h2><p>Total: ${report.totalCount} | Admitted: ${report.admittedCount} | Discharged: ${report.dischargedCount} | Cancelled: ${report.cancelledCount}</p>${bodyHtml}<script>window.onload=()=>window.print()<\/script></body></html>`
-    );
-    w.document.close();
+    const rows = report.detailRows || [];
+    exportTablePdf({
+      action,
+      filename: `ip-report-${classification.toLowerCase()}-detail.pdf`,
+      orientation: 'landscape',
+      fontSize: 7.5,
+      title: `INPATIENT REPORT - ${label.toUpperCase()} (DETAIL)`,
+      filterSummary: filterParts.join(' | '),
+      summaryLine,
+      head: [[
+        'IPID / PMRN',
+        'Status',
+        'Admit Date',
+        'Patient Name',
+        'Age/Sex',
+        'Adm Type',
+        'Specialization / Doctor',
+        'Ward / Bed',
+        'Address / Location'
+      ]],
+      body: rows.map(r => [
+        `${r.ipid}\n${r.pmrn}`,
+        r.status,
+        r.admitDateTime?.replace('T', ' ').slice(0, 16) || '-',
+        r.patientName,
+        `${r.age ?? '-'} / ${r.gender || '-'}`,
+        r.admissionType || '-',
+        `${r.specialization || '-'}\n${r.doctor || '-'}`,
+        `${r.wardName || '-'}\n${r.bedNumber || '-'}`,
+        [formatRecordAddress(r), r.country].filter(v => v && v !== '—').join(', ') || '-'
+      ]),
+      onPopupBlocked: msg => setNotice(msg)
+    });
   };
 
   const activeRows =
@@ -355,8 +406,21 @@ export default function IpReportsScreen() {
             <button type="button" className="btn outline" disabled={!report} onClick={exportCsv}>
               <Download size={16} /> Export CSV
             </button>
-            <button type="button" className="btn outline" disabled={!report} onClick={printIpReport}>
-              <Printer size={16} /> Print
+            <button
+              type="button"
+              className="btn outline"
+              disabled={!report}
+              onClick={() => handleIpPdf('download')}
+            >
+              <FileText size={16} /> Download PDF
+            </button>
+            <button
+              type="button"
+              className="btn outline"
+              disabled={!report}
+              onClick={() => handleIpPdf('print')}
+            >
+              <Printer size={16} /> Print PDF
             </button>
             <button type="submit" className="btn primary" disabled={loading}>
               <BarChart3 size={16} /> {loading ? 'Generating...' : 'Report'}

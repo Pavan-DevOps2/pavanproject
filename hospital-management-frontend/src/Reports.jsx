@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Database,
   Download,
+  FileText,
   Filter,
   Printer,
   RotateCcw,
@@ -14,6 +15,7 @@ import {
 import { fetchRegistrationReport, getAddresses, getOpDepartments } from './api';
 import AddressFilterInput from './AddressFilterInput';
 import PaginationBar from './PaginationBar';
+import { exportTablePdf } from './pdfReportUtils';
 import {
   buildDoctorsMap,
   caseTypes,
@@ -242,47 +244,85 @@ export default function Reports({ opDepartments: propDepts = [] }) {
     URL.revokeObjectURL(url);
   };
 
-  const printReport = () => {
+  const handleOpPdf = action => {
     if (!report) return;
-    const w = window.open('', '_blank', 'width=1000,height=750');
-    if (!w) {
-      setNotice('Allow pop-ups to print the report.');
-      return;
+    const sourceLabel =
+      SOURCE_OPTIONS.find(s => s.id === sourceFilter)?.title || 'Total Registrations';
+    const records = report.records || [];
+
+    const activeFilterParts = [];
+    if (filters.fromDate || filters.toDate) {
+      activeFilterParts.push(`Date: ${filters.fromDate || 'Start'} to ${filters.toDate || 'Today'}`);
     }
-    const sourceLabel = SOURCE_OPTIONS.find(s => s.id === sourceFilter)?.title || 'Total Registrations';
-    const rowsHtml = (report.records || [])
-      .map(
-        r => `<tr>
-          <td>${r.pmrn}</td>
-          <td>${r.opid}</td>
-          <td>${r.dataSource}</td>
-          <td>${r.registrationType}</td>
-          <td>${formatDateTime(r.registrationDate, r.createdAt)}</td>
-          <td>${r.patientName}</td>
-          <td>${formatAgeDisplay(r.age, r.ageUnit)} / ${r.gender || ''}</td>
-          <td>${r.patientType}</td>
-          <td>${r.specialization}</td>
-          <td>${r.doctor}</td>
-          <td>${r.unitName}</td>
-          <td>${r.feeType || '—'}</td>
-          <td>${formatMoney(r.consultationFee)}</td>
-          <td>${formatMoney(r.charity)}</td>
-          <td>${formatMoney(r.netAmount)}</td>
-          <td>${r.caseType || '—'}</td>
-        </tr>`
-      )
-      .join('');
-    w.document.write(`
-      <html><head><title>Out Patient Reports - ${sourceLabel}</title>
-      <style>body{font:12px Arial;padding:24px;color:#111}h2{margin:0 0 6px}p{color:#555;margin:0 0 14px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px 8px;text-align:left}th{background:#f2f6f9}</style>
-      </head><body>
-      <h2>HOSPITAL — OUT PATIENT REPORTS (${sourceLabel.toUpperCase()})</h2>
-      <p>Total: ${report.totalCount} | Actual: ${report.actualCount} | System: ${report.systemCount} | New: ${report.newCount} | Old: ${report.oldCount}</p>
-      <table><thead><tr><th>PMRN</th><th>OPID</th><th>Source</th><th>Type</th><th>Date</th><th>Patient Name</th><th>Age/Gender</th><th>Patient Type</th><th>Specialization</th><th>Doctor</th><th>Unit</th><th>Fee</th><th>Con. Fee</th><th>Charity</th><th>Net</th><th>Case</th></tr></thead>
-      <tbody>${rowsHtml || '<tr><td colspan="16">No records found</td></tr>'}</tbody></table>
-      <script>window.onload=()=>window.print()<\/script></body></html>
-    `);
-    w.document.close();
+    if (filters.specialization) activeFilterParts.push(`Specialization: ${filters.specialization}`);
+    if (filters.doctor) activeFilterParts.push(`Doctor: ${filters.doctor}`);
+    if (filters.patientType) activeFilterParts.push(`Patient Type: ${filters.patientType}`);
+    if (filters.unitName) activeFilterParts.push(`Unit: ${filters.unitName}`);
+    if (filters.feeType) activeFilterParts.push(`Fee Type: ${filters.feeType}`);
+    if (filters.caseType) activeFilterParts.push(`Case Type: ${filters.caseType}`);
+    if (filters.address?.trim()) activeFilterParts.push(`Address: ${filters.address.trim()}`);
+
+    const totals = records.reduce(
+      (acc, r) => {
+        acc.fee += Number(r.consultationFee || 0);
+        acc.charity += Number(r.charity || 0);
+        acc.net += Number(r.netAmount || 0);
+        return acc;
+      },
+      { fee: 0, charity: 0, net: 0 }
+    );
+
+    exportTablePdf({
+      action,
+      filename: `op-report-${sourceFilter.toLowerCase()}.pdf`,
+      orientation: 'landscape',
+      fontSize: 7,
+      title: `OUT PATIENT REPORT - ${sourceLabel.toUpperCase()}`,
+      filterSummary: activeFilterParts.join(' | ') || 'All Dates & All Visits',
+      summaryLine: `Total: ${report.totalCount}  |  Actual: ${report.actualCount}  |  System: ${report.systemCount}  |  New: ${report.newCount}  |  Old: ${report.oldCount}`,
+      head: [[
+        'PMRN / OPID',
+        'Src',
+        'Type',
+        'Date & Time',
+        'Patient Name',
+        'Age/Sex',
+        'Pat. Type',
+        'Specialization / Doctor',
+        'Unit',
+        'Address',
+        'Fee Type',
+        'Con. Fee',
+        'Charity',
+        'Net Amt',
+        'Case'
+      ]],
+      body: records.map(r => [
+        `${r.pmrn}\n${r.opid}`,
+        r.dataSource,
+        r.registrationType,
+        formatDateTime(r.registrationDate, r.createdAt),
+        r.mobileNumber ? `${r.patientName}\n${r.mobileNumber}` : r.patientName,
+        `${formatAgeDisplay(r.age, r.ageUnit)} / ${r.gender || '-'}`,
+        r.patientType || '-',
+        `${r.specialization || '-'}\n${r.doctor || '-'}`,
+        r.unitName || '-',
+        formatRecordAddress(r),
+        r.feeType || '-',
+        formatMoney(r.consultationFee),
+        formatMoney(r.charity),
+        formatMoney(r.netAmount),
+        r.caseType || '-'
+      ]),
+      foot: [[
+        { content: `Total Records: ${records.length}`, colSpan: 11 },
+        `Rs. ${formatMoney(totals.fee)}`,
+        `Rs. ${formatMoney(totals.charity)}`,
+        `Rs. ${formatMoney(totals.net)}`,
+        ''
+      ]],
+      onPopupBlocked: msg => setNotice(msg)
+    });
   };
 
   const activeSourceLabel = SOURCE_OPTIONS.find(s => s.id === sourceFilter)?.title || 'Total Registrations';
@@ -479,9 +519,17 @@ export default function Reports({ opDepartments: propDepts = [] }) {
               type="button"
               className="btn outline"
               disabled={!report}
-              onClick={printReport}
+              onClick={() => handleOpPdf('download')}
             >
-              <Printer size={16} /> Print report
+              <FileText size={16} /> Download PDF
+            </button>
+            <button
+              type="button"
+              className="btn outline"
+              disabled={!report}
+              onClick={() => handleOpPdf('print')}
+            >
+              <Printer size={16} /> Print PDF
             </button>
             <button type="submit" className="btn primary" disabled={loading}>
               <BarChart3 size={16} /> {loading ? 'Fetching...' : 'Fetch report'}
