@@ -48,6 +48,7 @@ public record IpAdmissionResponse(
     String state,
     String country,
     String remarks,
+    String dataSource,
     LocalDateTime createdAt
 ) {
     public static IpAdmissionResponse from(IpAdmission a) {
@@ -99,6 +100,7 @@ public record IpAdmissionResponse(
             a.getState(),
             a.getCountry(),
             a.getRemarks(),
+            a.getDataSource() != null ? a.getDataSource() : "ACTUAL",
             a.getCreatedAt()
         );
     }

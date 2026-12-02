@@ -1,0 +1,34 @@
+package com.hospital.management.controller;
+
+import com.hospital.management.dto.BulkIpGenerationRequest;
+import com.hospital.management.dto.BulkIpGenerationResponse;
+import com.hospital.management.dto.BulkIpSummaryResponse;
+import com.hospital.management.service.BulkIpAdmissionService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/ip/bulk-admissions")
+@CrossOrigin(origins = "http://localhost:5173")
+public class BulkIpController {
+    private final BulkIpAdmissionService service;
+
+    public BulkIpController(BulkIpAdmissionService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/summary")
+    public BulkIpSummaryResponse getSummary(@RequestParam(defaultValue = "true") boolean todayOnly) {
+        return service.getSummary(todayOnly);
+    }
+
+    @PostMapping("/generate")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BulkIpGenerationResponse generate(
+        @Valid @RequestBody BulkIpGenerationRequest request,
+        @RequestParam(defaultValue = "true") boolean todayOnly
+    ) {
+        return service.generate(request, todayOnly);
+    }
+}

@@ -19,6 +19,8 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
 
     List<Patient> findByDataSource(String dataSource);
 
+    long countByDataSourceAndRegistrationDate(String dataSource, LocalDate registrationDate);
+
     List<Patient> findByDataSourceIsNull();
 
     @Query("select max(p.pmrn) from Patient p where p.pmrn like concat(:prefix, '%')")

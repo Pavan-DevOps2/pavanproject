@@ -5,8 +5,10 @@ import com.hospital.management.dto.OldRegistrationResponse;
 import com.hospital.management.dto.PatientRequest;
 import com.hospital.management.dto.PatientResponse;
 import com.hospital.management.entity.OpConsultation;
+import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.Patient;
 import com.hospital.management.repository.OpConsultationRepository;
+import com.hospital.management.repository.OpDepartmentRepository;
 import com.hospital.management.repository.PatientRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,13 +37,24 @@ class PatientServiceTest {
     @Mock
     private OpConsultationRepository consultationRepository;
 
+    @Mock
+    private OpDepartmentRepository opDepartmentRepository;
+
     private PatientService service;
     private String todayStr;
 
     @BeforeEach
     void setUp() {
-        service = new PatientService(patientRepository, consultationRepository);
+        service = new PatientService(patientRepository, consultationRepository, opDepartmentRepository);
         todayStr = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+    }
+
+    private OpDepartment opDept(String name, Integer maxAge) {
+        OpDepartment dept = new OpDepartment();
+        dept.setName(name);
+        dept.setMaxAge(maxAge);
+        dept.setActive(true);
+        return dept;
     }
 
     @Test
@@ -53,6 +66,8 @@ class PatientServiceTest {
             "Hyderabad", "Telangana", "India", "Initial visit"
         );
 
+        when(opDepartmentRepository.findByNameIgnoreCase("General Medicine"))
+            .thenReturn(Optional.of(opDept("General Medicine", null)));
         when(patientRepository.countByRegistrationDate(any())).thenReturn(0L);
         when(patientRepository.findMaxPmrnByPrefix("PMRN-" + todayStr)).thenReturn(Optional.empty());
         when(consultationRepository.findMaxOpidByPrefix("OP-" + todayStr)).thenReturn(Optional.empty());
@@ -117,6 +132,8 @@ class PatientServiceTest {
         firstVisit.setCreatedAt(existing.getCreatedAt());
 
         when(patientRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(opDepartmentRepository.findByNameIgnoreCase("Cardiology"))
+            .thenReturn(Optional.of(opDept("Cardiology", null)));
         when(consultationRepository.findMaxOpidByPrefix("OP-" + todayStr))
             .thenReturn(Optional.of("OP-" + todayStr + "0001"));
         when(patientRepository.findMaxOpidByPrefix("OP-" + todayStr))
@@ -186,6 +203,8 @@ class PatientServiceTest {
 
     @Test
     void registerRejectsPediatricsOverAge14() {
+        when(opDepartmentRepository.findByNameIgnoreCase("Pediatrics"))
+            .thenReturn(Optional.of(opDept("Pediatrics", 14)));
         PatientRequest req = new PatientRequest(
             "Mr", "Rohan", null, "Sharma", 15, "Male", LocalDate.of(2011, 5, 10),
             "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", "New",
@@ -201,11 +220,41 @@ class PatientServiceTest {
         adult.setId(2L);
         adult.setAge(25);
         when(patientRepository.findById(2L)).thenReturn(Optional.of(adult));
+        when(opDepartmentRepository.findByNameIgnoreCase("Pediatrics"))
+            .thenReturn(Optional.of(opDept("Pediatrics", 14)));
 
         ConsultationRequest req = new ConsultationRequest(
             "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", "Review"
         );
         assertThrows(ResponseStatusException.class, () -> service.addConsultation(2L, req));
         verify(consultationRepository, never()).save(any());
+    }
+
+    @Test
+    void registerRejectsUnknownOpDepartment() {
+        when(opDepartmentRepository.findByNameIgnoreCase("UnknownDept")).thenReturn(Optional.empty());
+        PatientRequest req = new PatientRequest(
+            "Mr", "Rohan", null, "Sharma", 30, "Male", LocalDate.of(1996, 5, 10),
+            "General", "UnknownDept", "Dr. On Duty", "Unit 1", "Cash", "New",
+            null, null, "9876543210", null, "12 MG Road", null, null, null, null, null
+        );
+        assertThrows(ResponseStatusException.class, () -> service.register(req));
+        verify(patientRepository, never()).save(any());
+    }
+
+    @Test
+    void registerRejectsPatientBelowMinAge() {
+        OpDepartment geriatrics = opDept("Geriatrics", null);
+        geriatrics.setMinAge(60);
+        when(opDepartmentRepository.findByNameIgnoreCase("Geriatrics"))
+            .thenReturn(Optional.of(geriatrics));
+
+        PatientRequest req = new PatientRequest(
+            "Mr", "Rohan", null, "Sharma", 45, "Male", LocalDate.of(1981, 5, 10),
+            "General", "Geriatrics", "Dr. On Duty", "Unit 1", "Cash", "New",
+            null, null, "9876543210", null, "12 MG Road", null, null, null, null, null
+        );
+        assertThrows(ResponseStatusException.class, () -> service.register(req));
+        verify(patientRepository, never()).save(any());
     }
 }

@@ -5,9 +5,11 @@ import com.hospital.management.dto.BulkGenerationResponse;
 import com.hospital.management.dto.ReportItemResponse;
 import com.hospital.management.entity.BulkPatientPool;
 import com.hospital.management.entity.OpConsultation;
+import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.Patient;
 import com.hospital.management.repository.BulkPatientPoolRepository;
 import com.hospital.management.repository.OpConsultationRepository;
+import com.hospital.management.repository.OpDepartmentRepository;
 import com.hospital.management.repository.PatientRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,13 +42,27 @@ class BulkRegistrationServiceTest {
     private OpConsultationRepository consultationRepository;
 
     @Mock
+    private OpDepartmentRepository opDepartmentRepository;
+
+    @Mock
     private PatientService patientService;
 
     private BulkRegistrationService service;
 
     @BeforeEach
     void setUp() {
-        service = new BulkRegistrationService(poolRepository, patientRepository, consultationRepository, patientService);
+        service = new BulkRegistrationService(
+            poolRepository, patientRepository, consultationRepository, opDepartmentRepository, patientService
+        );
+    }
+
+    private OpDepartment opDept(String name, String doctors, Integer maxAge) {
+        OpDepartment dept = new OpDepartment();
+        dept.setName(name);
+        dept.setDoctors(doctors);
+        dept.setMaxAge(maxAge);
+        dept.setActive(true);
+        return dept;
     }
 
     @Test
@@ -74,6 +90,10 @@ class BulkRegistrationServiceTest {
 
         when(poolRepository.findAll()).thenReturn(List.of(p1, p2, p3, p4));
         when(patientRepository.findAll()).thenReturn(List.of());
+        when(opDepartmentRepository.findByNameIgnoreCase("Cardiology"))
+            .thenReturn(java.util.Optional.of(opDept("Cardiology", "Dr. Suresh Reddy, Dr. Meera Shah", null)));
+        when(opDepartmentRepository.findByNameIgnoreCase("Orthopedics"))
+            .thenReturn(java.util.Optional.of(opDept("Orthopedics", "Dr. Kiran Kumar, Dr. Divya", null)));
 
         AtomicLong pmrnSeq = new AtomicLong(1);
         AtomicLong opidSeq = new AtomicLong(1);
@@ -97,8 +117,8 @@ class BulkRegistrationServiceTest {
         });
 
         BulkGenerationRequest req = new BulkGenerationRequest(List.of(
-            new BulkGenerationRequest.SpecializationCount("Cardiology", 2, 1),
-            new BulkGenerationRequest.SpecializationCount("Orthopedics", 1, 2)
+            new BulkGenerationRequest.SpecializationCount("Cardiology", 1, 1, 1, 0),
+            new BulkGenerationRequest.SpecializationCount("Orthopedics", 1, 0, 1, 1)
         ));
 
         BulkGenerationResponse res = service.generateBulkPatients(req);
@@ -106,6 +126,10 @@ class BulkRegistrationServiceTest {
         assertEquals(6, res.totalGenerated());
         assertEquals(3, res.totalNewGenerated());
         assertEquals(3, res.totalOldGenerated());
+        assertEquals(4, res.totalMaleGenerated());
+        assertEquals(2, res.totalFemaleGenerated());
+        assertEquals(4L, res.generatedPatients().stream().filter(r -> "Male".equals(r.gender())).count());
+        assertEquals(2L, res.generatedPatients().stream().filter(r -> "Female".equals(r.gender())).count());
         assertEquals("SYSTEM", res.dataSource());
         assertEquals(6, res.generatedPatients().size());
         assertTrue(res.generatedPatients().stream().allMatch(r -> "SYSTEM".equals(r.dataSource())));
@@ -126,6 +150,8 @@ class BulkRegistrationServiceTest {
 
         when(poolRepository.findAll()).thenReturn(List.of(adult1, adult2, child1));
         when(patientRepository.findAll()).thenReturn(List.of());
+        when(opDepartmentRepository.findByNameIgnoreCase("Pediatrics"))
+            .thenReturn(java.util.Optional.of(opDept("Pediatrics", "Dr. Lakshmi, Dr. Arun", 14)));
 
         AtomicLong pmrnSeq = new AtomicLong(1);
         AtomicLong opidSeq = new AtomicLong(1);
@@ -149,19 +175,21 @@ class BulkRegistrationServiceTest {
         });
 
         BulkGenerationRequest req = new BulkGenerationRequest(List.of(
-            new BulkGenerationRequest.SpecializationCount("Pediatrics", 2, 1)
+            new BulkGenerationRequest.SpecializationCount("Pediatrics", 1, 1, 0, 1)
         ));
 
         BulkGenerationResponse res = service.generateBulkPatients(req);
 
         assertEquals(3, res.totalGenerated());
+        assertEquals(1, res.totalMaleGenerated());
+        assertEquals(2, res.totalFemaleGenerated());
         assertTrue(res.generatedPatients().stream().allMatch(r -> r.age() != null && r.age() <= 14));
     }
 
     @Test
     void rejectsAllZeroCounts() {
         BulkGenerationRequest req = new BulkGenerationRequest(List.of(
-            new BulkGenerationRequest.SpecializationCount("Cardiology", 0, 0)
+            new BulkGenerationRequest.SpecializationCount("Cardiology", 0, 0, 0, 0)
         ));
         assertThrows(ResponseStatusException.class, () -> service.generateBulkPatients(req));
     }

@@ -10,6 +10,8 @@ public interface WardBedRepository extends JpaRepository<WardBed, Long> {
 
     Optional<WardBed> findByBedNumber(String bedNumber);
 
+    Optional<WardBed> findByBedNumberIgnoreCase(String bedNumber);
+
     boolean existsByBedNumberIgnoreCase(String bedNumber);
 
     List<WardBed> findByWardNameIgnoreCase(String wardName);

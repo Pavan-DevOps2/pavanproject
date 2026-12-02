@@ -13,6 +13,8 @@ public interface IpAdmissionRepository extends JpaRepository<IpAdmission, Long> 
 
     boolean existsByPatientIdAndStatus(Long patientId, String status);
 
+    List<IpAdmission> findByStatus(String status);
+
     @Query("select a from IpAdmission a join fetch a.patient where a.ipid = :ipid")
     Optional<IpAdmission> findByIpidWithPatient(@Param("ipid") String ipid);
 

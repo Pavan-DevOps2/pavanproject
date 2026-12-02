@@ -98,6 +98,44 @@ public class IpManagementService {
         return departmentRepository.save(dept);
     }
 
+    @Transactional
+    public synchronized IpDepartment updateDepartment(Long departmentId, DepartmentRequest request) {
+        IpDepartment dept = departmentRepository.findById(departmentId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Department not found"));
+        String name = request.name().trim();
+        departmentRepository.findByNameIgnoreCase(name)
+            .filter(existing -> !existing.getId().equals(departmentId))
+            .ifPresent(existing -> {
+                throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Department '" + name + "' already exists"
+                );
+            });
+
+        String oldName = dept.getName();
+        dept.setName(name);
+        dept.setCode(trimToNull(request.code()) != null ? request.code().trim().toUpperCase() : null);
+        IpDepartment saved = departmentRepository.save(dept);
+
+        if (!oldName.equals(name)) {
+            List<IpWard> linkedWards = wardRepository.findByDepartmentNameIgnoreCase(oldName);
+            for (IpWard ward : linkedWards) {
+                ward.setDepartmentName(name);
+            }
+            if (!linkedWards.isEmpty()) {
+                wardRepository.saveAll(linkedWards);
+            }
+        }
+        return saved;
+    }
+
+    @Transactional
+    public synchronized IpDepartment toggleDepartmentStatus(Long departmentId) {
+        IpDepartment dept = departmentRepository.findById(departmentId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Department not found"));
+        dept.setActive(!dept.isActive());
+        return departmentRepository.save(dept);
+    }
+
     @Transactional(readOnly = true)
     public List<IpWard> listWards() {
         return wardRepository.findAllByOrderByWardNameAsc();
@@ -112,16 +150,76 @@ public class IpManagementService {
                 HttpStatus.CONFLICT, "Ward '" + wardName + "' already exists"
             );
         }
-        if (!departmentRepository.existsByNameIgnoreCase(deptName)) {
-            throw new ResponseStatusException(
+        IpDepartment dept = departmentRepository.findByNameIgnoreCase(deptName)
+            .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.BAD_REQUEST, "Department '" + deptName + "' does not exist"
+            ));
+        if (!dept.isActive()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Department '" + dept.getName() + "' is disabled"
             );
         }
         IpWard ward = new IpWard();
         ward.setWardName(wardName);
-        ward.setDepartmentName(deptName);
+        ward.setDepartmentName(dept.getName());
         ward.setFloor(trimToNull(request.floor()));
         ward.setActive(true);
+        return wardRepository.save(ward);
+    }
+
+    @Transactional
+    public synchronized IpWard updateWard(Long wardId, WardRequest request) {
+        IpWard ward = wardRepository.findById(wardId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ward not found"));
+        String wardName = request.wardName().trim().toUpperCase();
+        String deptName = request.departmentName().trim();
+
+        wardRepository.findByWardNameIgnoreCase(wardName)
+            .filter(existing -> !existing.getId().equals(wardId))
+            .ifPresent(existing -> {
+                throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Ward '" + wardName + "' already exists"
+                );
+            });
+        IpDepartment dept = departmentRepository.findByNameIgnoreCase(deptName)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Department '" + deptName + "' does not exist"
+            ));
+        if (!dept.isActive()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Department '" + dept.getName() + "' is disabled"
+            );
+        }
+
+        String oldWardName = ward.getWardName();
+        if (!oldWardName.equalsIgnoreCase(wardName)) {
+            List<WardBed> linkedBeds = wardBedRepository.findByWardNameIgnoreCase(oldWardName);
+            boolean hasOccupied = linkedBeds.stream().anyMatch(b -> "OCCUPIED".equalsIgnoreCase(b.getStatus()));
+            if (hasOccupied) {
+                throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cannot rename ward '" + oldWardName + "' while it has occupied beds"
+                );
+            }
+            for (WardBed bed : linkedBeds) {
+                bed.setWardName(wardName);
+            }
+            if (!linkedBeds.isEmpty()) {
+                wardBedRepository.saveAll(linkedBeds);
+            }
+        }
+
+        ward.setWardName(wardName);
+        ward.setDepartmentName(dept.getName());
+        ward.setFloor(trimToNull(request.floor()));
+        return wardRepository.save(ward);
+    }
+
+    @Transactional
+    public synchronized IpWard toggleWardStatus(Long wardId) {
+        IpWard ward = wardRepository.findById(wardId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ward not found"));
+        ward.setActive(!ward.isActive());
         return wardRepository.save(ward);
     }
 
@@ -147,6 +245,52 @@ public class IpManagementService {
         bed.setBedNumber(bedNumber);
         bed.setBedType(bedType);
         bed.setStatus("AVAILABLE");
+        return wardBedRepository.save(bed);
+    }
+
+    @Transactional
+    public synchronized WardBed updateBed(Long bedId, BedRequest request) {
+        WardBed bed = wardBedRepository.findById(bedId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bed not found"));
+        if ("OCCUPIED".equalsIgnoreCase(bed.getStatus())) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "Cannot edit occupied bed '" + bed.getBedNumber() + "'"
+            );
+        }
+        String wardName = request.wardName().trim().toUpperCase();
+        String bedNumber = request.bedNumber().trim().toUpperCase();
+        String bedType = request.bedType().trim().toUpperCase();
+
+        if (!wardRepository.existsByWardNameIgnoreCase(wardName)) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Ward '" + wardName + "' does not exist"
+            );
+        }
+        wardBedRepository.findByBedNumberIgnoreCase(bedNumber)
+            .filter(existing -> !existing.getId().equals(bedId))
+            .ifPresent(existing -> {
+                throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Bed number '" + bedNumber + "' already exists"
+                );
+            });
+
+        bed.setWardName(wardName);
+        bed.setBedNumber(bedNumber);
+        bed.setBedType(bedType);
+        return wardBedRepository.save(bed);
+    }
+
+    @Transactional
+    public synchronized WardBed toggleBedStatus(Long bedId) {
+        WardBed bed = wardBedRepository.findById(bedId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bed not found"));
+        if ("OCCUPIED".equalsIgnoreCase(bed.getStatus())) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "Cannot disable occupied bed '" + bed.getBedNumber() + "'"
+            );
+        }
+        bed.setStatus("DISABLED".equalsIgnoreCase(bed.getStatus()) ? "AVAILABLE" : "DISABLED");
+        bed.setCurrentIpid(null);
         return wardBedRepository.save(bed);
     }
 

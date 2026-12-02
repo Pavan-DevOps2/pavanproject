@@ -12,22 +12,28 @@ import {
   RotateCcw,
   Save,
   Search,
+  Settings,
   UserCheck,
   UserPlus,
   Users
 } from 'lucide-react';
-import { getPatients, registerPatient, searchPatients } from './api';
-import BulkRegistration from './BulkRegistration';
+import { fetchRegistrationReport, getOpDepartments, registerPatient, searchPatients } from './api';
+import AdminModule from './AdminModule';
+import BulkModule from './BulkModule';
 import IpModule from './IpModule';
 import OldRegistration from './OldRegistration';
 import Reports from './Reports';
 import {
+  buildDoctorsMap,
   caseTypes,
-  doctorsBySpecialization,
   extractErrorMessage,
   feeTypes,
+  findOpDepartment,
+  formatAgeRange,
   formatPatientName,
+  getAgeErrorMessage,
   getLatestConsultation,
+  getTodayIso,
   patientTypes,
   printOpTicket,
   unitOptions
@@ -42,7 +48,7 @@ const blank = {
   gender: 'Male',
   dateOfBirth: '',
   patientType: 'General',
-  specialization: 'General Medicine',
+  specialization: '',
   doctor: '',
   unitName: 'Unit 1',
   feeType: 'Cash',
@@ -58,6 +64,13 @@ const blank = {
   country: 'India',
   remarks: ''
 };
+
+function getDefaultSpecialization(opDepartments = []) {
+  if (!opDepartments.length) return '';
+  return (
+    opDepartments.find(d => d.name === 'General Medicine')?.name || opDepartments[0].name
+  );
+}
 
 function Field({ label, required, children, wide = false }) {
   return (
@@ -92,10 +105,15 @@ const pageMeta = {
     title: 'OP Registration Reports',
     subtitle: 'View total patient registrations including new and old OP visits.'
   },
+  admin: {
+    crumb: 'Specializations & IP Management',
+    title: 'Hospital Administration',
+    subtitle: 'Create OP specializations in OP_department and manage IP departments, wards, and beds.'
+  },
   bulk: {
-    crumb: 'Bulk Registration',
+    crumb: 'Bulk OP & IP',
     title: 'Bulk Patient Registration',
-    subtitle: 'Generate random New and Old patients per specialization from the 100-patient DB pool.'
+    subtitle: 'Generate bulk OP registrations from the DB pool and admit eligible Bulk OP patients into IP wards.'
   },
   ip: {
     crumb: 'Admissions Module',
@@ -116,49 +134,87 @@ function App() {
   const [tab, setTab] = useState('register');
   const [oldPatient, setOldPatient] = useState(null);
   const [expandedPatientId, setExpandedPatientId] = useState(null);
+  const [opDepartments, setOpDepartments] = useState([]);
+
+  const loadOpDepartments = () => {
+    getOpDepartments()
+      .then(({ data }) => {
+        const list = data || [];
+        setOpDepartments(list);
+        setForm(prev => {
+          if (prev.specialization && list.some(d => d.name === prev.specialization)) {
+            return prev;
+          }
+          return { ...prev, specialization: getDefaultSpecialization(list), doctor: '' };
+        });
+      })
+      .catch(() => {});
+  };
 
   const refreshCounts = () => {
-    getPatients()
-      .then(r => {
-        const list = r.data || [];
-        setTotalPatients(list.length);
-        const visits = list.reduce(
-          (sum, p) => sum + (Array.isArray(p.consultations) && p.consultations.length > 0 ? p.consultations.length : 1),
-          0
-        );
-        setTotalVisits(visits);
+    const todayIso = getTodayIso();
+    fetchRegistrationReport({
+      type: 'ALL',
+      source: 'ALL',
+      fromDate: todayIso,
+      toDate: todayIso
+    })
+      .then(({ data }) => {
+        setTotalPatients(data?.newCount || 0);
+        setTotalVisits(data?.totalCount || 0);
       })
       .catch(() => {});
   };
 
   useEffect(() => {
+    loadOpDepartments();
     refreshCounts();
   }, []);
 
+  const doctorsMap = buildDoctorsMap(opDepartments);
+  const selectedDept = findOpDepartment(opDepartments, form.specialization);
+  const configuredDoctors = doctorsMap[form.specialization] || [];
+  const availableDoctors = configuredDoctors.length
+    ? configuredDoctors
+    : form.specialization
+      ? ['Dr. On Duty']
+      : [];
+
   const update = e => setForm({ ...form, [e.target.name]: e.target.value });
   const clear = () => {
-    setForm(blank);
+    setForm({ ...blank, specialization: getDefaultSpecialization(opDepartments) });
     setRegistered(null);
     setNotice('Form cleared.');
   };
 
   const submit = async e => {
     e.preventDefault();
-    if (form.specialization === 'Pediatrics' && Number(form.age) > 14) {
+    if (!form.specialization) {
       setRegistered(null);
-      setNotice('Pediatrics registration accepts patients up to 14 years of age only.');
+      setNotice('No active OP specialization found in OP_department.');
+      return;
+    }
+    const ageErr = getAgeErrorMessage(selectedDept, form.age);
+    if (ageErr) {
+      setRegistered(null);
+      setNotice(ageErr);
       return;
     }
     setBusy(true);
     setNotice('');
     setRegistered(null);
     try {
-      const payload = { ...form, age: Number(form.age), dateOfBirth: form.dateOfBirth || null };
+      const payload = {
+        ...form,
+        doctor: form.doctor || (configuredDoctors.length === 0 ? 'Dr. On Duty' : ''),
+        age: Number(form.age),
+        dateOfBirth: form.dateOfBirth || null
+      };
       const { data } = await registerPatient(payload);
       setRegistered(data);
       refreshCounts();
       setNotice('Patient registered successfully.');
-      setForm(blank);
+      setForm({ ...blank, specialization: getDefaultSpecialization(opDepartments) });
     } catch (err) {
       setNotice(
         extractErrorMessage(
@@ -253,12 +309,6 @@ function App() {
           <UserCheck size={18} /> Old Registration
         </button>
         <button
-          className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
-          onClick={() => setTab('bulk')}
-        >
-          <Layers size={18} /> Bulk Registration
-        </button>
-        <button
           className={`nav-item ${tab === 'reports' ? 'active' : ''}`}
           onClick={() => setTab('reports')}
         >
@@ -269,6 +319,18 @@ function App() {
           onClick={() => setTab('ip')}
         >
           <Users size={18} /> IP Registration
+        </button>
+        <button
+          className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
+          onClick={() => setTab('bulk')}
+        >
+          <Layers size={18} /> Bulk Registration
+        </button>
+        <button
+          className={`nav-item ${tab === 'admin' ? 'active' : ''}`}
+          onClick={() => setTab('admin')}
+        >
+          <Settings size={18} /> Administration
         </button>
         <button className="nav-item">
           <CalendarDays size={18} /> Operation Theatre
@@ -293,7 +355,15 @@ function App() {
           <div>
             <span className="crumb">Hospital Management</span>
             <span className="slash"> / </span>
-            <span className="crumb">{tab === 'ip' ? 'IP Registration' : 'OP Registration'}</span>
+            <span className="crumb">
+              {tab === 'ip'
+                ? 'IP Registration'
+                : tab === 'bulk'
+                  ? 'Bulk Registration'
+                  : tab === 'admin'
+                    ? 'Administration'
+                    : 'OP Registration'}
+            </span>
             <span className="slash"> / </span>
             <b>{meta.crumb}</b>
           </div>
@@ -313,7 +383,13 @@ function App() {
           <div className="page-heading">
             <div>
               <div className="eyebrow">
-                {tab === 'ip' ? 'INPATIENT DEPARTMENT' : 'OUTPATIENT DEPARTMENT'}
+                {tab === 'ip'
+                  ? 'INPATIENT DEPARTMENT'
+                  : tab === 'bulk'
+                    ? 'BULK OPERATIONS'
+                    : tab === 'admin'
+                      ? 'HOSPITAL ADMINISTRATION'
+                      : 'OUTPATIENT DEPARTMENT'}
               </div>
               <h1>{meta.title}</h1>
               <p>{meta.subtitle}</p>
@@ -325,6 +401,8 @@ function App() {
                 <Search size={25} />
               ) : tab === 'reports' ? (
                 <BarChart3 size={25} />
+              ) : tab === 'admin' ? (
+                <Settings size={25} />
               ) : tab === 'bulk' ? (
                 <Layers size={25} />
               ) : tab === 'ip' ? (
@@ -335,7 +413,7 @@ function App() {
             </div>
           </div>
 
-          {tab !== 'ip' && (
+          {tab !== 'ip' && tab !== 'bulk' && tab !== 'admin' && (
             <div className="stats">
               <div className="stat">
                 <div className="stat-icon blue">
@@ -367,7 +445,7 @@ function App() {
             </div>
           )}
 
-          {tab !== 'ip' && (
+          {tab !== 'ip' && tab !== 'bulk' && tab !== 'admin' && (
             <div className="tabs">
               <button className={tab === 'register' ? 'selected' : ''} onClick={() => setTab('register')}>
                 <UserPlus size={16} /> New Registration
@@ -381,16 +459,13 @@ function App() {
               <button className={tab === 'search' ? 'selected' : ''} onClick={() => setTab('search')}>
                 <Search size={16} /> Search Patient
               </button>
-              <button className={tab === 'bulk' ? 'selected' : ''} onClick={() => setTab('bulk')}>
-                <Layers size={16} /> Bulk Registration
-              </button>
               <button className={tab === 'reports' ? 'selected' : ''} onClick={() => setTab('reports')}>
                 <BarChart3 size={16} /> Reports
               </button>
             </div>
           )}
 
-          {tab !== 'old' && tab !== 'reports' && tab !== 'bulk' && tab !== 'ip' && notice && (
+          {tab !== 'old' && tab !== 'reports' && tab !== 'admin' && tab !== 'bulk' && tab !== 'ip' && notice && (
             <div className={`notice ${registered ? 'success' : ''}`}>{notice}</div>
           )}
 
@@ -434,11 +509,18 @@ function App() {
                 {control('firstName', 'First name')}
                 {control('middleName', 'Middle name')}
                 {control('lastName', 'Last name')}
-                <Field label={form.specialization === 'Pediatrics' ? 'Age (years · max 14)' : 'Age (years)'} required>
+                <Field
+                  label={
+                    formatAgeRange(selectedDept)
+                      ? `Age (years · ${formatAgeRange(selectedDept)})`
+                      : 'Age (years)'
+                  }
+                  required
+                >
                   <input
                     type="number"
-                    min="0"
-                    max={form.specialization === 'Pediatrics' ? 14 : 125}
+                    min={selectedDept?.minAge ?? 0}
+                    max={selectedDept?.maxAge ?? 125}
                     name="age"
                     value={form.age}
                     onChange={update}
@@ -480,15 +562,20 @@ function App() {
                       setForm(f => ({ ...f, specialization: e.target.value, doctor: '' }))
                     }
                   >
-                    {Object.keys(doctorsBySpecialization).map(x => (
-                      <option key={x}>{x}</option>
+                    {opDepartments.length === 0 && <option value="">Loading specializations...</option>}
+                    {opDepartments.map(dept => (
+                      <option key={dept.id} value={dept.name}>
+                        {dept.name}
+                      </option>
                     ))}
                   </select>
                 </Field>
-                <Field label="Doctor" required>
+                <Field label="Doctor" required={configuredDoctors.length > 0}>
                   <select name="doctor" value={form.doctor} onChange={update}>
-                    <option value="">Select doctor</option>
-                    {(doctorsBySpecialization[form.specialization] || []).map(x => (
+                    <option value="">
+                      {configuredDoctors.length > 0 ? 'Select doctor' : 'Optional (Dr. On Duty)'}
+                    </option>
+                    {availableDoctors.map(x => (
                       <option key={x}>{x}</option>
                     ))}
                   </select>
@@ -565,15 +652,20 @@ function App() {
           {tab === 'old' && (
             <OldRegistration
               initialPatient={oldPatient}
+              opDepartments={opDepartments}
               onConsultationCreated={() => {
                 refreshCounts();
               }}
             />
           )}
 
-          {tab === 'bulk' && <BulkRegistration onGenerated={() => refreshCounts()} />}
+          {tab === 'bulk' && (
+            <BulkModule opDepartments={opDepartments} onOpGenerated={() => refreshCounts()} />
+          )}
 
-          {tab === 'reports' && <Reports />}
+          {tab === 'reports' && <Reports opDepartments={opDepartments} />}
+
+          {tab === 'admin' && <AdminModule onOpDepartmentsChanged={loadOpDepartments} />}
 
           {tab === 'ip' && <IpModule />}
 

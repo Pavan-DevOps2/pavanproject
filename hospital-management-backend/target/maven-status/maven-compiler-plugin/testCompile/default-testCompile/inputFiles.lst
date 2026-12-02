@@ -1,8 +1,11 @@
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\IpAdmissionControllerTest.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\OpDepartmentControllerTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\PatientControllerTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\ReportControllerTest.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\BulkIpAdmissionServiceTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\BulkRegistrationServiceTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\IpAdmissionServiceTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\IpManagementServiceTest.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\OpDepartmentServiceTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\PatientServiceTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\ReportServiceTest.java
