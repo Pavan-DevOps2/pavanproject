@@ -155,8 +155,12 @@ export default function OpBillingScreen() {
           labTestId: i.labTestId
         }))
       });
+      const hasLabItems = items.some(i => Boolean(i.labTestId));
       setIsSuccess(true);
-      setNotice(`OP Bill ${data.billNo} created (Net ₹${formatMoney(data.netAmount)}).`);
+      setNotice(
+        `OP Bill ${data.billNo} created (Net ₹${formatMoney(data.netAmount)}).` +
+        (hasLabItems ? ' Lab investigations queued in OP Laboratory for sample collection.' : '')
+      );
       setItems([]);
       setDiscountAmount('0');
       setCharityAmount('0');

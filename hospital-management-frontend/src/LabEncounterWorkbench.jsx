@@ -4,28 +4,21 @@ import {
   ClipboardEdit,
   FileText,
   FlaskConical,
-  PlusCircle,
   Printer,
-  RotateCcw,
   Search,
   ShieldCheck,
   Trash2
 } from 'lucide-react';
 import {
   collectLabSample,
-  createLabOrder,
   enterLabResults,
   getLabOrderById,
   getLabOrders,
-  getLabTests,
-  lookupOpForIp,
-  searchIpAdmissions,
   verifyLabTest
 } from './api';
 import PaginationBar from './PaginationBar';
-import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportLabReportPdf } from './pdfReportUtils';
-import { extractErrorMessage, formatMoney } from './opUtils';
+import { extractErrorMessage } from './opUtils';
 
 function parseSensitivity(jsonStr) {
   if (!jsonStr) {
@@ -45,18 +38,6 @@ function parseSensitivity(jsonStr) {
 
 export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
   const isIp = encounterType === 'IP';
-
-  const [lookupQuery, setLookupQuery] = useState('');
-  const [lookupRows, setLookupRows] = useState([]);
-  const [selectedPatientCtx, setSelectedPatientCtx] = useState(null);
-
-  const [availableTests, setAvailableTests] = useState([]);
-  const [testSearch, setTestSearch] = useState('');
-  const [orderTests, setOrderTests] = useState([]);
-  const [priority, setPriority] = useState(isIp ? 'STAT' : 'ROUTINE');
-  const [orderingDoctor, setOrderingDoctor] = useState('');
-  const [postChargeToIp, setPostChargeToIp] = useState(true);
-  const [notes, setNotes] = useState('');
 
   const [orders, setOrders] = useState([]);
   const [totalOrders, setTotalOrders] = useState(0);
@@ -78,6 +59,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
   const [pathologistNote, setPathologistNote] = useState('');
   const [verifiedBy, setVerifiedBy] = useState('Dr. Pathologist');
 
+  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
@@ -89,9 +71,11 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
     nextStatus = statusFilter,
     nextPriority = priorityFilter
   ) => {
+    setLoading(true);
     try {
       const params = {
         encounterType,
+        billingStatus: 'BILLED',
         page: nextPage - 1,
         size: nextSize
       };
@@ -103,121 +87,25 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
       setTotalOrders(data.totalElements || 0);
     } catch (err) {
       setIsSuccess(false);
-      setNotice(extractErrorMessage(err, `Failed to load ${encounterType} lab worklist.`));
+      setNotice(extractErrorMessage(err, `Failed to load billed ${encounterType} lab queue.`));
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    setSelectedPatientCtx(null);
-    setLookupRows([]);
-    setLookupQuery('');
-    setOrderTests([]);
     setActiveOrder(null);
     setActiveOrderTest(null);
-    setPriority(isIp ? 'STAT' : 'ROUTINE');
+    setSearch('');
+    setStatusFilter('');
+    setPriorityFilter('');
     setPage(1);
     loadQueue(1, pageSize, '', '', '');
   }, [encounterType]);
 
   useEffect(() => {
-    getLabTests({ active: true, size: 200 })
-      .then(({ data }) => setAvailableTests(data.content || []))
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
     loadQueue();
   }, [page, pageSize]);
-
-  const handleLookupPatient = async e => {
-    e.preventDefault();
-    try {
-      if (isIp) {
-        const { data } = await searchIpAdmissions(lookupQuery, 'ADMITTED');
-        setLookupRows(data || []);
-      } else {
-        const { data } = await lookupOpForIp(lookupQuery);
-        setLookupRows(data || []);
-      }
-    } catch (err) {
-      setIsSuccess(false);
-      setNotice(extractErrorMessage(err, 'Failed to search patients.'));
-    }
-  };
-
-  const selectLookupRow = row => {
-    if (isIp) {
-      setSelectedPatientCtx({
-        ipAdmissionId: row.id,
-        ipid: row.ipid,
-        pmrn: row.pmrn,
-        name: row.patientName,
-        meta: `${row.wardName} / Bed ${row.bedNumber} · ${row.doctor}`,
-        doctor: row.doctor || ''
-      });
-      setOrderingDoctor(row.doctor || '');
-    } else {
-      const fullName = [row.title, row.firstName, row.lastName].filter(Boolean).join(' ');
-      setSelectedPatientCtx({
-        patientId: row.patientId,
-        opid: row.opid,
-        pmrn: row.pmrn,
-        name: fullName,
-        meta: `${row.specialization} · ${row.doctor}`,
-        doctor: row.doctor || ''
-      });
-      setOrderingDoctor(row.doctor || '');
-    }
-    setLookupRows([]);
-  };
-
-  const addTestToOrder = test => {
-    if (!test) return;
-    if (orderTests.some(t => t.id === test.id)) return;
-    setOrderTests(prev => [...prev, test]);
-  };
-
-  const handlePlaceOrder = async e => {
-    e.preventDefault();
-    if (!selectedPatientCtx) {
-      setIsSuccess(false);
-      setNotice(`Search and select an ${encounterType} patient first.`);
-      return;
-    }
-    if (orderTests.length === 0) {
-      setIsSuccess(false);
-      setNotice('Add at least one investigation.');
-      return;
-    }
-    setBusy(true);
-    setNotice('');
-    try {
-      const { data } = await createLabOrder({
-        encounterType,
-        patientId: selectedPatientCtx.patientId || null,
-        opid: selectedPatientCtx.opid || null,
-        ipAdmissionId: selectedPatientCtx.ipAdmissionId || null,
-        ipid: selectedPatientCtx.ipid || null,
-        orderingDoctor: orderingDoctor.trim() || null,
-        priority,
-        postChargeToIp: isIp ? postChargeToIp : false,
-        notes: notes.trim() || null,
-        testIds: orderTests.map(t => t.id)
-      });
-      setIsSuccess(true);
-      setNotice(`${encounterType} Lab Order ${data.labOrderNo} created cleanly.`);
-      setOrderTests([]);
-      setNotes('');
-      setActiveOrder(data);
-      setPage(1);
-      loadQueue(1, pageSize, search, statusFilter, priorityFilter);
-    } catch (err) {
-      setIsSuccess(false);
-      setNotice(extractErrorMessage(err, 'Failed to create lab order.'));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const openOrderWorkspace = async orderId => {
     try {
@@ -254,21 +142,30 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
 
   const syncOrderUpdate = updatedOrder => {
     setActiveOrder(updatedOrder);
-    if (activeOrderTest) {
+    if (activeOrderTest && activeOrderTest.labOrderId === updatedOrder.id) {
       const refreshed = updatedOrder.tests?.find(t => t.id === activeOrderTest.id);
       if (refreshed) selectOrderTestForEntry(refreshed);
+    } else if (updatedOrder.tests?.length) {
+      selectOrderTestForEntry(updatedOrder.tests[0]);
     }
     loadQueue();
   };
 
-  const handleCollect = async ot => {
+  const handleCollect = async (ot, orderToOpen = null) => {
     setBusy(true);
     setNotice('');
     try {
       const { data } = await collectLabSample(ot.id);
       setIsSuccess(true);
-      setNotice(`Sample collected for ${ot.testName}.`);
-      syncOrderUpdate(data);
+      setNotice(`Sample collected for ${ot.testName} (${ot.sampleBarcode}).`);
+      if (orderToOpen) {
+        setActiveOrder(data);
+        const target = data.tests?.find(t => t.id === ot.id) || data.tests?.[0];
+        if (target) selectOrderTestForEntry(target);
+        loadQueue();
+      } else {
+        syncOrderUpdate(data);
+      }
     } catch (err) {
       setIsSuccess(false);
       setNotice(extractErrorMessage(err, 'Failed to mark sample collected.'));
@@ -406,174 +303,27 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
 
   return (
     <div className="old-reg-stack">
-      <div className="card form-card">
+      <div className="card search-card">
         <div className="section-title">
           <div className="section-icon">
             <FlaskConical size={18} />
           </div>
           <div>
-            <h2>{isIp ? 'IP Laboratory — Order & Bedside Queue' : 'OP Laboratory — Order & Reporting'}</h2>
+            <h2>
+              {isIp
+                ? `IP Laboratory — Billed Inpatient Sample Queue (${totalOrders})`
+                : `OP Laboratory — Billed Outpatient Sample Queue (${totalOrders})`}
+            </h2>
             <p>
               {isIp
-                ? 'Order investigations for admitted inpatients, prioritize STAT requests, auto-post to IP billing, and print ward reports.'
-                : 'Auto-receives billed OP lab tests or place direct OP lab orders, collect samples, verify results, and print custom PDF formats.'}
+                ? 'Automatically receives all lab investigations billed in IP Billing for bedside sample collection, result entry, verification, and custom PDF printing.'
+                : 'Automatically receives all lab investigations billed in OP Billing for sample collection, result entry, verification, and custom PDF printing.'}
             </p>
           </div>
         </div>
 
         {notice && <div className={`notice ${isSuccess ? 'success' : ''}`}>{notice}</div>}
 
-        <form className="searchbar" onSubmit={handleLookupPatient} style={{ marginTop: 6 }}>
-          <input
-            value={lookupQuery}
-            onChange={e => setLookupQuery(e.target.value)}
-            placeholder={
-              isIp
-                ? 'Search admitted IP patient by IPID, PMRN, or Name...'
-                : 'Search OP visit by OPID, PMRN, Name, or Mobile...'
-            }
-          />
-          <button type="submit" className="btn primary">
-            <Search size={15} /> Find {encounterType} Patient
-          </button>
-        </form>
-
-        {lookupRows.length > 0 && !selectedPatientCtx && (
-          <div className="table-wrap" style={{ marginBottom: 16 }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>{isIp ? 'IPID / PMRN' : 'OPID / PMRN'}</th>
-                  <th>Patient</th>
-                  <th>{isIp ? 'Ward / Bed' : 'Department'}</th>
-                  <th>Doctor</th>
-                  <th>Select</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lookupRows.slice(0, 8).map(r => (
-                  <tr key={r.id || r.opid}>
-                    <td>
-                      <b>{isIp ? r.ipid : r.opid}</b>
-                      <small>{r.pmrn}</small>
-                    </td>
-                    <td>
-                      <b>{isIp ? r.patientName : [r.title, r.firstName, r.lastName].filter(Boolean).join(' ')}</b>
-                      <small>{r.age} / {r.gender}</small>
-                    </td>
-                    <td>{isIp ? `${r.wardName} / ${r.bedNumber}` : r.specialization}</td>
-                    <td>{r.doctor}</td>
-                    <td>
-                      <button type="button" className="btn outline btn-sm" onClick={() => selectLookupRow(r)}>
-                        Select
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {selectedPatientCtx && (
-          <div className="old-reg-header" style={{ background: '#f6fafc', padding: 14, borderRadius: 9 }}>
-            <div>
-              <span className="badge">{isIp ? selectedPatientCtx.ipid : selectedPatientCtx.opid}</span>{' '}
-              <span className="badge locked-badge">{selectedPatientCtx.pmrn}</span>
-              <h2 className="selected-patient-name">{selectedPatientCtx.name}</h2>
-              <small>{selectedPatientCtx.meta}</small>
-            </div>
-            <button
-              type="button"
-              className="btn light btn-sm"
-              onClick={() => {
-                setSelectedPatientCtx(null);
-                setOrderTests([]);
-              }}
-            >
-              <RotateCcw size={14} /> Change Patient
-            </button>
-          </div>
-        )}
-
-        <form onSubmit={handlePlaceOrder}>
-          <div className="searchbar" style={{ marginBottom: 12 }}>
-            <SuggestionSelectInput
-              options={availableTests}
-              value={testSearch}
-              onChange={setTestSearch}
-              onSelect={addTestToOrder}
-              getSearchText={t => `${t.testCode} ${t.testName} ${t.departmentName || ''} ${t.testCategory || ''}`}
-              renderPrimary={t => `${t.testCode} — ${t.testName}`}
-              renderSecondary={t => `${t.departmentName} · ${t.testType} · ₹${formatMoney(t.testPrice)}`}
-              placeholder="Search investigation by code or name (e.g. CBC, LFT, Culture, HEM001)..."
-              emptyText="No matching investigation found."
-              clearOnSelect
-            />
-          </div>
-
-          {orderTests.length > 0 && (
-            <div className="dept-checklist-box" style={{ marginBottom: 16 }}>
-              <div className="dept-checklist-head">
-                <strong>Selected Investigations ({orderTests.length})</strong>
-              </div>
-              <div className="row-actions" style={{ flexWrap: 'wrap' }}>
-                {orderTests.map(t => (
-                  <span key={t.id} className="badge">
-                    {t.testCode} — {t.testName}
-                    <button
-                      type="button"
-                      onClick={() => setOrderTests(prev => prev.filter(x => x.id !== t.id))}
-                      style={{ border: 0, background: 'none', cursor: 'pointer', padding: 0, color: '#0f766e' }}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="form-grid">
-            <div className="field">
-              <label>Ordering Doctor</label>
-              <input value={orderingDoctor} onChange={e => setOrderingDoctor(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Priority</label>
-              <select value={priority} onChange={e => setPriority(e.target.value)}>
-                <option value="ROUTINE">ROUTINE</option>
-                <option value="STAT">STAT (Urgent)</option>
-              </select>
-            </div>
-            {isIp && (
-              <div className="field">
-                <label>Post Charges to IP Ledger</label>
-                <select
-                  value={postChargeToIp ? 'YES' : 'NO'}
-                  onChange={e => setPostChargeToIp(e.target.value === 'YES')}
-                >
-                  <option value="YES">Yes (Auto-add to IP Billing)</option>
-                  <option value="NO">No (Lab Order Only)</option>
-                </select>
-              </div>
-            )}
-            <div className="field wide">
-              <label>Clinical Notes</label>
-              <input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Optional clinical history or collection note" />
-            </div>
-          </div>
-
-          <div className="form-actions">
-            <button type="submit" className="btn primary" disabled={busy}>
-              <PlusCircle size={15} /> Place {encounterType} Lab Order
-            </button>
-          </div>
-        </form>
-      </div>
-
-      <div className="card search-card">
-        <h2>{encounterType} Laboratory Worklist ({totalOrders})</h2>
         <form
           className="searchbar"
           onSubmit={e => {
@@ -585,7 +335,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder={`Search by Order No, ${isIp ? 'IPID' : 'OPID'}, PMRN, or patient name...`}
+            placeholder={`Search by Order No, Bill Ref, ${isIp ? 'IPID' : 'OPID'}, PMRN, or patient name...`}
           />
           <select
             value={statusFilter}
@@ -598,7 +348,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
             style={{ maxWidth: 170 }}
           >
             <option value="">All Status</option>
-            <option value="ORDERED">ORDERED</option>
+            <option value="ORDERED">ORDERED (Sample Pending)</option>
             <option value="SAMPLE_COLLECTED">SAMPLE_COLLECTED</option>
             <option value="IN_PROGRESS">IN_PROGRESS</option>
             <option value="VERIFIED">VERIFIED</option>
@@ -617,8 +367,8 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
             <option value="STAT">STAT</option>
             <option value="ROUTINE">ROUTINE</option>
           </select>
-          <button type="submit" className="btn primary">
-            <Search size={15} /> Search
+          <button type="submit" className="btn primary" disabled={loading}>
+            <Search size={15} /> {loading ? 'Loading...' : 'Search'}
           </button>
         </form>
 
@@ -631,47 +381,60 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
                     <th>Order No / Date</th>
                     <th>Patient / {isIp ? 'IPID' : 'OPID'}</th>
                     {isIp && <th>Ward / Bed</th>}
-                    <th>Tests</th>
-                    <th>Priority / Billing</th>
+                    <th>Billed Investigations</th>
+                    <th>Bill Ref / Priority</th>
                     <th>Status</th>
-                    <th>Process</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {orders.map(o => (
-                    <tr key={o.id} className={activeOrder?.id === o.id ? 'highlight-row' : ''}>
-                      <td>
-                        <b>{o.labOrderNo}</b>
-                        <small>{o.orderDateTime?.replace('T', ' ').slice(0, 16)}</small>
-                      </td>
-                      <td>
-                        <b>{o.patientName}</b>
-                        <small>{o.pmrn} · {isIp ? o.ipid : o.opid || '—'}</small>
-                      </td>
-                      {isIp && <td>{o.wardName || '—'} / {o.bedNumber || '—'}</td>}
-                      <td>{(o.tests || []).map(t => t.testName).join(', ')}</td>
-                      <td>
-                        <span className={`badge ${o.priority === 'STAT' ? 'source-system' : 'locked-badge'}`}>
-                          {o.priority}
-                        </span>
-                        <small>{o.billingStatus}{o.billRefNo ? ` (${o.billRefNo})` : ''}</small>
-                      </td>
-                      <td>
-                        <span className={`badge ${o.status === 'VERIFIED' ? 'reg-new' : ''}`}>
-                          {o.status}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn outline btn-sm"
-                          onClick={() => openOrderWorkspace(o.id)}
-                        >
-                          Open Results
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {orders.map(o => {
+                    const firstPending = (o.tests || []).find(t => t.status === 'PENDING');
+                    return (
+                      <tr key={o.id} className={activeOrder?.id === o.id ? 'highlight-row' : ''}>
+                        <td>
+                          <b>{o.labOrderNo}</b>
+                          <small>{o.orderDateTime?.replace('T', ' ').slice(0, 16)}</small>
+                        </td>
+                        <td>
+                          <b>{o.patientName}</b>
+                          <small>{o.pmrn} · {isIp ? o.ipid : o.opid || '—'}</small>
+                        </td>
+                        {isIp && <td>{o.wardName || '—'} / {o.bedNumber || '—'}</td>}
+                        <td>{(o.tests || []).map(t => t.testName).join(', ')}</td>
+                        <td>
+                          <b>{o.billRefNo || o.billingStatus}</b>
+                          <small>{o.priority}</small>
+                        </td>
+                        <td>
+                          <span className={`badge ${o.status === 'VERIFIED' ? 'reg-new' : ''}`}>
+                            {o.status}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="row-actions">
+                            {firstPending && (
+                              <button
+                                type="button"
+                                className="badge-btn"
+                                disabled={busy}
+                                onClick={() => handleCollect(firstPending, o)}
+                              >
+                                Collect Sample
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn outline btn-sm"
+                              onClick={() => openOrderWorkspace(o.id)}
+                            >
+                              Open / Results
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -685,7 +448,9 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
             />
           </>
         ) : (
-          <div className="empty">No {encounterType} laboratory orders found.</div>
+          <div className="empty">
+            No billed {encounterType} lab investigations in the queue yet. Bill a lab test in {encounterType} Billing to see it here.
+          </div>
         )}
       </div>
 
@@ -695,8 +460,14 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
             <div>
               <span className="badge">{activeOrder.labOrderNo}</span>{' '}
               <span className="badge locked-badge">
-                {activeOrder.pmrn} · {isIp ? `${activeOrder.ipid} (${activeOrder.wardName}/${activeOrder.bedNumber})` : activeOrder.opid || 'OP'}
-              </span>
+                {activeOrder.pmrn} ·{' '}
+                {isIp
+                  ? `${activeOrder.ipid} (${activeOrder.wardName}/${activeOrder.bedNumber})`
+                  : activeOrder.opid || 'OP'}
+              </span>{' '}
+              {activeOrder.billRefNo && (
+                <span className="badge reg-new">{activeOrder.billRefNo}</span>
+              )}
               <h2 className="selected-patient-name">{activeOrder.patientName}</h2>
             </div>
             <button type="button" className="btn light btn-sm" onClick={() => setActiveOrder(null)}>

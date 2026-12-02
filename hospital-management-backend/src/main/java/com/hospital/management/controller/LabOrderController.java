@@ -26,10 +26,11 @@ public class LabOrderController {
         @RequestParam(required = false) String search,
         @RequestParam(required = false) String status,
         @RequestParam(required = false) String priority,
+        @RequestParam(required = false) String billingStatus,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "25") int size
     ) {
-        return service.listByEncounter(encounterType, search, status, priority, page, size);
+        return service.listByEncounter(encounterType, search, status, priority, billingStatus, page, size);
     }
 
     @GetMapping("/{id}")

@@ -488,7 +488,11 @@ function App() {
                   ? 'Bulk Registration'
                   : tab === 'admin'
                     ? 'Administration'
-                    : 'OP Registration'}
+                    : tab === 'lab'
+                      ? 'Laboratory'
+                      : tab === 'billing'
+                        ? 'Billing'
+                        : 'OP Registration'}
             </span>
             <span className="slash"> / </span>
             <b>{meta.crumb}</b>
@@ -515,7 +519,11 @@ function App() {
                     ? 'BULK OPERATIONS'
                     : tab === 'admin'
                       ? 'HOSPITAL ADMINISTRATION'
-                      : 'OUTPATIENT DEPARTMENT'}
+                      : tab === 'lab'
+                        ? 'LABORATORY DEPARTMENT'
+                        : tab === 'billing'
+                          ? 'HOSPITAL BILLING'
+                          : 'OUTPATIENT DEPARTMENT'}
               </div>
               <h1>{meta.title}</h1>
               <p>{meta.subtitle}</p>
@@ -533,65 +541,69 @@ function App() {
                 <Layers size={25} />
               ) : tab === 'ip' ? (
                 <Users size={25} />
+              ) : tab === 'lab' ? (
+                <Activity size={25} />
+              ) : tab === 'billing' ? (
+                <Receipt size={25} />
               ) : (
                 <UserPlus size={25} />
               )}
             </div>
           </div>
 
-          {tab !== 'ip' && tab !== 'bulk' && tab !== 'admin' && (
-            <div className="stats">
-              <div className="stat">
-                <div className="stat-icon blue">
-                  <Users />
+          {(tab === 'register' || tab === 'old' || tab === 'search' || tab === 'reports') && (
+            <>
+              <div className="stats">
+                <div className="stat">
+                  <div className="stat-icon blue">
+                    <Users />
+                  </div>
+                  <div>
+                    <small>Registered patients</small>
+                    <strong>{totalPatients}</strong>
+                  </div>
                 </div>
-                <div>
-                  <small>Registered patients</small>
-                  <strong>{totalPatients}</strong>
+                <div className="stat">
+                  <div className="stat-icon green">
+                    <UserPlus />
+                  </div>
+                  <div>
+                    <small>Total OP consultations</small>
+                    <strong>{totalVisits}</strong>
+                  </div>
+                </div>
+                <div className="stat">
+                  <div className="stat-icon purple">
+                    <CalendarDays />
+                  </div>
+                  <div>
+                    <small>Registration date & time</small>
+                    <strong>{formatLiveDateTime(now)}</strong>
+                  </div>
                 </div>
               </div>
-              <div className="stat">
-                <div className="stat-icon green">
-                  <UserPlus />
-                </div>
-                <div>
-                  <small>Total OP consultations</small>
-                  <strong>{totalVisits}</strong>
-                </div>
+
+              <div className="tabs">
+                <button className={tab === 'register' ? 'selected' : ''} onClick={() => setTab('register')}>
+                  <UserPlus size={16} /> New Registration
+                </button>
+                <button
+                  className={tab === 'old' ? 'selected' : ''}
+                  onClick={() => openOldRegistration(null)}
+                >
+                  <UserCheck size={16} /> Old Registration
+                </button>
+                <button className={tab === 'search' ? 'selected' : ''} onClick={() => setTab('search')}>
+                  <Search size={16} /> Search Patient
+                </button>
+                <button className={tab === 'reports' ? 'selected' : ''} onClick={() => setTab('reports')}>
+                  <BarChart3 size={16} /> Reports
+                </button>
               </div>
-              <div className="stat">
-                <div className="stat-icon purple">
-                  <CalendarDays />
-                </div>
-                <div>
-                  <small>Registration date & time</small>
-                  <strong>{formatLiveDateTime(now)}</strong>
-                </div>
-              </div>
-            </div>
+            </>
           )}
 
-          {tab !== 'ip' && tab !== 'bulk' && tab !== 'admin' && (
-            <div className="tabs">
-              <button className={tab === 'register' ? 'selected' : ''} onClick={() => setTab('register')}>
-                <UserPlus size={16} /> New Registration
-              </button>
-              <button
-                className={tab === 'old' ? 'selected' : ''}
-                onClick={() => openOldRegistration(null)}
-              >
-                <UserCheck size={16} /> Old Registration
-              </button>
-              <button className={tab === 'search' ? 'selected' : ''} onClick={() => setTab('search')}>
-                <Search size={16} /> Search Patient
-              </button>
-              <button className={tab === 'reports' ? 'selected' : ''} onClick={() => setTab('reports')}>
-                <BarChart3 size={16} /> Reports
-              </button>
-            </div>
-          )}
-
-          {tab !== 'old' && tab !== 'reports' && tab !== 'admin' && tab !== 'bulk' && tab !== 'ip' && notice && (
+          {(tab === 'register' || tab === 'search') && notice && (
             <div className={`notice ${registered ? 'success' : ''}`}>{notice}</div>
           )}
 

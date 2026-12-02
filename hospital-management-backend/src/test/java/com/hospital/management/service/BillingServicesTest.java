@@ -2,7 +2,9 @@ package com.hospital.management.service;
 
 import com.hospital.management.dto.IpAdvanceRequest;
 import com.hospital.management.dto.IpBillingLedgerResponse;
+import com.hospital.management.dto.IpChargeRequest;
 import com.hospital.management.dto.IpFinalizeBillRequest;
+import com.hospital.management.dto.LabOrderCreateRequest;
 import com.hospital.management.dto.OpBillPaymentRequest;
 import com.hospital.management.dto.OpBillRequest;
 import com.hospital.management.dto.OpBillResponse;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -243,5 +246,94 @@ class BillingServicesTest {
                 && b.getDueAmount().compareTo(BigDecimal.ZERO) == 0
         ));
         assertNotNull(ledger);
+    }
+
+    @Test
+    void opAndIpBillingAutoQueueBilledLabTestsToLaboratoryWorklists() {
+        LabOrderService labOrderService = mock(LabOrderService.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<LabOrderService> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(labOrderService);
+        opBillingService.setLabOrderServiceProvider(provider);
+        ipBillingService.setLabOrderServiceProvider(provider);
+
+        Patient p = new Patient();
+        p.setId(1L);
+        p.setPmrn("PMRN-1");
+        p.setTitle("Mr");
+        p.setFirstName("Aarav");
+        p.setLastName("Sharma");
+
+        OpConsultation visit = new OpConsultation();
+        visit.setId(2L);
+        visit.setOpid("OP-1");
+        visit.setDoctor("Dr. Rao");
+
+        when(patientRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(consultationRepository.findByOpid("OP-1")).thenReturn(Optional.of(visit));
+        when(opBillRepository.findMaxBillNoByPrefix(any())).thenReturn(Optional.empty());
+        when(opPaymentRepository.findMaxReceiptNoByPrefix(any())).thenReturn(Optional.empty());
+        when(opBillRepository.save(any())).thenAnswer(inv -> {
+            OpBill b = inv.getArgument(0);
+            b.setId(15L);
+            return b;
+        });
+        when(opBillItemRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(opPaymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        OpBillResponse billRes = opBillingService.createBill(new OpBillRequest(
+            1L, "OP-1", BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("350.00"),
+            "CASH", null, "Lab bill",
+            List.of(new OpBillRequest.OpBillItemRequest(
+                null, "CBC", "LAB-HEM001", "Laboratory", 1, new BigDecimal("350.00"), BigDecimal.ZERO, 5L
+            ))
+        ));
+
+        verify(labOrderService).createOrder(argThat(req ->
+            "OP".equals(req.encounterType())
+                && "BILLED".equals(req.billingStatus())
+                && billRes.billNo().equals(req.billRefNo())
+                && "Dr. Rao".equals(req.orderingDoctor())
+                && "ROUTINE".equals(req.priority())
+                && Boolean.FALSE.equals(req.postChargeToIp())
+                && List.of(5L).equals(req.testIds())
+        ));
+
+        IpAdmission adm = new IpAdmission();
+        adm.setId(20L);
+        adm.setIpid("IP-20");
+        adm.setOpid("OP-1");
+        adm.setPmrn("PMRN-1");
+        adm.setPatient(p);
+        adm.setStatus("ADMITTED");
+        adm.setDoctor("Dr. Mehta");
+        adm.setWardName("General");
+        adm.setBedNumber("G-01");
+        adm.setBedType("GENERAL");
+
+        when(admissionRepository.findById(20L)).thenReturn(Optional.of(adm));
+        when(ipChargeRepository.save(any())).thenAnswer(inv -> {
+            IpCharge chg = inv.getArgument(0);
+            chg.setId(501L);
+            return chg;
+        });
+        when(ipChargeRepository.findByAdmissionIdOrdered(20L)).thenReturn(List.of());
+        when(ipAdvanceRepository.findByIpAdmissionIdOrderByReceivedAtDescIdDesc(20L)).thenReturn(List.of());
+        when(ipFinalBillRepository.findByIpAdmissionIdOrderByIdDesc(20L)).thenReturn(List.of());
+
+        ipBillingService.postCharge(new IpChargeRequest(
+            20L, null, "Complete Blood Count", "LAB-HEM001", "Laboratory",
+            1, new BigDecimal("350.00"), BigDecimal.ZERO, "LAB", 5L, "STAT"
+        ));
+
+        verify(labOrderService).createOrder(argThat(req ->
+            "IP".equals(req.encounterType())
+                && "BILLED".equals(req.billingStatus())
+                && "CHG-501".equals(req.billRefNo())
+                && "STAT".equals(req.priority())
+                && "Dr. Mehta".equals(req.orderingDoctor())
+                && Boolean.FALSE.equals(req.postChargeToIp())
+                && List.of(5L).equals(req.testIds())
+        ));
     }
 }

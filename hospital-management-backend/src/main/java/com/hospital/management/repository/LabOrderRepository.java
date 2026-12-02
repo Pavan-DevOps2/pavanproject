@@ -31,11 +31,13 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
             where o.encounterType = :encounterType
               and (:status is null or o.status = :status)
               and (:priority is null or o.priority = :priority)
+              and (:billingStatus is null or o.billingStatus = :billingStatus)
               and (:search is null
                    or lower(o.labOrderNo) like lower(concat('%', :search, '%'))
                    or lower(o.pmrn) like lower(concat('%', :search, '%'))
                    or lower(coalesce(o.opid, '')) like lower(concat('%', :search, '%'))
                    or lower(coalesce(o.ipid, '')) like lower(concat('%', :search, '%'))
+                   or lower(coalesce(o.billRefNo, '')) like lower(concat('%', :search, '%'))
                    or lower(p.firstName) like lower(concat('%', :search, '%'))
                    or lower(p.lastName) like lower(concat('%', :search, '%')))
             """,
@@ -45,11 +47,13 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
             where o.encounterType = :encounterType
               and (:status is null or o.status = :status)
               and (:priority is null or o.priority = :priority)
+              and (:billingStatus is null or o.billingStatus = :billingStatus)
               and (:search is null
                    or lower(o.labOrderNo) like lower(concat('%', :search, '%'))
                    or lower(o.pmrn) like lower(concat('%', :search, '%'))
                    or lower(coalesce(o.opid, '')) like lower(concat('%', :search, '%'))
                    or lower(coalesce(o.ipid, '')) like lower(concat('%', :search, '%'))
+                   or lower(coalesce(o.billRefNo, '')) like lower(concat('%', :search, '%'))
                    or lower(p.firstName) like lower(concat('%', :search, '%'))
                    or lower(p.lastName) like lower(concat('%', :search, '%')))
             """
@@ -59,6 +63,7 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
         @Param("search") String search,
         @Param("status") String status,
         @Param("priority") String priority,
+        @Param("billingStatus") String billingStatus,
         Pageable pageable
     );
 }

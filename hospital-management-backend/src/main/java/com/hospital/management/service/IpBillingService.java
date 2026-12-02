@@ -4,6 +4,7 @@ import com.hospital.management.dto.IpAdvanceRequest;
 import com.hospital.management.dto.IpBillingLedgerResponse;
 import com.hospital.management.dto.IpChargeRequest;
 import com.hospital.management.dto.IpFinalizeBillRequest;
+import com.hospital.management.dto.LabOrderCreateRequest;
 import com.hospital.management.dto.LabPageResponse;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpAdvance;
@@ -15,6 +16,8 @@ import com.hospital.management.repository.IpAdvanceRepository;
 import com.hospital.management.repository.IpChargeRepository;
 import com.hospital.management.repository.IpFinalBillRepository;
 import com.hospital.management.repository.ServiceMasterRepository;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -41,6 +44,7 @@ public class IpBillingService {
     private final IpAdvanceRepository advanceRepository;
     private final IpFinalBillRepository finalBillRepository;
     private final ServiceMasterRepository serviceRepository;
+    private ObjectProvider<LabOrderService> labOrderServiceProvider;
 
     public IpBillingService(
         IpAdmissionRepository admissionRepository,
@@ -54,6 +58,11 @@ public class IpBillingService {
         this.advanceRepository = advanceRepository;
         this.finalBillRepository = finalBillRepository;
         this.serviceRepository = serviceRepository;
+    }
+
+    @Autowired(required = false)
+    public void setLabOrderServiceProvider(ObjectProvider<LabOrderService> labOrderServiceProvider) {
+        this.labOrderServiceProvider = labOrderServiceProvider;
     }
 
     @Transactional(readOnly = true)
@@ -124,12 +133,33 @@ public class IpBillingService {
         charge.setDiscountAmount(discount);
         charge.setNetAmount(net);
         charge.setSourceType(request.sourceType() != null ? request.sourceType().trim().toUpperCase() : "MANUAL");
-        charge.setLabTestId(
-            request.labTestId() != null
-                ? request.labTestId()
-                : (service != null && service.getLabTest() != null ? service.getLabTest().getId() : null)
-        );
-        chargeRepository.save(charge);
+        Long resolvedLabTestId = request.labTestId() != null
+            ? request.labTestId()
+            : (service != null && service.getLabTest() != null ? service.getLabTest().getId() : null);
+        charge.setLabTestId(resolvedLabTestId);
+        IpCharge savedCharge = chargeRepository.save(charge);
+
+        boolean createdFromLabOrder = savedCharge.getDescription() != null
+            && savedCharge.getDescription().contains("(IPL-");
+        if (resolvedLabTestId != null && !createdFromLabOrder && labOrderServiceProvider != null) {
+            LabOrderService labOrderService = labOrderServiceProvider.getIfAvailable();
+            if (labOrderService != null) {
+                labOrderService.createOrder(new LabOrderCreateRequest(
+                    "IP",
+                    admission.getPatient().getId(),
+                    admission.getOpid(),
+                    admission.getId(),
+                    admission.getIpid(),
+                    admission.getDoctor(),
+                    request.priority() != null ? request.priority() : "ROUTINE",
+                    "BILLED",
+                    "CHG-" + savedCharge.getId(),
+                    false,
+                    "Auto-created from IP Billing charge #" + savedCharge.getId(),
+                    List.of(resolvedLabTestId)
+                ));
+            }
+        }
 
         return buildLedger(admission);
     }
@@ -160,6 +190,7 @@ public class IpBillingService {
             rate,
             BigDecimal.ZERO,
             "BED_RENT",
+            null,
             null
         ));
     }

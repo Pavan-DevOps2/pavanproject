@@ -30,5 +30,6 @@ public record IpChargeRequest(
     BigDecimal discountAmount,
 
     String sourceType,
-    Long labTestId
+    Long labTestId,
+    String priority
 ) {}

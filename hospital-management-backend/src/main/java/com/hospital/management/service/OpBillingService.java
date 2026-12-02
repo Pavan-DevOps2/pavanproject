@@ -17,6 +17,7 @@ import com.hospital.management.repository.OpConsultationRepository;
 import com.hospital.management.repository.OpPaymentRepository;
 import com.hospital.management.repository.PatientRepository;
 import com.hospital.management.repository.ServiceMasterRepository;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -43,7 +44,7 @@ public class OpBillingService {
     private final PatientRepository patientRepository;
     private final OpConsultationRepository consultationRepository;
     private final ServiceMasterRepository serviceRepository;
-    private LabOrderService labOrderService;
+    private ObjectProvider<LabOrderService> labOrderServiceProvider;
 
     public OpBillingService(
         OpBillRepository billRepository,
@@ -62,8 +63,8 @@ public class OpBillingService {
     }
 
     @Autowired(required = false)
-    public void setLabOrderService(LabOrderService labOrderService) {
-        this.labOrderService = labOrderService;
+    public void setLabOrderServiceProvider(ObjectProvider<LabOrderService> labOrderServiceProvider) {
+        this.labOrderServiceProvider = labOrderServiceProvider;
     }
 
     @Transactional(readOnly = true)
@@ -211,21 +212,24 @@ public class OpBillingService {
             .filter(id -> id != null)
             .distinct()
             .toList();
-        if (!labTestIds.isEmpty() && labOrderService != null) {
-            labOrderService.createOrder(new LabOrderCreateRequest(
-                "OP",
-                patient.getId(),
-                savedBill.getOpid(),
-                null,
-                null,
-                consultation != null ? consultation.getDoctor() : null,
-                "ROUTINE",
-                "BILLED",
-                savedBill.getBillNo(),
-                false,
-                "Auto-created from OP Bill " + savedBill.getBillNo(),
-                labTestIds
-            ));
+        if (!labTestIds.isEmpty() && labOrderServiceProvider != null) {
+            LabOrderService labOrderService = labOrderServiceProvider.getIfAvailable();
+            if (labOrderService != null) {
+                labOrderService.createOrder(new LabOrderCreateRequest(
+                    "OP",
+                    patient.getId(),
+                    savedBill.getOpid(),
+                    null,
+                    null,
+                    consultation != null ? consultation.getDoctor() : null,
+                    "ROUTINE",
+                    "BILLED",
+                    savedBill.getBillNo(),
+                    false,
+                    "Auto-created from OP Bill " + savedBill.getBillNo(),
+                    labTestIds
+                ));
+            }
         }
 
         return OpBillResponse.from(savedBill, savedItems, savedPayments);

@@ -110,6 +110,7 @@ public class LabOrderService {
         String search,
         String status,
         String priority,
+        String billingStatus,
         int page,
         int size
     ) {
@@ -124,6 +125,7 @@ public class LabOrderService {
             trimToNull(search),
             trimToNull(status),
             trimToNull(priority),
+            trimToNull(billingStatus),
             pageable
         );
         return LabPageResponse.from(result, this::toOrderResponse);
@@ -233,7 +235,8 @@ public class LabOrderService {
                     rate,
                     BigDecimal.ZERO,
                     "LAB",
-                    test.getId()
+                    test.getId(),
+                    order.getPriority()
                 ));
             }
         }

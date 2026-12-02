@@ -45,6 +45,7 @@ export default function IpBillingScreen() {
   const [chargeQty, setChargeQty] = useState('1');
   const [chargeRate, setChargeRate] = useState('');
   const [chargeDisc, setChargeDisc] = useState('0');
+  const [chargePriority, setChargePriority] = useState('ROUTINE');
 
   const [advAmount, setAdvAmount] = useState('');
   const [advType, setAdvType] = useState('ADVANCE');
@@ -121,17 +122,23 @@ export default function IpBillingScreen() {
         unitPrice: Number(chargeRate || 0),
         discountAmount: Number(chargeDisc || 0),
         sourceType: svc?.categoryCode === 'LAB' ? 'LAB' : 'MANUAL',
-        labTestId: svc?.labTestId || null
+        labTestId: svc?.labTestId || null,
+        priority: svc?.labTestId ? chargePriority : 'ROUTINE'
       });
       setLedger(data);
       setIsSuccess(true);
-      setNotice('Charge posted to IP ledger.');
+      setNotice(
+        svc?.labTestId
+          ? 'Lab charge posted to IP ledger & queued in IP Laboratory for sample collection.'
+          : 'Charge posted to IP ledger.'
+      );
       setSelectedServiceId('');
       setServiceSearch('');
       setChargeDesc('');
       setChargeQty('1');
       setChargeRate('');
       setChargeDisc('0');
+      setChargePriority('ROUTINE');
     } catch (err) {
       setIsSuccess(false);
       setNotice(extractErrorMessage(err, 'Failed to post IP charge.'));
@@ -432,6 +439,18 @@ export default function IpBillingScreen() {
                   <label>Discount (₹)</label>
                   <input type="number" min="0" step="0.01" value={chargeDisc} onChange={e => setChargeDisc(e.target.value)} />
                 </div>
+                {(() => {
+                  const selectedSvc = services.find(s => String(s.id) === String(selectedServiceId));
+                  return selectedSvc?.labTestId ? (
+                    <div className="field">
+                      <label>Lab Priority</label>
+                      <select value={chargePriority} onChange={e => setChargePriority(e.target.value)}>
+                        <option value="ROUTINE">ROUTINE</option>
+                        <option value="STAT">STAT</option>
+                      </select>
+                    </div>
+                  ) : null;
+                })()}
               </div>
               <div className="form-actions">
                 <button type="submit" className="btn primary" disabled={busy}>
