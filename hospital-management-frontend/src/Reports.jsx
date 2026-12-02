@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { fetchRegistrationReport, getAddresses, getOpDepartments } from './api';
 import AddressFilterInput from './AddressFilterInput';
+import PaginationBar from './PaginationBar';
 import {
   buildDoctorsMap,
   caseTypes,
@@ -69,6 +70,8 @@ export default function Reports({ opDepartments: propDepts = [] }) {
   const [sourceFilter, setSourceFilter] = useState('ALL');
   const [filters, setFilters] = useState(createInitialFilters);
   const [report, setReport] = useState(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -114,6 +117,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
 
       const { data } = await fetchRegistrationReport(params);
       setReport(data);
+      setPage(1);
     } catch (err) {
       setNotice(extractErrorMessage(err, 'Failed to fetch report. Check backend connection.'));
     } finally {
@@ -282,6 +286,13 @@ export default function Reports({ opDepartments: propDepts = [] }) {
   };
 
   const activeSourceLabel = SOURCE_OPTIONS.find(s => s.id === sourceFilter)?.title || 'Total Registrations';
+  const reportRecords = report?.records || [];
+  const totalPages = Math.max(1, Math.ceil(reportRecords.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedRecords = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return reportRecords.slice(start, start + pageSize);
+  }, [reportRecords, safePage, pageSize]);
 
   return (
     <div className="old-reg-stack">
@@ -536,74 +547,83 @@ export default function Reports({ opDepartments: propDepts = [] }) {
             </div>
 
             {report.records?.length > 0 ? (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>PMRN / OPID</th>
-                      <th>Source</th>
-                      <th>Reg. type</th>
-                      <th>Date</th>
-                      <th>Patient name</th>
-                      <th>Age / Gender</th>
-                      <th>Patient type</th>
-                      <th>Specialization / Doctor</th>
-                      <th>Unit</th>
-                      <th>Address</th>
-                      <th>Fee / Case</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {report.records.map(r => (
-                      <tr key={r.consultationId || r.opid}>
-                        <td>
-                          <b>{r.pmrn}</b>
-                          <small>{r.opid}</small>
-                        </td>
-                        <td>
-                          <span
-                            className={`badge ${
-                              r.dataSource === 'SYSTEM' ? 'source-system' : 'source-actual'
-                            }`}
-                          >
-                            {r.dataSource}
-                          </span>
-                        </td>
-                        <td>
-                          <span
-                            className={`badge ${
-                              r.registrationType === 'NEW' ? 'reg-new' : 'reg-old'
-                            }`}
-                          >
-                            {r.registrationType}
-                          </span>
-                        </td>
-                        <td>{formatDateTime(r.registrationDate, r.createdAt)}</td>
-                        <td>
-                          <b>{r.patientName}</b>
-                          <small>{r.mobileNumber || '—'}</small>
-                        </td>
-                        <td>
-                          {formatAgeDisplay(r.age, r.ageUnit)} / {r.gender || '—'}
-                        </td>
-                        <td>{r.patientType}</td>
-                        <td>
-                          {r.specialization}
-                          <small>{r.doctor}</small>
-                        </td>
-                        <td>{r.unitName}</td>
-                        <td>{formatRecordAddress(r)}</td>
-                        <td>
-                          {r.feeType || '—'} · Net ₹{formatMoney(r.netAmount)}
-                          <small>
-                            Fee ₹{formatMoney(r.consultationFee)} · Charity ₹{formatMoney(r.charity)} · {r.caseType || '—'}
-                          </small>
-                        </td>
+              <>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>PMRN / OPID</th>
+                        <th>Source</th>
+                        <th>Reg. type</th>
+                        <th>Date</th>
+                        <th>Patient name</th>
+                        <th>Age / Gender</th>
+                        <th>Patient type</th>
+                        <th>Specialization / Doctor</th>
+                        <th>Unit</th>
+                        <th>Address</th>
+                        <th>Fee / Case</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {paginatedRecords.map(r => (
+                        <tr key={r.consultationId || r.opid}>
+                          <td>
+                            <b>{r.pmrn}</b>
+                            <small>{r.opid}</small>
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                r.dataSource === 'SYSTEM' ? 'source-system' : 'source-actual'
+                              }`}
+                            >
+                              {r.dataSource}
+                            </span>
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                r.registrationType === 'NEW' ? 'reg-new' : 'reg-old'
+                              }`}
+                            >
+                              {r.registrationType}
+                            </span>
+                          </td>
+                          <td>{formatDateTime(r.registrationDate, r.createdAt)}</td>
+                          <td>
+                            <b>{r.patientName}</b>
+                            <small>{r.mobileNumber || '—'}</small>
+                          </td>
+                          <td>
+                            {formatAgeDisplay(r.age, r.ageUnit)} / {r.gender || '—'}
+                          </td>
+                          <td>{r.patientType}</td>
+                          <td>
+                            {r.specialization}
+                            <small>{r.doctor}</small>
+                          </td>
+                          <td>{r.unitName}</td>
+                          <td>{formatRecordAddress(r)}</td>
+                          <td>
+                            {r.feeType || '—'} · Net ₹{formatMoney(r.netAmount)}
+                            <small>
+                              Fee ₹{formatMoney(r.consultationFee)} · Charity ₹{formatMoney(r.charity)} · {r.caseType || '—'}
+                            </small>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <PaginationBar
+                  totalItems={reportRecords.length}
+                  currentPage={safePage}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                />
+              </>
             ) : (
               <div className="empty">No patient registrations found for the selected filters.</div>
             )}

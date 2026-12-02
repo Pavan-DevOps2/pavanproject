@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, Printer, RotateCcw } from 'lucide-react';
 import { fetchIpReport, getAddresses } from './api';
 import AddressFilterInput from './AddressFilterInput';
+import PaginationBar from './PaginationBar';
 import { extractErrorMessage, getTodayIso } from './opUtils';
 
 const CLASSIFICATIONS = [
@@ -43,6 +44,8 @@ export default function IpReportsScreen() {
   const [checkAll, setCheckAll] = useState(true);
   const [selectedDepts, setSelectedDepts] = useState([]);
   const [report, setReport] = useState(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -73,6 +76,7 @@ export default function IpReportsScreen() {
       }
       const { data } = await fetchIpReport(params);
       setReport(data);
+      setPage(1);
     } catch (err) {
       setNotice(extractErrorMessage(err, 'Failed to fetch IP report.'));
     } finally {
@@ -218,6 +222,15 @@ export default function IpReportsScreen() {
     );
     w.document.close();
   };
+
+  const activeRows =
+    viewMode === 'SUMMARY' ? report?.summaryRows || [] : report?.detailRows || [];
+  const totalPages = Math.max(1, Math.ceil(activeRows.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedRows = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return activeRows.slice(start, start + pageSize);
+  }, [activeRows, safePage, pageSize]);
 
   return (
     <div className="old-reg-stack">
@@ -372,97 +385,115 @@ export default function IpReportsScreen() {
 
           {viewMode === 'SUMMARY' ? (
             report.summaryRows?.length > 0 ? (
+              <>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Classification Group</th>
+                        <th>Admitted</th>
+                        <th>Discharged</th>
+                        <th>Cancelled</th>
+                        <th>Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginatedRows.map(r => (
+                        <tr key={r.label}>
+                          <td>
+                            <b>{r.label}</b>
+                          </td>
+                          <td>{r.admittedCount}</td>
+                          <td>{r.dischargedCount}</td>
+                          <td>{r.cancelledCount}</td>
+                          <td>
+                            <b>{r.totalCount}</b>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <PaginationBar
+                  totalItems={activeRows.length}
+                  currentPage={safePage}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                />
+              </>
+            ) : (
+              <div className="empty">No summary records match the selected filters.</div>
+            )
+          ) : report.detailRows?.length > 0 ? (
+            <>
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Classification Group</th>
-                      <th>Admitted</th>
-                      <th>Discharged</th>
-                      <th>Cancelled</th>
-                      <th>Total</th>
+                      <th>IPID / PMRN</th>
+                      <th>Status</th>
+                      <th>Admit Date</th>
+                      <th>Patient Name</th>
+                      <th>Adm. Type</th>
+                      <th>Specialization / Doctor</th>
+                      <th>Ward / Bed</th>
+                      <th>District / State / Country</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {report.summaryRows.map(r => (
-                      <tr key={r.label}>
+                    {paginatedRows.map(r => (
+                      <tr key={r.id}>
                         <td>
-                          <b>{r.label}</b>
+                          <b>{r.ipid}</b>
+                          <small>{r.pmrn}</small>
                         </td>
-                        <td>{r.admittedCount}</td>
-                        <td>{r.dischargedCount}</td>
-                        <td>{r.cancelledCount}</td>
                         <td>
-                          <b>{r.totalCount}</b>
+                          <span
+                            className={`badge ${
+                              r.status === 'ADMITTED'
+                                ? 'reg-new'
+                                : r.status === 'DISCHARGED'
+                                  ? 'reg-old'
+                                  : 'locked-badge'
+                            }`}
+                          >
+                            {r.status}
+                          </span>
+                        </td>
+                        <td>{r.admitDateTime?.replace('T', ' ').slice(0, 16)}</td>
+                        <td>
+                          <b>{r.patientName}</b>
+                          <small>
+                            {r.age} / {r.gender}
+                          </small>
+                        </td>
+                        <td>{r.admissionType}</td>
+                        <td>
+                          {r.specialization}
+                          <small>{r.doctor}</small>
+                        </td>
+                        <td>
+                          {r.wardName}
+                          <small>{r.bedNumber}</small>
+                        </td>
+                        <td>
+                          {[r.area, r.city || '—', r.state || '—'].filter(Boolean).join(', ')}
+                          <small>{[r.address, r.country || '—'].filter(Boolean).join(' · ')}</small>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            ) : (
-              <div className="empty">No summary records match the selected filters.</div>
-            )
-          ) : report.detailRows?.length > 0 ? (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>IPID / PMRN</th>
-                    <th>Status</th>
-                    <th>Admit Date</th>
-                    <th>Patient Name</th>
-                    <th>Adm. Type</th>
-                    <th>Specialization / Doctor</th>
-                    <th>Ward / Bed</th>
-                    <th>District / State / Country</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.detailRows.map(r => (
-                    <tr key={r.id}>
-                      <td>
-                        <b>{r.ipid}</b>
-                        <small>{r.pmrn}</small>
-                      </td>
-                      <td>
-                        <span
-                          className={`badge ${
-                            r.status === 'ADMITTED'
-                              ? 'reg-new'
-                              : r.status === 'DISCHARGED'
-                                ? 'reg-old'
-                                : 'locked-badge'
-                          }`}
-                        >
-                          {r.status}
-                        </span>
-                      </td>
-                      <td>{r.admitDateTime?.replace('T', ' ').slice(0, 16)}</td>
-                      <td>
-                        <b>{r.patientName}</b>
-                        <small>
-                          {r.age} / {r.gender}
-                        </small>
-                      </td>
-                      <td>{r.admissionType}</td>
-                      <td>
-                        {r.specialization}
-                        <small>{r.doctor}</small>
-                      </td>
-                      <td>
-                        {r.wardName}
-                        <small>{r.bedNumber}</small>
-                      </td>
-                      <td>
-                        {[r.area, r.city || '—', r.state || '—'].filter(Boolean).join(', ')}
-                        <small>{[r.address, r.country || '—'].filter(Boolean).join(' · ')}</small>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+              <PaginationBar
+                totalItems={activeRows.length}
+                currentPage={safePage}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+              />
+            </>
           ) : (
             <div className="empty">No inpatient records match the selected filters.</div>
           )}
