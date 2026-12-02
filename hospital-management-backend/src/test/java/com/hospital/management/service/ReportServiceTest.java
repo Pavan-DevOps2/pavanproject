@@ -74,10 +74,14 @@ class ReportServiceTest {
 
     @Test
     void returnsAllRegistrationsWithActualAndSystemCounts() {
+        OpConsultation femaleNew = buildVisit(2L, 2L, "PMRN-2", "OP-2", "NEW", "SYSTEM", "Cardiology", "Dr. Suresh Reddy");
+        femaleNew.getPatient().setGender("Female");
+        OpConsultation femaleOld = buildVisit(3L, 2L, "PMRN-2", "OP-3", "OLD", "SYSTEM", "Cardiology", "Dr. Suresh Reddy");
+        femaleOld.getPatient().setGender("Female");
         List<OpConsultation> visits = List.of(
             buildVisit(1L, 1L, "PMRN-1", "OP-1", "NEW", "ACTUAL", "General Medicine", "Dr. Ramesh Kumar"),
-            buildVisit(2L, 2L, "PMRN-2", "OP-2", "NEW", "SYSTEM", "Cardiology", "Dr. Suresh Reddy"),
-            buildVisit(3L, 2L, "PMRN-2", "OP-3", "OLD", "SYSTEM", "Cardiology", "Dr. Suresh Reddy")
+            femaleNew,
+            femaleOld
         );
 
         when(consultationRepository.findForReport(
@@ -93,9 +97,14 @@ class ReportServiceTest {
         assertEquals(3, res.totalCount());
         assertEquals(2, res.newCount());
         assertEquals(1, res.oldCount());
+        assertEquals(1, res.newMaleCount());
+        assertEquals(1, res.newFemaleCount());
+        assertEquals(0, res.oldMaleCount());
+        assertEquals(1, res.oldFemaleCount());
         assertEquals(1, res.actualCount());
         assertEquals(2, res.systemCount());
         assertEquals(2, res.uniquePatientCount());
+        assertEquals(2, res.consultationBreakdown().size());
     }
 
     @Test

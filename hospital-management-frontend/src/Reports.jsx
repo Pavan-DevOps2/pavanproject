@@ -51,18 +51,29 @@ const SOURCE_OPTIONS = [
   }
 ];
 
+const GROUP_BY_OPTIONS = [
+  { value: 'specialization', label: 'Specialization Wise' },
+  { value: 'doctor', label: 'Doctor Wise' },
+  { value: 'patientType', label: 'Patient Type Wise' },
+  { value: 'unitName', label: 'Unit Wise' },
+  { value: 'feeType', label: 'Fee Type Wise' },
+  { value: 'caseType', label: 'Case Type Wise' }
+];
+
 const createInitialFilters = () => {
   const todayIso = getTodayIso();
   return {
     fromDate: todayIso,
     toDate: todayIso,
+    regType: 'ALL',
     specialization: '',
     doctor: '',
     patientType: '',
     unitName: '',
     feeType: '',
     caseType: '',
-    address: ''
+    address: '',
+    groupBy: 'specialization'
   };
 };
 
@@ -70,8 +81,11 @@ export default function Reports({ opDepartments: propDepts = [] }) {
   const [departments, setDepartments] = useState(propDepts);
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [sourceFilter, setSourceFilter] = useState('ALL');
+  const [viewMode, setViewMode] = useState('BOTH'); // BOTH | SUMMARY | DETAIL
   const [filters, setFilters] = useState(createInitialFilters);
   const [report, setReport] = useState(null);
+  const [summaryPage, setSummaryPage] = useState(1);
+  const [summaryPageSize, setSummaryPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [loading, setLoading] = useState(false);
@@ -106,7 +120,11 @@ export default function Reports({ opDepartments: propDepts = [] }) {
     setLoading(true);
     setNotice('');
     try {
-      const params = { type: 'ALL', source: nextSource };
+      const params = {
+        type: nextFilters.regType || 'ALL',
+        source: nextSource,
+        groupBy: nextFilters.groupBy || 'specialization'
+      };
       if (nextFilters.fromDate) params.fromDate = nextFilters.fromDate;
       if (nextFilters.toDate) params.toDate = nextFilters.toDate;
       if (nextFilters.specialization) params.specialization = nextFilters.specialization;
@@ -119,6 +137,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
 
       const { data } = await fetchRegistrationReport(params);
       setReport(data);
+      setSummaryPage(1);
       setPage(1);
     } catch (err) {
       setNotice(extractErrorMessage(err, 'Failed to fetch report. Check backend connection.'));
@@ -172,7 +191,55 @@ export default function Reports({ opDepartments: propDepts = [] }) {
   };
 
   const exportCsv = () => {
-    if (!report || !report.records?.length) return;
+    if (!report) return;
+    const escapeCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+    if (viewMode === 'SUMMARY') {
+      const breakdown = report.consultationBreakdown || [];
+      if (!breakdown.length) return;
+      const groupLabel = GROUP_BY_OPTIONS.find(g => g.value === (report.groupBy || filters.groupBy))?.label || 'Group';
+      const headers = [
+        groupLabel,
+        'New Male',
+        'New Female',
+        'New Total',
+        'Old Male',
+        'Old Female',
+        'Old Total',
+        'Grand Total'
+      ];
+      const rows = breakdown.map(r => [
+        r.groupKey,
+        r.newMaleCount,
+        r.newFemaleCount,
+        r.newCount,
+        r.oldMaleCount,
+        r.oldFemaleCount,
+        r.oldCount,
+        r.totalCount
+      ]);
+      rows.push([
+        'TOTAL',
+        report.newMaleCount,
+        report.newFemaleCount,
+        report.newCount,
+        report.oldMaleCount,
+        report.oldFemaleCount,
+        report.oldCount,
+        report.totalCount
+      ]);
+      const csv = [headers.join(','), ...rows.map(row => row.map(escapeCsv).join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `op-summary-${sourceFilter.toLowerCase()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    if (!report.records?.length) return;
     const headers = [
       'PMRN',
       'OPID',
@@ -201,7 +268,6 @@ export default function Reports({ opDepartments: propDepts = [] }) {
       'Country',
       'Pin'
     ];
-    const escapeCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const rows = report.records.map(r =>
       [
         r.pmrn,
@@ -254,6 +320,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
     if (filters.fromDate || filters.toDate) {
       activeFilterParts.push(`Date: ${filters.fromDate || 'Start'} to ${filters.toDate || 'Today'}`);
     }
+    if (filters.regType && filters.regType !== 'ALL') activeFilterParts.push(`Type: ${filters.regType}`);
     if (filters.specialization) activeFilterParts.push(`Specialization: ${filters.specialization}`);
     if (filters.doctor) activeFilterParts.push(`Doctor: ${filters.doctor}`);
     if (filters.patientType) activeFilterParts.push(`Patient Type: ${filters.patientType}`);
@@ -261,6 +328,34 @@ export default function Reports({ opDepartments: propDepts = [] }) {
     if (filters.feeType) activeFilterParts.push(`Fee Type: ${filters.feeType}`);
     if (filters.caseType) activeFilterParts.push(`Case Type: ${filters.caseType}`);
     if (filters.address?.trim()) activeFilterParts.push(`Address: ${filters.address.trim()}`);
+
+    if (viewMode === 'SUMMARY') {
+      const breakdown = report.consultationBreakdown || [];
+      const groupLabel =
+        GROUP_BY_OPTIONS.find(g => g.value === (report.groupBy || filters.groupBy))?.label || 'Group';
+      exportTablePdf({
+        action,
+        filename: `op-summary-${sourceFilter.toLowerCase()}.pdf`,
+        orientation: 'portrait',
+        fontSize: 8.5,
+        title: `OUT PATIENT SUMMARY REPORT - ${sourceLabel.toUpperCase()}`,
+        subtitle: `Grouped by ${groupLabel}`,
+        filterSummary: activeFilterParts.join(' | ') || 'All Dates & All Visits',
+        summaryLine: `Total Visits: ${report.totalCount}  |  New: ${report.newCount} (M: ${report.newMaleCount}, F: ${report.newFemaleCount})  |  Old: ${report.oldCount} (M: ${report.oldMaleCount}, F: ${report.oldFemaleCount})`,
+        head: [[groupLabel, 'New Male', 'New Female', 'New Total', 'Old Male', 'Old Female', 'Old Total', 'Grand Total']],
+        body: breakdown.map(r => [
+          r.groupKey, r.newMaleCount, r.newFemaleCount, r.newCount,
+          r.oldMaleCount, r.oldFemaleCount, r.oldCount, r.totalCount
+        ]),
+        foot: [[
+          'TOTAL',
+          report.newMaleCount, report.newFemaleCount, report.newCount,
+          report.oldMaleCount, report.oldFemaleCount, report.oldCount, report.totalCount
+        ]],
+        onPopupBlocked: msg => setNotice(msg)
+      });
+      return;
+    }
 
     const totals = records.reduce(
       (acc, r) => {
@@ -326,6 +421,14 @@ export default function Reports({ opDepartments: propDepts = [] }) {
   };
 
   const activeSourceLabel = SOURCE_OPTIONS.find(s => s.id === sourceFilter)?.title || 'Total Registrations';
+  const breakdownRows = report?.consultationBreakdown || [];
+  const totalSummaryPages = Math.max(1, Math.ceil(breakdownRows.length / summaryPageSize));
+  const safeSummaryPage = Math.min(summaryPage, totalSummaryPages);
+  const paginatedSummary = useMemo(() => {
+    const start = (safeSummaryPage - 1) * summaryPageSize;
+    return breakdownRows.slice(start, start + summaryPageSize);
+  }, [breakdownRows, safeSummaryPage, summaryPageSize]);
+
   const reportRecords = report?.records || [];
   const totalPages = Math.max(1, Math.ceil(reportRecords.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -501,6 +604,35 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                 }}
               />
             </div>
+
+            <div className="field">
+              <label>Registration type</label>
+              <select name="regType" value={filters.regType} onChange={handleFilterChange}>
+                <option value="ALL">All (New + Old)</option>
+                <option value="NEW">New Registrations Only</option>
+                <option value="OLD">Old Registrations Only</option>
+              </select>
+            </div>
+
+            <div className="field">
+              <label>Summary group by</label>
+              <select name="groupBy" value={filters.groupBy} onChange={handleFilterChange}>
+                {GROUP_BY_OPTIONS.map(opt => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label>View mode</label>
+              <select value={viewMode} onChange={e => setViewMode(e.target.value)}>
+                <option value="BOTH">Summary + Detailed</option>
+                <option value="SUMMARY">Summary Only</option>
+                <option value="DETAIL">Detailed Only</option>
+              </select>
+            </div>
           </div>
 
           <div className="form-actions report-actions">
@@ -510,7 +642,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
             <button
               type="button"
               className="btn outline"
-              disabled={!report || !report.records?.length}
+              disabled={!report || (viewMode === 'SUMMARY' ? !report.consultationBreakdown?.length : !report.records?.length)}
               onClick={exportCsv}
             >
               <Download size={16} /> Export CSV
@@ -546,7 +678,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                 <Users />
               </div>
               <div>
-                <small>Total fetched visits</small>
+                <small>Total OP Visits</small>
                 <strong>{report.totalCount}</strong>
               </div>
             </div>
@@ -555,17 +687,8 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                 <UserCheck />
               </div>
               <div>
-                <small>Actual patient visits</small>
-                <strong>{report.actualCount}</strong>
-              </div>
-            </div>
-            <div className="stat">
-              <div className="stat-icon teal">
-                <Sparkles />
-              </div>
-              <div>
-                <small>System generated visits</small>
-                <strong>{report.systemCount}</strong>
+                <small>New Patients (M: {report.newMaleCount ?? 0} · F: {report.newFemaleCount ?? 0})</small>
+                <strong>{report.newCount}</strong>
               </div>
             </div>
             <div className="stat">
@@ -573,14 +696,108 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                 <BarChart3 />
               </div>
               <div>
-                <small>New / Old visits</small>
+                <small>Old Patients (M: {report.oldMaleCount ?? 0} · F: {report.oldFemaleCount ?? 0})</small>
+                <strong>{report.oldCount}</strong>
+              </div>
+            </div>
+            <div className="stat">
+              <div className="stat-icon teal">
+                <Sparkles />
+              </div>
+              <div>
+                <small>Actual / System Visits</small>
                 <strong>
-                  {report.newCount} / {report.oldCount}
+                  {report.actualCount} / {report.systemCount}
                 </strong>
               </div>
             </div>
           </div>
 
+          {(viewMode === 'BOTH' || viewMode === 'SUMMARY') && (
+            <div className="card search-card">
+              <div className="section-title">
+                <div className="section-icon">
+                  <BarChart3 size={18} />
+                </div>
+                <div className="section-heading-row">
+                  <div>
+                    <h2>
+                      OP Registration Summary — New &amp; Old (Male / Female) (
+                      {GROUP_BY_OPTIONS.find(g => g.value === (report.groupBy || filters.groupBy))?.label || 'Specialization Wise'})
+                    </h2>
+                    <p>
+                      New: {report.newCount} (Male: {report.newMaleCount ?? 0}, Female: {report.newFemaleCount ?? 0}) · Old: {report.oldCount} (Male: {report.oldMaleCount ?? 0}, Female: {report.oldFemaleCount ?? 0}) · Total: {report.totalCount}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {breakdownRows.length > 0 ? (
+                <>
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>{GROUP_BY_OPTIONS.find(g => g.value === (report.groupBy || filters.groupBy))?.label || 'Group'}</th>
+                          <th>New Male</th>
+                          <th>New Female</th>
+                          <th>New Total</th>
+                          <th>Old Male</th>
+                          <th>Old Female</th>
+                          <th>Old Total</th>
+                          <th>Grand Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paginatedSummary.map(row => (
+                          <tr key={row.groupKey}>
+                            <td><b>{row.groupKey}</b></td>
+                            <td>{row.newMaleCount ?? 0}</td>
+                            <td>{row.newFemaleCount ?? 0}</td>
+                            <td>
+                              <span className="badge reg-new">{row.newCount}</span>
+                            </td>
+                            <td>{row.oldMaleCount ?? 0}</td>
+                            <td>{row.oldFemaleCount ?? 0}</td>
+                            <td>
+                              <span className="badge reg-old">{row.oldCount}</span>
+                            </td>
+                            <td><b>{row.totalCount}</b></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr>
+                          <td><b>TOTAL</b></td>
+                          <td><b>{report.newMaleCount ?? 0}</b></td>
+                          <td><b>{report.newFemaleCount ?? 0}</b></td>
+                          <td><b>{report.newCount}</b></td>
+                          <td><b>{report.oldMaleCount ?? 0}</b></td>
+                          <td><b>{report.oldFemaleCount ?? 0}</b></td>
+                          <td><b>{report.oldCount}</b></td>
+                          <td><b>{report.totalCount}</b></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                  <PaginationBar
+                    totalItems={breakdownRows.length}
+                    currentPage={safeSummaryPage}
+                    pageSize={summaryPageSize}
+                    onPageChange={setSummaryPage}
+                    onPageSizeChange={size => {
+                      setSummaryPageSize(size);
+                      setSummaryPage(1);
+                    }}
+                  />
+                </>
+              ) : (
+                <div className="empty">No summary breakdown found for the selected filters.</div>
+              )}
+            </div>
+          )}
+
+          {(viewMode === 'BOTH' || viewMode === 'DETAIL') && (
           <div className="card search-card">
             <div className="section-title">
               <div className="section-icon">
@@ -676,6 +893,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
               <div className="empty">No patient registrations found for the selected filters.</div>
             )}
           </div>
+          )}
         </>
       )}
     </div>

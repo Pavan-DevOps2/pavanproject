@@ -1,13 +1,8 @@
 com\hospital\management\controller\PatientControllerTest.class
 com\hospital\management\service\BulkRegistrationServiceTest.class
 com\hospital\management\service\IpManagementServiceTest.class
-com\hospital\management\service\ReportServiceTest.class
-com\hospital\management\service\OpDepartmentServiceTest.class
 com\hospital\management\service\IpAdmissionServiceTest.class
-com\hospital\management\service\LabMasterServicesTest.class
 com\hospital\management\service\IpReportServiceTest.class
-com\hospital\management\service\PatientServiceTest.class
 com\hospital\management\service\BillingServicesTest.class
-com\hospital\management\service\LabOperationsTest.class
 com\hospital\management\service\BulkIpAdmissionServiceTest.class
 com\hospital\management\service\BillingReportServiceTest.class

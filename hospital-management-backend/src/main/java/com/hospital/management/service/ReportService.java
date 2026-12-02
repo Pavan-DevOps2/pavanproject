@@ -106,6 +106,10 @@ public class ReportService {
         long totalCount = records.size();
         long newCount = records.stream().filter(r -> "NEW".equals(r.registrationType())).count();
         long oldCount = records.stream().filter(r -> "OLD".equals(r.registrationType())).count();
+        long newMaleCount = records.stream().filter(r -> "NEW".equals(r.registrationType()) && isMale(r.gender())).count();
+        long newFemaleCount = records.stream().filter(r -> "NEW".equals(r.registrationType()) && isFemale(r.gender())).count();
+        long oldMaleCount = records.stream().filter(r -> "OLD".equals(r.registrationType()) && isMale(r.gender())).count();
+        long oldFemaleCount = records.stream().filter(r -> "OLD".equals(r.registrationType()) && isFemale(r.gender())).count();
         long actualCount = records.stream().filter(r -> "ACTUAL".equals(r.dataSource())).count();
         long systemCount = records.stream().filter(r -> "SYSTEM".equals(r.dataSource())).count();
         long uniquePatientCount = records.stream().map(ReportItemResponse::patientId).distinct().count();
@@ -123,8 +127,15 @@ public class ReportService {
                 long gTotal = groupItems.size();
                 long gNew = groupItems.stream().filter(r -> "NEW".equals(r.registrationType())).count();
                 long gOld = groupItems.stream().filter(r -> "OLD".equals(r.registrationType())).count();
+                long gNewMale = groupItems.stream().filter(r -> "NEW".equals(r.registrationType()) && isMale(r.gender())).count();
+                long gNewFemale = groupItems.stream().filter(r -> "NEW".equals(r.registrationType()) && isFemale(r.gender())).count();
+                long gOldMale = groupItems.stream().filter(r -> "OLD".equals(r.registrationType()) && isMale(r.gender())).count();
+                long gOldFemale = groupItems.stream().filter(r -> "OLD".equals(r.registrationType()) && isFemale(r.gender())).count();
                 long gUnique = groupItems.stream().map(ReportItemResponse::patientId).distinct().count();
-                return new ConsultationSummaryRow(entry.getKey(), gTotal, gNew, gOld, gUnique);
+                return new ConsultationSummaryRow(
+                    entry.getKey(), gTotal, gNew, gOld,
+                    gNewMale, gNewFemale, gOldMale, gOldFemale, gUnique
+                );
             })
             .sorted(Comparator.comparingLong(ConsultationSummaryRow::totalCount).reversed()
                 .thenComparing(ConsultationSummaryRow::groupKey))
@@ -137,6 +148,10 @@ public class ReportService {
             totalCount,
             newCount,
             oldCount,
+            newMaleCount,
+            newFemaleCount,
+            oldMaleCount,
+            oldFemaleCount,
             actualCount,
             systemCount,
             uniquePatientCount,
@@ -206,6 +221,18 @@ public class ReportService {
             }
         }
         return true;
+    }
+
+    private boolean isMale(String gender) {
+        if (gender == null) return false;
+        String g = gender.trim();
+        return "Male".equalsIgnoreCase(g) || "M".equalsIgnoreCase(g);
+    }
+
+    private boolean isFemale(String gender) {
+        if (gender == null) return false;
+        String g = gender.trim();
+        return "Female".equalsIgnoreCase(g) || "F".equalsIgnoreCase(g);
     }
 
     private boolean containsIgnoreCase(String value, String needle) {
