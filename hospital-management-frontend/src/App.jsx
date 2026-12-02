@@ -106,9 +106,9 @@ const pageMeta = {
     subtitle: 'View total patient registrations including new and old OP visits.'
   },
   admin: {
-    crumb: 'Create Specialization',
+    crumb: 'Specializations & IP Management',
     title: 'Hospital Administration',
-    subtitle: 'Create and manage OP specializations, assigned doctors, and age limits in OP_department.'
+    subtitle: 'Create OP specializations in OP_department and manage IP departments, wards, and beds.'
   },
   bulk: {
     crumb: 'Bulk OP & IP',

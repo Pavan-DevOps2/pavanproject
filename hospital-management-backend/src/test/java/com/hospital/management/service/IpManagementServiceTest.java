@@ -16,6 +16,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -60,8 +63,13 @@ class IpManagementServiceTest {
 
     @Test
     void createsWardAndBedNumber() {
+        IpDepartment neuro = new IpDepartment();
+        neuro.setId(1L);
+        neuro.setName("Neurology");
+        neuro.setActive(true);
+
         when(wardRepository.existsByWardNameIgnoreCase("NEURO-WARD-1")).thenReturn(false);
-        when(departmentRepository.existsByNameIgnoreCase("Neurology")).thenReturn(true);
+        when(departmentRepository.findByNameIgnoreCase("Neurology")).thenReturn(Optional.of(neuro));
         when(wardRepository.save(any(IpWard.class))).thenAnswer(inv -> {
             IpWard w = inv.getArgument(0);
             w.setId(5L);
@@ -84,5 +92,80 @@ class IpManagementServiceTest {
         assertEquals("NW1-01", bed.getBedNumber());
         assertEquals("GENERAL BED", bed.getBedType());
         assertEquals("AVAILABLE", bed.getStatus());
+    }
+
+    @Test
+    void updatesAndTogglesDepartmentStatus() {
+        IpDepartment dept = new IpDepartment();
+        dept.setId(1L);
+        dept.setName("Neurology");
+        dept.setCode("NEURO");
+        dept.setActive(true);
+
+        IpWard linkedWard = new IpWard();
+        linkedWard.setId(5L);
+        linkedWard.setWardName("NEURO-WARD-1");
+        linkedWard.setDepartmentName("Neurology");
+
+        when(departmentRepository.findById(1L)).thenReturn(Optional.of(dept));
+        when(departmentRepository.findByNameIgnoreCase("Neuro Science")).thenReturn(Optional.empty());
+        when(departmentRepository.save(any(IpDepartment.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(wardRepository.findByDepartmentNameIgnoreCase("Neurology")).thenReturn(List.of(linkedWard));
+
+        IpDepartment updated = service.updateDepartment(1L, new DepartmentRequest("Neuro Science", "ns"));
+        assertEquals("Neuro Science", updated.getName());
+        assertEquals("NS", updated.getCode());
+        assertEquals("Neuro Science", linkedWard.getDepartmentName());
+
+        IpDepartment toggled = service.toggleDepartmentStatus(1L);
+        assertFalse(toggled.isActive());
+    }
+
+    @Test
+    void updatesAndTogglesWardAndBedStatus() {
+        IpDepartment dept = new IpDepartment();
+        dept.setId(1L);
+        dept.setName("Neurology");
+        dept.setActive(true);
+
+        IpWard ward = new IpWard();
+        ward.setId(5L);
+        ward.setWardName("NEURO-1");
+        ward.setDepartmentName("Neurology");
+        ward.setActive(true);
+
+        WardBed bed = new WardBed();
+        bed.setId(10L);
+        bed.setWardName("NEURO-1");
+        bed.setBedNumber("N1-01");
+        bed.setBedType("GENERAL BED");
+        bed.setStatus("AVAILABLE");
+
+        when(wardRepository.findById(5L)).thenReturn(Optional.of(ward));
+        when(wardRepository.findByWardNameIgnoreCase("NEURO-2")).thenReturn(Optional.empty());
+        when(departmentRepository.findByNameIgnoreCase("Neurology")).thenReturn(Optional.of(dept));
+        when(wardBedRepository.findByWardNameIgnoreCase("NEURO-1")).thenReturn(List.of(bed));
+        when(wardRepository.save(any(IpWard.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        IpWard updatedWard = service.updateWard(5L, new WardRequest("Neuro-2", "Neurology", "3rd Floor"));
+        assertEquals("NEURO-2", updatedWard.getWardName());
+        assertEquals("NEURO-2", bed.getWardName());
+
+        IpWard toggledWard = service.toggleWardStatus(5L);
+        assertFalse(toggledWard.isActive());
+
+        when(wardBedRepository.findById(10L)).thenReturn(Optional.of(bed));
+        when(wardRepository.existsByWardNameIgnoreCase("NEURO-2")).thenReturn(true);
+        when(wardBedRepository.findByBedNumberIgnoreCase("N2-01")).thenReturn(Optional.empty());
+        when(wardBedRepository.save(any(WardBed.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        WardBed updatedBed = service.updateBed(10L, new BedRequest("NEURO-2", "n2-01", "icu"));
+        assertEquals("N2-01", updatedBed.getBedNumber());
+        assertEquals("ICU", updatedBed.getBedType());
+
+        WardBed disabledBed = service.toggleBedStatus(10L);
+        assertEquals("DISABLED", disabledBed.getStatus());
+        WardBed enabledBed = service.toggleBedStatus(10L);
+        assertEquals("AVAILABLE", enabledBed.getStatus());
     }
 }

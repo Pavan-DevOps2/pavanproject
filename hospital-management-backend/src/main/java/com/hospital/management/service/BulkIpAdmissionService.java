@@ -79,11 +79,19 @@ public class BulkIpAdmissionService {
         long totalFemale = eligible.stream().filter(c -> isGender(c.getPatient(), "Female")).count();
 
         Map<String, String> wardToDept = buildWardToDepartmentMap();
+        List<IpDepartment> depts = departmentRepository.findAllByOrderByNameAsc().stream()
+            .filter(IpDepartment::isActive)
+            .toList();
+        Set<String> activeDeptNames = new HashSet<>();
+        for (IpDepartment d : depts) {
+            activeDeptNames.add(d.getName().toLowerCase());
+        }
+
         List<WardBed> availableBeds = wardBedRepository.findAllByOrderByWardNameAscBedNumberAsc().stream()
             .filter(b -> "AVAILABLE".equalsIgnoreCase(b.getStatus()))
+            .filter(b -> activeDeptNames.contains(wardToDept.getOrDefault(b.getWardName(), "").toLowerCase()))
             .toList();
 
-        List<IpDepartment> depts = departmentRepository.findAllByOrderByNameAsc();
         List<BulkIpSummaryResponse.DepartmentAvailability> deptList = depts.stream()
             .map(d -> {
                 String deptName = d.getName();
@@ -146,6 +154,16 @@ public class BulkIpAdmissionService {
         List<AdmissionSlot> slots = new ArrayList<>(requestedTotal);
         for (BulkIpGenerationRequest.DepartmentGenderCount item : request.items()) {
             String dept = item.department().trim();
+            if (item.maleCount() + item.femaleCount() > 0) {
+                departmentRepository.findByNameIgnoreCase(dept).ifPresent(d -> {
+                    if (!d.isActive()) {
+                        throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Department '" + d.getName() + "' is disabled"
+                        );
+                    }
+                });
+            }
             for (int i = 0; i < item.maleCount(); i++) {
                 slots.add(new AdmissionSlot(dept, "Male"));
             }
@@ -333,7 +351,9 @@ public class BulkIpAdmissionService {
     private Map<String, String> buildWardToDepartmentMap() {
         Map<String, String> map = new HashMap<>();
         for (IpWard w : wardRepository.findAllByOrderByWardNameAsc()) {
-            map.put(w.getWardName(), w.getDepartmentName());
+            if (w.isActive()) {
+                map.put(w.getWardName(), w.getDepartmentName());
+            }
         }
         return map;
     }

@@ -3,6 +3,7 @@ package com.hospital.management.service;
 import com.hospital.management.dto.BulkIpGenerationRequest;
 import com.hospital.management.dto.BulkIpGenerationResponse;
 import com.hospital.management.entity.IpAdmission;
+import com.hospital.management.entity.IpDepartment;
 import com.hospital.management.entity.IpWard;
 import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.Patient;
@@ -162,5 +163,50 @@ class BulkIpAdmissionServiceTest {
         var summary = service.getSummary();
         assertEquals(0, summary.totalEligibleMale());
         assertEquals(0, summary.totalEligibleFemale());
+    }
+
+    @Test
+    void excludesDisabledDepartmentsFromSummaryAndRejectsDisabledGenerate() {
+        IpDepartment activeDept = new IpDepartment();
+        activeDept.setId(1L);
+        activeDept.setName("General Medicine");
+        activeDept.setActive(true);
+
+        IpDepartment disabledDept = new IpDepartment();
+        disabledDept.setId(2L);
+        disabledDept.setName("Cardiology");
+        disabledDept.setActive(false);
+
+        IpWard activeWard = new IpWard();
+        activeWard.setWardName("GEN-WARD-1");
+        activeWard.setDepartmentName("General Medicine");
+        activeWard.setActive(true);
+
+        IpWard disabledDeptWard = new IpWard();
+        disabledDeptWard.setWardName("CARD-WARD-1");
+        disabledDeptWard.setDepartmentName("Cardiology");
+        disabledDeptWard.setActive(true);
+
+        WardBed activeBed = availableBed(1L, "GEN-WARD-1", "GW-01");
+        WardBed disabledDeptBed = availableBed(2L, "CARD-WARD-1", "CW-01");
+
+        when(admissionRepository.findByStatus("ADMITTED")).thenReturn(List.of());
+        when(consultationRepository.findByDataSourceWithPatient("SYSTEM")).thenReturn(List.of());
+        when(wardRepository.findAllByOrderByWardNameAsc()).thenReturn(List.of(activeWard, disabledDeptWard));
+        when(wardBedRepository.findAllByOrderByWardNameAscBedNumberAsc()).thenReturn(List.of(activeBed, disabledDeptBed));
+        when(departmentRepository.findAllByOrderByNameAsc()).thenReturn(List.of(activeDept, disabledDept));
+
+        var summary = service.getSummary();
+        assertEquals(1, summary.departments().size());
+        assertEquals("General Medicine", summary.departments().get(0).department());
+        assertEquals(1, summary.totalAvailableBeds());
+
+        when(departmentRepository.findByNameIgnoreCase("Cardiology"))
+            .thenReturn(java.util.Optional.of(disabledDept));
+
+        BulkIpGenerationRequest req = new BulkIpGenerationRequest(List.of(
+            new BulkIpGenerationRequest.DepartmentGenderCount("Cardiology", 1, 0)
+        ));
+        assertThrows(ResponseStatusException.class, () -> service.generate(req));
     }
 }

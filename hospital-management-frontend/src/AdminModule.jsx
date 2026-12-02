@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Building2 } from 'lucide-react';
+import { Building2, Layers } from 'lucide-react';
+import IpManagementScreen from './IpManagementScreen';
 import OpDepartmentManager from './OpDepartmentManager';
 
 export default function AdminModule({ onOpDepartmentsChanged }) {
@@ -14,11 +15,18 @@ export default function AdminModule({ onOpDepartmentsChanged }) {
         >
           <Building2 size={16} /> Create Specialization
         </button>
+        <button
+          className={adminTab === 'ipManagement' ? 'selected' : ''}
+          onClick={() => setAdminTab('ipManagement')}
+        >
+          <Layers size={16} /> IP Management
+        </button>
       </div>
 
       {adminTab === 'specialization' && (
         <OpDepartmentManager onChanged={onOpDepartmentsChanged} />
       )}
+      {adminTab === 'ipManagement' && <IpManagementScreen />}
     </div>
   );
 }

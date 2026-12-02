@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { ArrowRightLeft, BarChart3, BedDouble, Layers, UserPlus } from 'lucide-react';
+import { ArrowRightLeft, BarChart3, BedDouble, UserPlus } from 'lucide-react';
 import IpAdmissionScreen from './IpAdmissionScreen';
 import IpBedStatusScreen from './IpBedStatusScreen';
-import IpManagementScreen from './IpManagementScreen';
 import IpReportsScreen from './IpReportsScreen';
 import IpTransferScreen from './IpTransferScreen';
 
@@ -27,12 +26,6 @@ export default function IpModule() {
           <BedDouble size={16} /> Bed Status
         </button>
         <button
-          className={ipTab === 'management' ? 'selected' : ''}
-          onClick={() => setIpTab('management')}
-        >
-          <Layers size={16} /> IP Management
-        </button>
-        <button
           className={ipTab === 'reports' ? 'selected' : ''}
           onClick={() => setIpTab('reports')}
         >
@@ -54,7 +47,6 @@ export default function IpModule() {
           }}
         />
       )}
-      {ipTab === 'management' && <IpManagementScreen />}
       {ipTab === 'reports' && <IpReportsScreen />}
     </div>
   );

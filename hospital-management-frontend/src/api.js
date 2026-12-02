@@ -40,8 +40,14 @@ export const fetchIpReport = params => api.get('/ip/reports', { params });
 
 export const getIpManagementOverview = () => api.get('/ip/management');
 export const createIpDepartment = data => api.post('/ip/management/departments', data);
+export const updateIpDepartment = (id, data) => api.put(`/ip/management/departments/${id}`, data);
+export const toggleIpDepartmentStatus = id => api.patch(`/ip/management/departments/${id}/status`);
 export const createIpWard = data => api.post('/ip/management/wards', data);
+export const updateIpWard = (id, data) => api.put(`/ip/management/wards/${id}`, data);
+export const toggleIpWardStatus = id => api.patch(`/ip/management/wards/${id}/status`);
 export const createIpBed = data => api.post('/ip/management/beds', data);
+export const updateIpBed = (id, data) => api.put(`/ip/management/beds/${id}`, data);
+export const toggleIpBedStatus = id => api.patch(`/ip/management/beds/${id}/status`);
 export const deleteIpWard = wardId => api.delete(`/ip/management/wards/${wardId}`);
 export const deleteIpBed = bedId => api.delete(`/ip/management/beds/${bedId}`);
 

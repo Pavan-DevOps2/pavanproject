@@ -94,7 +94,9 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
       .then(({ data }) => setBedData(data))
       .catch(() => {});
     getIpManagementOverview()
-      .then(({ data }) => setDepartments((data.departments || []).map(d => d.name)))
+      .then(({ data }) =>
+        setDepartments((data.departments || []).filter(d => d.active).map(d => d.name))
+      )
       .catch(() => {});
     getOpDepartments()
       .then(({ data }) => setOpDepartments(data || []))
