@@ -7,6 +7,7 @@ import com.hospital.management.dto.ServiceMasterResponse;
 import com.hospital.management.service.ServiceMasterService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -40,11 +41,13 @@ public class ServiceMasterController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('BILLING_TARIFF')")
     public ServiceMasterResponse create(@Valid @RequestBody ServiceMasterRequest request) {
         return service.create(request);
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('BILLING_TARIFF')")
     public ServiceMasterResponse update(
         @PathVariable Long id,
         @Valid @RequestBody ServiceMasterRequest request
@@ -53,11 +56,13 @@ public class ServiceMasterController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAuthority('BILLING_TARIFF')")
     public ServiceMasterResponse toggleStatus(@PathVariable Long id) {
         return service.toggleStatus(id);
     }
 
     @PostMapping("/sync-lab-tests")
+    @PreAuthorize("hasAuthority('BILLING_TARIFF')")
     public Map<String, Integer> syncLabTests() {
         return Map.of("created", service.syncLabTestsToServices());
     }

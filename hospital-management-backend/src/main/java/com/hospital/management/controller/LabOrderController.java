@@ -8,6 +8,7 @@ import com.hospital.management.dto.LabVerifyTestRequest;
 import com.hospital.management.service.LabOrderService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -21,6 +22,7 @@ public class LabOrderController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyAuthority('LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public LabPageResponse<LabOrderResponse> list(
         @RequestParam(defaultValue = "OP") String encounterType,
         @RequestParam(required = false) String search,
@@ -34,22 +36,26 @@ public class LabOrderController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public LabOrderResponse getOrder(@PathVariable Long id) {
         return service.getOrder(id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('LAB_WORKBENCH', 'LAB_VERIFY', 'BILLING_OP', 'BILLING_IP')")
     public LabOrderResponse createOrder(@Valid @RequestBody LabOrderCreateRequest request) {
         return service.createOrder(request);
     }
 
     @PostMapping("/tests/{orderTestId}/collect")
+    @PreAuthorize("hasAnyAuthority('LAB_WORKBENCH', 'LAB_VERIFY')")
     public LabOrderResponse collectSample(@PathVariable Long orderTestId) {
         return service.collectSample(orderTestId);
     }
 
     @PostMapping("/tests/{orderTestId}/results")
+    @PreAuthorize("hasAnyAuthority('LAB_WORKBENCH', 'LAB_VERIFY')")
     public LabOrderResponse enterResults(
         @PathVariable Long orderTestId,
         @Valid @RequestBody LabResultEntryRequest request
@@ -58,6 +64,7 @@ public class LabOrderController {
     }
 
     @PostMapping("/tests/{orderTestId}/verify")
+    @PreAuthorize("hasAuthority('LAB_VERIFY')")
     public LabOrderResponse verifyTest(
         @PathVariable Long orderTestId,
         @Valid @RequestBody LabVerifyTestRequest request

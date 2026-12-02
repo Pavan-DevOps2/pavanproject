@@ -6,11 +6,13 @@ import com.hospital.management.dto.BulkIpSummaryResponse;
 import com.hospital.management.service.BulkIpAdmissionService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/ip/bulk-admissions")
 @CrossOrigin(origins = "http://localhost:5173")
+@PreAuthorize("hasAuthority('BULK_OPERATIONS')")
 public class BulkIpController {
     private final BulkIpAdmissionService service;
 

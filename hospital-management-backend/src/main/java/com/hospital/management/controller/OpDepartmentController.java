@@ -5,6 +5,7 @@ import com.hospital.management.dto.OpDepartmentResponse;
 import com.hospital.management.service.OpDepartmentService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -28,11 +29,13 @@ public class OpDepartmentController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('ADMIN_MASTER')")
     public OpDepartmentResponse create(@Valid @RequestBody OpDepartmentRequest request) {
         return service.create(request);
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('ADMIN_MASTER')")
     public OpDepartmentResponse update(
         @PathVariable Long id,
         @Valid @RequestBody OpDepartmentRequest request
@@ -41,6 +44,7 @@ public class OpDepartmentController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAuthority('ADMIN_MASTER')")
     public OpDepartmentResponse toggleStatus(@PathVariable Long id) {
         return service.toggleStatus(id);
     }

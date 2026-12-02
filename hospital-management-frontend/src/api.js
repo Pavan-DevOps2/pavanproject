@@ -1,9 +1,77 @@
 import axios from 'axios';
 
+const AUTH_TOKEN_KEY = 'hms_auth_token';
+let unauthorizedHandler = null;
+let forbiddenHandler = null;
+
+export const getStoredToken = () => localStorage.getItem(AUTH_TOKEN_KEY);
+
+export const setStoredToken = token => {
+  if (token) {
+    localStorage.setItem(AUTH_TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+  }
+};
+
+export const registerUnauthorizedHandler = fn => {
+  unauthorizedHandler = fn;
+};
+
+export const registerForbiddenHandler = fn => {
+  forbiddenHandler = fn;
+};
+
 const api = axios.create({
   baseURL: 'http://localhost:8080/api',
   headers: { 'Content-Type': 'application/json' }
 });
+
+api.interceptors.request.use(config => {
+  const token = getStoredToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+api.interceptors.response.use(
+  res => res,
+  err => {
+    const status = err?.response?.status;
+    const url = err?.config?.url || '';
+    if (status === 401 && !url.includes('/auth/login')) {
+      setStoredToken(null);
+      if (unauthorizedHandler) unauthorizedHandler();
+    } else if (status === 403 && !url.includes('/auth/login')) {
+      const msg =
+        err?.response?.data?.message ||
+        'Access denied: you do not have permission for this action.';
+      if (forbiddenHandler) forbiddenHandler(msg);
+    }
+    return Promise.reject(err);
+  }
+);
+
+// Authentication & Role-Based User Administration
+export const loginUser = data => api.post('/auth/login', data);
+export const fetchCurrentUser = () => api.get('/auth/me');
+export const changeMyPassword = data => api.post('/auth/change-password', data);
+
+export const getAdminUsers = (params = {}) => api.get('/admin/users', { params });
+export const createAdminUser = data => api.post('/admin/users', data);
+export const updateAdminUser = (id, data) => api.put(`/admin/users/${id}`, data);
+export const toggleAdminUserStatus = id => api.patch(`/admin/users/${id}/status`);
+export const unlockAdminUser = id => api.post(`/admin/users/${id}/unlock`);
+export const resetAdminUserPassword = (id, newPassword) =>
+  api.post(`/admin/users/${id}/reset-password`, { newPassword });
+export const getAdminRoles = () => api.get('/admin/roles');
+export const createAdminRole = data => api.post('/admin/roles', data);
+export const updateAdminRolePermissions = (id, permissionCodes) =>
+  api.put(`/admin/roles/${id}/permissions`, { permissionCodes });
+export const toggleAdminRoleStatus = id => api.patch(`/admin/roles/${id}/status`);
+export const getAdminPermissions = () => api.get('/admin/permissions');
+export const getLoginAudits = (params = {}) => api.get('/admin/login-audits', { params });
 
 export const registerPatient = data => api.post('/patients', data);
 export const searchPatients = query => api.get('/patients/search', { params: { query } });

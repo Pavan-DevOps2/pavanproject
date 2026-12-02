@@ -4,6 +4,7 @@ import com.hospital.management.dto.IpBillingReportResponse;
 import com.hospital.management.dto.OpBillingReportResponse;
 import com.hospital.management.service.BillingReportService;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -11,6 +12,7 @@ import java.time.LocalDate;
 @RestController
 @RequestMapping("/api/reports/billing")
 @CrossOrigin(origins = "http://localhost:5173")
+@PreAuthorize("hasAuthority('BILLING_REPORTS')")
 public class BillingReportController {
     private final BillingReportService service;
 

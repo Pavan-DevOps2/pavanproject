@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
   BedDouble,
@@ -11,6 +11,7 @@ import {
   TestTube2,
   UserCheck
 } from 'lucide-react';
+import { useAuth } from './AuthContext';
 import LabDepartmentMaster from './LabDepartmentMaster';
 import LabEncounterWorkbench from './LabEncounterWorkbench';
 import LabReportsScreen from './LabReportsScreen';
@@ -32,55 +33,90 @@ const LAB_MASTER_TABS = [
 ];
 
 export default function LabModule() {
-  const [section, setSection] = useState('opLab');
+  const { hasAnyPermission, hasPermission } = useAuth();
+  const canWorkbench = hasAnyPermission('LAB_WORKBENCH', 'LAB_VERIFY');
+  const canReports = hasPermission('LAB_REPORTS');
+  const canMasters = hasPermission('LAB_MASTERS');
+
+  const firstAllowed = () => {
+    if (canWorkbench) return 'opLab';
+    if (canReports) return 'opReport';
+    if (canMasters) return 'masters';
+    return '';
+  };
+
+  const [section, setSection] = useState(firstAllowed);
   const [masterTab, setMasterTab] = useState('departments');
+
+  useEffect(() => {
+    const allowedMap = {
+      opLab: canWorkbench,
+      ipLab: canWorkbench,
+      opReport: canReports,
+      ipReport: canReports,
+      masters: canMasters
+    };
+    if (!allowedMap[section]) {
+      setSection(firstAllowed());
+    }
+  }, [canWorkbench, canReports, canMasters]);
 
   return (
     <div>
       <div className="tabs">
-        <button
-          type="button"
-          className={section === 'opLab' ? 'selected' : ''}
-          onClick={() => setSection('opLab')}
-        >
-          <UserCheck size={16} /> OP Laboratory
-        </button>
-        <button
-          type="button"
-          className={section === 'ipLab' ? 'selected' : ''}
-          onClick={() => setSection('ipLab')}
-        >
-          <BedDouble size={16} /> IP Laboratory
-        </button>
-        <button
-          type="button"
-          className={section === 'opReport' ? 'selected' : ''}
-          onClick={() => setSection('opReport')}
-        >
-          <BarChart3 size={16} /> OP Lab Report
-        </button>
-        <button
-          type="button"
-          className={section === 'ipReport' ? 'selected' : ''}
-          onClick={() => setSection('ipReport')}
-        >
-          <BarChart3 size={16} /> IP Lab Report
-        </button>
-        <button
-          type="button"
-          className={section === 'masters' ? 'selected' : ''}
-          onClick={() => setSection('masters')}
-        >
-          <FlaskConical size={16} /> Central Lab Masters (7)
-        </button>
+        {canWorkbench && (
+          <>
+            <button
+              type="button"
+              className={section === 'opLab' ? 'selected' : ''}
+              onClick={() => setSection('opLab')}
+            >
+              <UserCheck size={16} /> OP Laboratory
+            </button>
+            <button
+              type="button"
+              className={section === 'ipLab' ? 'selected' : ''}
+              onClick={() => setSection('ipLab')}
+            >
+              <BedDouble size={16} /> IP Laboratory
+            </button>
+          </>
+        )}
+        {canReports && (
+          <>
+            <button
+              type="button"
+              className={section === 'opReport' ? 'selected' : ''}
+              onClick={() => setSection('opReport')}
+            >
+              <BarChart3 size={16} /> OP Lab Report
+            </button>
+            <button
+              type="button"
+              className={section === 'ipReport' ? 'selected' : ''}
+              onClick={() => setSection('ipReport')}
+            >
+              <BarChart3 size={16} /> IP Lab Report
+            </button>
+          </>
+        )}
+        {canMasters && (
+          <button
+            type="button"
+            className={section === 'masters' ? 'selected' : ''}
+            onClick={() => setSection('masters')}
+          >
+            <FlaskConical size={16} /> Central Lab Masters (7)
+          </button>
+        )}
       </div>
 
-      {section === 'opLab' && <LabEncounterWorkbench encounterType="OP" />}
-      {section === 'ipLab' && <LabEncounterWorkbench encounterType="IP" />}
-      {section === 'opReport' && <LabReportsScreen key="op-lab-report" scope="OP" />}
-      {section === 'ipReport' && <LabReportsScreen key="ip-lab-report" scope="IP" />}
+      {canWorkbench && section === 'opLab' && <LabEncounterWorkbench encounterType="OP" />}
+      {canWorkbench && section === 'ipLab' && <LabEncounterWorkbench encounterType="IP" />}
+      {canReports && section === 'opReport' && <LabReportsScreen key="op-lab-report" scope="OP" />}
+      {canReports && section === 'ipReport' && <LabReportsScreen key="ip-lab-report" scope="IP" />}
 
-      {section === 'masters' && (
+      {canMasters && section === 'masters' && (
         <div>
           <div className="tabs" style={{ flexWrap: 'wrap', marginBottom: 16 }}>
             {LAB_MASTER_TABS.map(item => {

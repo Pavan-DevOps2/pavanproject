@@ -19,6 +19,7 @@ import {
   recordIpAdvance,
   searchIpAdmissions
 } from './api';
+import { useAuth } from './AuthContext';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportBillingReceiptPdf } from './pdfReportUtils';
 import { extractErrorMessage, formatMoney } from './opUtils';
@@ -34,6 +35,8 @@ function resolveRateByWard(service, wardName = '', bedType = '') {
 }
 
 export default function IpBillingScreen() {
+  const { hasPermission } = useAuth();
+  const canCancelCharge = hasPermission('BILLING_CANCEL');
   const [query, setQuery] = useState('');
   const [admissions, setAdmissions] = useState([]);
   const [ledger, setLedger] = useState(null);
@@ -538,7 +541,7 @@ export default function IpBillingScreen() {
                           )}
                         </td>
                         <td>
-                          {!c.cancelled && !c.finalBillId && (
+                          {canCancelCharge && !c.cancelled && !c.finalBillId && (
                             <button
                               type="button"
                               className="icon-btn"

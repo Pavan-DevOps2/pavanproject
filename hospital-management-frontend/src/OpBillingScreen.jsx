@@ -17,12 +17,15 @@ import {
   getOpBills,
   lookupOpForIp
 } from './api';
+import { useAuth } from './AuthContext';
 import PaginationBar from './PaginationBar';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportBillingReceiptPdf } from './pdfReportUtils';
 import { extractErrorMessage, formatMoney } from './opUtils';
 
 export default function OpBillingScreen() {
+  const { hasPermission } = useAuth();
+  const canCancelBill = hasPermission('BILLING_CANCEL');
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupResults, setLookupResults] = useState([]);
   const [selectedVisit, setSelectedVisit] = useState(null);
@@ -614,7 +617,7 @@ export default function OpBillingScreen() {
                               <Wallet size={12} /> Collect Due
                             </button>
                           )}
-                          {b.status !== 'CANCELLED' && (
+                          {canCancelBill && b.status !== 'CANCELLED' && (
                             <button
                               type="button"
                               className="icon-btn"

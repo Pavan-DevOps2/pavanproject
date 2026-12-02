@@ -12,6 +12,7 @@ import com.hospital.management.service.IpReportService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -31,17 +32,20 @@ public class IpAdmissionController {
     }
 
     @GetMapping("/lookup-op")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public List<OpLookupResponse> lookupOp(@RequestParam(defaultValue = "") String query) {
         return ipService.lookupOp(query);
     }
 
     @PostMapping("/admissions")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('IP_ADMIT')")
     public IpAdmissionResponse admit(@Valid @RequestBody IpAdmissionRequest request) {
         return ipService.admit(request);
     }
 
     @GetMapping("/admissions")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public List<IpAdmissionResponse> searchAdmissions(
         @RequestParam(defaultValue = "") String query,
         @RequestParam(defaultValue = "ALL") String status
@@ -50,16 +54,19 @@ public class IpAdmissionController {
     }
 
     @GetMapping("/admissions/{ipid}")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public IpAdmissionResponse getByIpid(@PathVariable String ipid) {
         return ipService.getByIpid(ipid);
     }
 
     @PostMapping("/admissions/{ipid}/cancel")
+    @PreAuthorize("hasAuthority('IP_ADMIT')")
     public IpAdmissionResponse cancelAdmission(@PathVariable String ipid) {
         return ipService.cancelAdmission(ipid);
     }
 
     @PostMapping("/admissions/{ipid}/discharge")
+    @PreAuthorize("hasAuthority('IP_ADMIT')")
     public IpAdmissionResponse discharge(
         @PathVariable String ipid,
         @RequestParam(defaultValue = "false") boolean toBeAvailable
@@ -69,16 +76,19 @@ public class IpAdmissionController {
 
     @PostMapping("/transfers")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('IP_ADMIT')")
     public IpTransferResponse transfer(@Valid @RequestBody IpTransferRequest request) {
         return ipService.transfer(request);
     }
 
     @GetMapping("/transfers")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public List<IpTransferResponse> transfers(@RequestParam(defaultValue = "") String ipid) {
         return ipService.getTransfers(ipid);
     }
 
     @GetMapping("/beds")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public BedStatusResponse bedStatus(
         @RequestParam(required = false) String wardName,
         @RequestParam(required = false) String status,
@@ -88,6 +98,7 @@ public class IpAdmissionController {
     }
 
     @PatchMapping("/beds/{bedId}/status")
+    @PreAuthorize("hasAuthority('IP_ADMIT')")
     public BedStatusResponse.BedItem updateBedStatus(
         @PathVariable Long bedId,
         @RequestBody Map<String, String> body
@@ -96,6 +107,7 @@ public class IpAdmissionController {
     }
 
     @GetMapping("/reports")
+    @PreAuthorize("hasAuthority('IP_REPORTS')")
     public IpReportResponse reports(
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,

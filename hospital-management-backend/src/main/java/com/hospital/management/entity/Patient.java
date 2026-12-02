@@ -50,6 +50,8 @@ public class Patient {
     @Column(length=2000) private String remarks;
     @Column(length=16) private String dataSource;
     private LocalDateTime createdAt;
+    @Column(length = 80) private String createdBy;
+    @Column(length = 80) private String updatedBy;
 
     @OneToMany(mappedBy = "patient", fetch = FetchType.LAZY)
     @OrderBy("createdAt DESC, id DESC")
@@ -61,6 +63,14 @@ public class Patient {
         if (ageUnit == null || ageUnit.isBlank()) ageUnit = "Y";
         if (dataSource == null) dataSource = "ACTUAL";
         createdAt = LocalDateTime.now();
+        String actor = com.hospital.management.security.SecurityUtils.currentUsernameOrSystem();
+        if (createdBy == null || createdBy.isBlank()) createdBy = actor;
+        if (updatedBy == null || updatedBy.isBlank()) updatedBy = createdBy;
+    }
+
+    @PreUpdate
+    void beforeUpdate() {
+        updatedBy = com.hospital.management.security.SecurityUtils.currentUsernameOrSystem();
     }
 
     public Long getId(){return id;} public void setId(Long v){id=v;}

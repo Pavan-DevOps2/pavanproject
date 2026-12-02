@@ -8,6 +8,7 @@ import com.hospital.management.dto.LabTestSampleMappingResponse;
 import com.hospital.management.service.LabTestService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -42,11 +43,13 @@ public class LabTestController {
 
     @PostMapping("/tests")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabTestResponse createTest(@Valid @RequestBody LabTestRequest request) {
         return service.create(request);
     }
 
     @PutMapping("/tests/{id}")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabTestResponse updateTest(
         @PathVariable Long id,
         @Valid @RequestBody LabTestRequest request
@@ -55,6 +58,7 @@ public class LabTestController {
     }
 
     @PatchMapping("/tests/{id}/status")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabTestResponse toggleTestStatus(@PathVariable Long id) {
         return service.toggleStatus(id);
     }
@@ -73,6 +77,7 @@ public class LabTestController {
 
     @PostMapping("/test-samples")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabTestSampleMappingResponse addSampleMapping(
         @Valid @RequestBody LabTestSampleMappingRequest request
     ) {
@@ -80,17 +85,20 @@ public class LabTestController {
     }
 
     @PatchMapping("/test-samples/{id}/default")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabTestSampleMappingResponse setDefaultSampleMapping(@PathVariable Long id) {
         return service.setDefaultSampleMapping(id);
     }
 
     @PatchMapping("/test-samples/{id}/status")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabTestSampleMappingResponse toggleSampleMappingStatus(@PathVariable Long id) {
         return service.toggleSampleMappingStatus(id);
     }
 
     @DeleteMapping("/test-samples/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public void deleteSampleMapping(@PathVariable Long id) {
         service.deleteSampleMapping(id);
     }

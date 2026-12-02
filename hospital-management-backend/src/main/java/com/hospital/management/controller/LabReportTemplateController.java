@@ -8,6 +8,7 @@ import com.hospital.management.dto.LabTestReportMappingResponse;
 import com.hospital.management.service.LabReportTemplateService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -35,6 +36,7 @@ public class LabReportTemplateController {
 
     @PostMapping("/report-templates")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabReportTemplateResponse createTemplate(
         @Valid @RequestBody LabReportTemplateRequest request
     ) {
@@ -42,6 +44,7 @@ public class LabReportTemplateController {
     }
 
     @PutMapping("/report-templates/{id}")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabReportTemplateResponse updateTemplate(
         @PathVariable Long id,
         @Valid @RequestBody LabReportTemplateRequest request
@@ -50,6 +53,7 @@ public class LabReportTemplateController {
     }
 
     @PatchMapping("/report-templates/{id}/status")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabReportTemplateResponse toggleTemplateStatus(@PathVariable Long id) {
         return service.toggleTemplateStatus(id);
     }
@@ -61,6 +65,7 @@ public class LabReportTemplateController {
 
     @PostMapping("/test-report-mappings")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabTestReportMappingResponse createMapping(
         @Valid @RequestBody LabTestReportMappingRequest request
     ) {
@@ -68,6 +73,7 @@ public class LabReportTemplateController {
     }
 
     @PutMapping("/test-report-mappings/{id}")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabTestReportMappingResponse updateMapping(
         @PathVariable Long id,
         @Valid @RequestBody LabTestReportMappingRequest request
@@ -76,6 +82,7 @@ public class LabReportTemplateController {
     }
 
     @PatchMapping("/test-report-mappings/{id}/status")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabTestReportMappingResponse toggleMappingStatus(@PathVariable Long id) {
         return service.toggleMappingStatus(id);
     }

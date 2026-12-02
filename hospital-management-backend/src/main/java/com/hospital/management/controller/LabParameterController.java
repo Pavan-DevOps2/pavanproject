@@ -8,6 +8,7 @@ import com.hospital.management.dto.LabTestParameterResponse;
 import com.hospital.management.service.LabParameterService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -32,6 +33,7 @@ public class LabParameterController {
 
     @PostMapping("/tests/{id}/parameters")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabTestParameterResponse create(
         @PathVariable Long id,
         @Valid @RequestBody LabTestParameterRequest request
@@ -40,6 +42,7 @@ public class LabParameterController {
     }
 
     @PutMapping("/parameters/{id}")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabTestParameterResponse update(
         @PathVariable Long id,
         @Valid @RequestBody LabTestParameterRequest request
@@ -48,11 +51,13 @@ public class LabParameterController {
     }
 
     @PatchMapping("/parameters/{id}/status")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabTestParameterResponse toggleStatus(@PathVariable Long id) {
         return service.toggleStatus(id);
     }
 
     @PutMapping("/tests/{id}/parameters/reorder")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public List<LabTestParameterResponse> reorder(
         @PathVariable Long id,
         @Valid @RequestBody LabParameterReorderRequest request
@@ -70,6 +75,7 @@ public class LabParameterController {
 
     @PostMapping("/parameters/{id}/ranges")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabReferenceRangeResponse createRange(
         @PathVariable Long id,
         @Valid @RequestBody LabReferenceRangeRequest request
@@ -78,6 +84,7 @@ public class LabParameterController {
     }
 
     @PutMapping("/ranges/{id}")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabReferenceRangeResponse updateRange(
         @PathVariable Long id,
         @Valid @RequestBody LabReferenceRangeRequest request
@@ -86,12 +93,14 @@ public class LabParameterController {
     }
 
     @PatchMapping("/ranges/{id}/status")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabReferenceRangeResponse toggleRangeStatus(@PathVariable Long id) {
         return service.toggleRangeStatus(id);
     }
 
     @DeleteMapping("/ranges/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public void deleteRange(@PathVariable Long id) {
         service.deleteRange(id);
     }

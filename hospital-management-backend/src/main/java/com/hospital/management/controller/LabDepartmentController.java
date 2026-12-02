@@ -6,6 +6,7 @@ import com.hospital.management.dto.LabPageResponse;
 import com.hospital.management.service.LabDepartmentService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -35,11 +36,13 @@ public class LabDepartmentController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabDepartmentResponse create(@Valid @RequestBody LabDepartmentRequest request) {
         return service.create(request);
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabDepartmentResponse update(
         @PathVariable Long id,
         @Valid @RequestBody LabDepartmentRequest request
@@ -48,12 +51,14 @@ public class LabDepartmentController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabDepartmentResponse toggleStatus(@PathVariable Long id) {
         return service.toggleStatus(id);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public void delete(@PathVariable Long id) {
         service.delete(id);
     }

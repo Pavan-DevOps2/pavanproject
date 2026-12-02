@@ -4,6 +4,7 @@ import com.hospital.management.dto.LabDepartmentResponse;
 import com.hospital.management.dto.LabPageResponse;
 import com.hospital.management.dto.LabSampleTypeResponse;
 import com.hospital.management.dto.LabTestResponse;
+import com.hospital.management.security.SecurityConfig;
 import com.hospital.management.service.LabDepartmentService;
 import com.hospital.management.service.LabParameterService;
 import com.hospital.management.service.LabReportTemplateService;
@@ -11,7 +12,11 @@ import com.hospital.management.service.LabSampleTypeService;
 import com.hospital.management.service.LabTestService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
+import org.springframework.boot.autoconfigure.security.servlet.SecurityFilterAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -28,13 +33,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({
-    LabDepartmentController.class,
-    LabSampleTypeController.class,
-    LabTestController.class,
-    LabParameterController.class,
-    LabReportTemplateController.class
-})
+@WebMvcTest(
+    controllers = {
+        LabDepartmentController.class,
+        LabSampleTypeController.class,
+        LabTestController.class,
+        LabParameterController.class,
+        LabReportTemplateController.class
+    },
+    excludeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = SecurityConfig.class),
+    excludeAutoConfiguration = {SecurityAutoConfiguration.class, SecurityFilterAutoConfiguration.class}
+)
 class LabMasterControllersTest {
 
     @Autowired private MockMvc mockMvc;

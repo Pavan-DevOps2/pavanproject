@@ -3,6 +3,7 @@ package com.hospital.management.controller;
 import com.hospital.management.dto.RegistrationReportResponse;
 import com.hospital.management.service.ReportService;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -10,6 +11,7 @@ import java.time.LocalDate;
 @RestController
 @RequestMapping("/api/reports")
 @CrossOrigin(origins = "http://localhost:5173")
+@PreAuthorize("hasAuthority('OP_REPORTS')")
 public class ReportController {
     private final ReportService reportService;
 

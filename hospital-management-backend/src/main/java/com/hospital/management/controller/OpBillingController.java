@@ -8,6 +8,7 @@ import com.hospital.management.service.OpBillingService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -23,6 +24,7 @@ public class OpBillingController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyAuthority('BILLING_OP', 'BILLING_REPORTS')")
     public LabPageResponse<OpBillResponse> list(
         @RequestParam(required = false) String search,
         @RequestParam(required = false) String status,
@@ -35,17 +37,20 @@ public class OpBillingController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('BILLING_OP', 'BILLING_REPORTS')")
     public OpBillResponse get(@PathVariable Long id) {
         return service.getBill(id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('BILLING_OP')")
     public OpBillResponse create(@Valid @RequestBody OpBillRequest request) {
         return service.createBill(request);
     }
 
     @PostMapping("/{id}/payments")
+    @PreAuthorize("hasAuthority('BILLING_OP')")
     public OpBillResponse collectPayment(
         @PathVariable Long id,
         @Valid @RequestBody OpBillPaymentRequest request
@@ -54,6 +59,7 @@ public class OpBillingController {
     }
 
     @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasAuthority('BILLING_CANCEL')")
     public OpBillResponse cancel(@PathVariable Long id) {
         return service.cancelBill(id);
     }

@@ -6,6 +6,7 @@ import com.hospital.management.dto.LabSampleTypeResponse;
 import com.hospital.management.service.LabSampleTypeService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -35,11 +36,13 @@ public class LabSampleTypeController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabSampleTypeResponse create(@Valid @RequestBody LabSampleTypeRequest request) {
         return service.create(request);
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabSampleTypeResponse update(
         @PathVariable Long id,
         @Valid @RequestBody LabSampleTypeRequest request
@@ -48,12 +51,14 @@ public class LabSampleTypeController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public LabSampleTypeResponse toggleStatus(@PathVariable Long id) {
         return service.toggleStatus(id);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('LAB_MASTERS')")
     public void delete(@PathVariable Long id) {
         service.delete(id);
     }

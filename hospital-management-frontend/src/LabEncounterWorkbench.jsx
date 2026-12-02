@@ -16,6 +16,7 @@ import {
   getLabOrders,
   verifyLabTest
 } from './api';
+import { useAuth } from './AuthContext';
 import PaginationBar from './PaginationBar';
 import { exportLabReportPdf } from './pdfReportUtils';
 import { extractErrorMessage } from './opUtils';
@@ -37,7 +38,10 @@ function parseSensitivity(jsonStr) {
 }
 
 export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
+  const { user, hasPermission } = useAuth();
+  const canVerify = hasPermission('LAB_VERIFY');
   const isIp = encounterType === 'IP';
+  const actorName = user?.fullName || user?.username || '';
 
   const [orders, setOrders] = useState([]);
   const [totalOrders, setTotalOrders] = useState(0);
@@ -51,14 +55,20 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
   const [activeOrder, setActiveOrder] = useState(null);
   const [activeOrderTest, setActiveOrderTest] = useState(null);
   const [resultInputs, setResultInputs] = useState([]);
-  const [enteredBy, setEnteredBy] = useState('Lab Technician');
+  const [enteredBy, setEnteredBy] = useState(actorName || 'Lab Technician');
   const [descriptiveFindings, setDescriptiveFindings] = useState('');
   const [descriptiveImpression, setDescriptiveImpression] = useState('');
   const [cultureOrganism, setCultureOrganism] = useState('');
   const [cultureColonyCount, setCultureColonyCount] = useState('');
   const [antibiotics, setAntibiotics] = useState([]);
   const [pathologistNote, setPathologistNote] = useState('');
-  const [verifiedBy, setVerifiedBy] = useState('Dr. Pathologist');
+  const [verifiedBy, setVerifiedBy] = useState(actorName || 'Dr. Pathologist');
+
+  useEffect(() => {
+    if (!actorName) return;
+    setEnteredBy(prev => (!prev || prev === 'Lab Technician' ? actorName : prev));
+    setVerifiedBy(prev => (!prev || prev === 'Dr. Pathologist' ? actorName : prev));
+  }, [actorName]);
 
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -787,14 +797,16 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
                     <button type="submit" className="btn outline" disabled={busy}>
                       <CheckCircle2 size={15} /> Save Results
                     </button>
-                    <button
-                      type="button"
-                      className="btn primary"
-                      disabled={busy || activeOrderTest.status === 'PENDING' || activeOrderTest.status === 'COLLECTED'}
-                      onClick={handleVerify}
-                    >
-                      <ShieldCheck size={15} /> Verify & Authorize Report
-                    </button>
+                    {canVerify && (
+                      <button
+                        type="button"
+                        className="btn primary"
+                        disabled={busy || activeOrderTest.status === 'PENDING' || activeOrderTest.status === 'COLLECTED'}
+                        onClick={handleVerify}
+                      >
+                        <ShieldCheck size={15} /> Verify & Authorize Report
+                      </button>
+                    )}
                   </>
                 )}
                 {activeOrderTest.status === 'VERIFIED' && (

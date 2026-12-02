@@ -462,7 +462,12 @@ public class LabOrderService {
         ot.setSensitivityJson(trimToNull(request.sensitivityJson()));
         ot.setPathologistNote(trimToNull(request.pathologistNote()));
         ot.setEnteredAt(LocalDateTime.now());
-        ot.setEnteredBy(trimToNull(request.enteredBy()) != null ? request.enteredBy().trim() : "Lab Technician");
+        String authName = com.hospital.management.security.SecurityUtils.currentDisplayNameOrUsername();
+        ot.setEnteredBy(
+            trimToNull(request.enteredBy()) != null
+                ? request.enteredBy().trim()
+                : (authName != null ? authName : "Lab Technician")
+        );
         ot.setStatus("ENTERED");
         orderTestRepository.save(ot);
 
@@ -480,7 +485,12 @@ public class LabOrderService {
         }
         ot.setStatus("VERIFIED");
         ot.setVerifiedAt(LocalDateTime.now());
-        ot.setVerifiedBy(request.verifiedBy().trim());
+        String authName = com.hospital.management.security.SecurityUtils.currentDisplayNameOrUsername();
+        ot.setVerifiedBy(
+            trimToNull(request.verifiedBy()) != null
+                ? request.verifiedBy().trim()
+                : (authName != null ? authName : "Consultant Pathologist")
+        );
         if (request.pathologistNote() != null && !request.pathologistNote().isBlank()) {
             ot.setPathologistNote(request.pathologistNote().trim());
         }

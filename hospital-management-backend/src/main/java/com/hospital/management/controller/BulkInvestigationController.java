@@ -9,6 +9,7 @@ import com.hospital.management.service.BulkInvestigationService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -16,6 +17,7 @@ import java.time.LocalDate;
 @RestController
 @RequestMapping("/api/bulk-investigations")
 @CrossOrigin(origins = "http://localhost:5173")
+@PreAuthorize("hasAuthority('BULK_OPERATIONS')")
 public class BulkInvestigationController {
     private final BulkInvestigationService service;
 

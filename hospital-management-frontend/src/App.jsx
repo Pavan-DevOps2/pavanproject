@@ -6,7 +6,9 @@ import {
   ChevronDown,
   ChevronUp,
   HeartPulse,
+  KeyRound,
   Layers,
+  LogOut,
   Menu,
   Printer,
   Receipt,
@@ -19,17 +21,20 @@ import {
   Users
 } from 'lucide-react';
 import {
+  changeMyPassword,
   fetchRegistrationReport,
   getAddresses,
   getOpDepartments,
   registerPatient,
   searchPatients
 } from './api';
+import { AuthProvider, useAuth } from './AuthContext';
 import AdminModule from './AdminModule';
 import BillingModule from './BillingModule';
 import BulkModule from './BulkModule';
 import IpModule from './IpModule';
 import LabModule from './LabModule';
+import LoginScreen from './LoginScreen';
 import OldRegistration from './OldRegistration';
 import Reports from './Reports';
 import {
@@ -151,7 +156,31 @@ const pageMeta = {
   }
 };
 
-function App() {
+function AppShell() {
+  const {
+    user,
+    checking,
+    forbiddenNotice,
+    clearForbiddenNotice,
+    logout,
+    refreshUser,
+    hasPermission,
+    hasAnyPermission
+  } = useAuth();
+  const canOpReg = hasPermission('OP_REG');
+  const canOpSearch = hasAnyPermission('OP_REG', 'OP_VIEW');
+  const canOpReports = hasPermission('OP_REPORTS');
+  const canIp = hasAnyPermission('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS');
+  const canBulk = hasPermission('BULK_OPERATIONS');
+  const canAdmin = hasAnyPermission('ADMIN_MASTER', 'ADMIN_USERS');
+  const canLab = hasAnyPermission('LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_MASTERS', 'LAB_REPORTS');
+  const canBilling = hasAnyPermission('BILLING_OP', 'BILLING_IP', 'BILLING_TARIFF', 'BILLING_REPORTS');
+
+  const [showPwdModal, setShowPwdModal] = useState(false);
+  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
+  const [pwdMsg, setPwdMsg] = useState('');
+  const [pwdBusy, setPwdBusy] = useState(false);
+
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -206,12 +235,42 @@ function App() {
   };
 
   useEffect(() => {
-    loadOpDepartments();
-    loadSavedAddresses();
-    refreshCounts();
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    loadOpDepartments();
+    loadSavedAddresses();
+    if (canOpReports) refreshCounts();
+    if (user.mustChangePassword) setShowPwdModal(true);
+
+    const allowedTabs = {
+      register: canOpReg,
+      old: canOpReg,
+      search: canOpSearch,
+      reports: canOpReports,
+      ip: canIp,
+      bulk: canBulk,
+      admin: canAdmin,
+      lab: canLab,
+      billing: canBilling
+    };
+    if (!allowedTabs[tab]) {
+      const next =
+        (canOpReg && 'register') ||
+        (canOpSearch && 'search') ||
+        (canOpReports && 'reports') ||
+        (canIp && 'ip') ||
+        (canBilling && 'billing') ||
+        (canLab && 'lab') ||
+        (canBulk && 'bulk') ||
+        (canAdmin && 'admin') ||
+        'register';
+      setTab(next);
+    }
+  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canBulk, canAdmin, canLab, canBilling]);
 
   const doctorsMap = buildDoctorsMap(opDepartments);
   const selectedDept = findOpDepartment(opDepartments, form.specialization);
@@ -395,7 +454,35 @@ function App() {
     </Field>
   );
 
-  const meta = pageMeta[tab];
+  const handleChangePassword = async e => {
+    e.preventDefault();
+    setPwdBusy(true);
+    setPwdMsg('');
+    try {
+      await changeMyPassword(pwdForm);
+      setShowPwdModal(false);
+      await refreshUser();
+      setNotice('Password changed successfully.');
+    } catch (err) {
+      setPwdMsg(extractErrorMessage(err, 'Failed to change password.'));
+    } finally {
+      setPwdBusy(false);
+    }
+  };
+
+  if (checking) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#475569' }}>
+        Verifying session...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginScreen />;
+  }
+
+  const meta = pageMeta[tab] || pageMeta.register;
 
   return (
     <div className="app-shell">
@@ -410,68 +497,111 @@ function App() {
           </div>
         </div>
         <div className="nav-caption">MAIN MENU</div>
-        <button className="nav-item">
-          <Activity size={18} /> Dashboard
-        </button>
-        <button
-          className={`nav-item ${tab === 'register' || tab === 'search' ? 'active' : ''}`}
-          onClick={() => setTab('register')}
-        >
-          <UserPlus size={18} /> OP Registration
-        </button>
-        <button
-          className={`nav-item ${tab === 'old' ? 'active' : ''}`}
-          onClick={() => openOldRegistration(null)}
-        >
-          <UserCheck size={18} /> Old Registration
-        </button>
-        <button
-          className={`nav-item ${tab === 'reports' ? 'active' : ''}`}
-          onClick={() => setTab('reports')}
-        >
-          <BarChart3 size={18} /> Reports
-        </button>
-        <button
-          className={`nav-item ${tab === 'ip' ? 'active' : ''}`}
-          onClick={() => setTab('ip')}
-        >
-          <Users size={18} /> IP Registration
-        </button>
-        <button
-          className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
-          onClick={() => setTab('bulk')}
-        >
-          <Layers size={18} /> Bulk Registration
-        </button>
-        <button
-          className={`nav-item ${tab === 'admin' ? 'active' : ''}`}
-          onClick={() => setTab('admin')}
-        >
-          <Settings size={18} /> Administration
-        </button>
-        <button className="nav-item">
-          <CalendarDays size={18} /> Operation Theatre
-        </button>
-        <button
-          className={`nav-item ${tab === 'lab' ? 'active' : ''}`}
-          onClick={() => setTab('lab')}
-        >
-          <Activity size={18} /> Laboratory
-        </button>
-        <button
-          className={`nav-item ${tab === 'billing' ? 'active' : ''}`}
-          onClick={() => setTab('billing')}
-        >
-          <Receipt size={18} /> Billing
-        </button>
-        <button className="nav-item">
-          <HeartPulse size={18} /> Blood Bank
-        </button>
-        <div className="sidebar-bottom">
-          <div className="avatar">A</div>
-          <div>
-            <b>Administrator</b>
-            <small>Hospital Admin</small>
+        {canOpReg && (
+          <>
+            <button
+              className={`nav-item ${tab === 'register' || tab === 'search' ? 'active' : ''}`}
+              onClick={() => setTab('register')}
+            >
+              <UserPlus size={18} /> OP Registration
+            </button>
+            <button
+              className={`nav-item ${tab === 'old' ? 'active' : ''}`}
+              onClick={() => openOldRegistration(null)}
+            >
+              <UserCheck size={18} /> Old Registration
+            </button>
+          </>
+        )}
+        {!canOpReg && canOpSearch && (
+          <button
+            className={`nav-item ${tab === 'search' ? 'active' : ''}`}
+            onClick={() => setTab('search')}
+          >
+            <Search size={18} /> Patient Search
+          </button>
+        )}
+        {canOpReports && (
+          <button
+            className={`nav-item ${tab === 'reports' ? 'active' : ''}`}
+            onClick={() => setTab('reports')}
+          >
+            <BarChart3 size={18} /> Reports
+          </button>
+        )}
+        {canIp && (
+          <button
+            className={`nav-item ${tab === 'ip' ? 'active' : ''}`}
+            onClick={() => setTab('ip')}
+          >
+            <Users size={18} /> IP Registration
+          </button>
+        )}
+        {canBulk && (
+          <button
+            className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
+            onClick={() => setTab('bulk')}
+          >
+            <Layers size={18} /> Bulk Registration
+          </button>
+        )}
+        {canAdmin && (
+          <button
+            className={`nav-item ${tab === 'admin' ? 'active' : ''}`}
+            onClick={() => setTab('admin')}
+          >
+            <Settings size={18} /> Administration
+          </button>
+        )}
+        {canLab && (
+          <button
+            className={`nav-item ${tab === 'lab' ? 'active' : ''}`}
+            onClick={() => setTab('lab')}
+          >
+            <Activity size={18} /> Laboratory
+          </button>
+        )}
+        {canBilling && (
+          <button
+            className={`nav-item ${tab === 'billing' ? 'active' : ''}`}
+            onClick={() => setTab('billing')}
+          >
+            <Receipt size={18} /> Billing
+          </button>
+        )}
+        <div className="sidebar-bottom" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="avatar">{(user?.fullName || user?.username || 'U').slice(0, 1).toUpperCase()}</div>
+            <div style={{ minWidth: 0 }}>
+              <b style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {user?.fullName || user?.username}
+              </b>
+              <small style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {user?.roleName || user?.roleCode}
+              </small>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              className="btn light btn-sm"
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={() => {
+                setPwdForm({ currentPassword: '', newPassword: '' });
+                setPwdMsg('');
+                setShowPwdModal(true);
+              }}
+            >
+              <KeyRound size={13} /> Password
+            </button>
+            <button
+              type="button"
+              className="btn outline btn-sm"
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={logout}
+            >
+              <LogOut size={13} /> Logout
+            </button>
           </div>
         </div>
       </aside>
@@ -510,6 +640,17 @@ function App() {
         </header>
 
         <div className="content">
+          {forbiddenNotice && (
+            <div
+              className="notice"
+              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}
+            >
+              <span>{forbiddenNotice}</span>
+              <button type="button" className="btn light btn-sm" onClick={clearForbiddenNotice}>
+                Dismiss
+              </button>
+            </div>
+          )}
           <div className="page-heading">
             <div>
               <div className="eyebrow">
@@ -584,21 +725,29 @@ function App() {
               </div>
 
               <div className="tabs">
-                <button className={tab === 'register' ? 'selected' : ''} onClick={() => setTab('register')}>
-                  <UserPlus size={16} /> New Registration
-                </button>
-                <button
-                  className={tab === 'old' ? 'selected' : ''}
-                  onClick={() => openOldRegistration(null)}
-                >
-                  <UserCheck size={16} /> Old Registration
-                </button>
-                <button className={tab === 'search' ? 'selected' : ''} onClick={() => setTab('search')}>
-                  <Search size={16} /> Search Patient
-                </button>
-                <button className={tab === 'reports' ? 'selected' : ''} onClick={() => setTab('reports')}>
-                  <BarChart3 size={16} /> Reports
-                </button>
+                {canOpReg && (
+                  <>
+                    <button className={tab === 'register' ? 'selected' : ''} onClick={() => setTab('register')}>
+                      <UserPlus size={16} /> New Registration
+                    </button>
+                    <button
+                      className={tab === 'old' ? 'selected' : ''}
+                      onClick={() => openOldRegistration(null)}
+                    >
+                      <UserCheck size={16} /> Old Registration
+                    </button>
+                  </>
+                )}
+                {canOpSearch && (
+                  <button className={tab === 'search' ? 'selected' : ''} onClick={() => setTab('search')}>
+                    <Search size={16} /> Search Patient
+                  </button>
+                )}
+                {canOpReports && (
+                  <button className={tab === 'reports' ? 'selected' : ''} onClick={() => setTab('reports')}>
+                    <BarChart3 size={16} /> Reports
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -986,13 +1135,15 @@ function App() {
                               </td>
                               <td>
                                 <div className="row-actions">
-                                  <button
-                                    type="button"
-                                    className="btn outline btn-sm"
-                                    onClick={() => openOldRegistration(p)}
-                                  >
-                                    <UserCheck size={14} /> Old Reg
-                                  </button>
+                                  {canOpReg && (
+                                    <button
+                                      type="button"
+                                      className="btn outline btn-sm"
+                                      onClick={() => openOldRegistration(p)}
+                                    >
+                                      <UserCheck size={14} /> Old Reg
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     className="icon-btn"
@@ -1066,12 +1217,85 @@ function App() {
           )}
 
           <footer>
-            CarePoint Hospital Management System <span>OP Registration · Development build</span>
+            CarePoint Hospital Management System <span>Logged in as {user.username} ({user.roleCode})</span>
           </footer>
         </div>
       </main>
+
+      {showPwdModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'grid',
+            placeItems: 'center',
+            zIndex: 9999,
+            padding: 16
+          }}
+        >
+          <form className="card" style={{ width: '100%', maxWidth: 400, padding: 24 }} onSubmit={handleChangePassword}>
+            <h2 style={{ marginTop: 0 }}>Change Password</h2>
+            <p style={{ fontSize: 13, color: '#64748b' }}>
+              {user.mustChangePassword
+                ? 'Your password was reset by an administrator. Please set a new password.'
+                : 'Update your staff account password.'}
+            </p>
+            {pwdMsg && <div className="notice" style={{ marginBottom: 12 }}>{pwdMsg}</div>}
+            <div className="field" style={{ marginBottom: 12 }}>
+              <label>Current Password</label>
+              <input
+                type="password"
+                required
+                value={pwdForm.currentPassword}
+                onChange={e => setPwdForm(p => ({ ...p, currentPassword: e.target.value }))}
+              />
+            </div>
+            <div className="field" style={{ marginBottom: 14 }}>
+              <label>New Password (min 6 characters)</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={pwdForm.newPassword}
+                onChange={e => setPwdForm(p => ({ ...p, newPassword: e.target.value }))}
+              />
+            </div>
+            {Array.isArray(user.permissions) && user.permissions.length > 0 && (
+              <div style={{ marginBottom: 14, fontSize: 12 }}>
+                <div style={{ fontWeight: 600, color: '#475569', marginBottom: 6 }}>
+                  Role: {user.roleName || user.roleCode} ({user.permissions.length} permissions)
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxHeight: 90, overflowY: 'auto' }}>
+                  {user.permissions.map(code => (
+                    <span key={code} className="badge source-actual" style={{ fontSize: 10 }}>
+                      {code}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="form-actions">
+              {!user.mustChangePassword && (
+                <button type="button" className="btn light" onClick={() => setShowPwdModal(false)}>
+                  Cancel
+                </button>
+              )}
+              <button type="submit" className="btn primary" disabled={pwdBusy}>
+                {pwdBusy ? 'Updating...' : 'Update Password'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppShell />
+    </AuthProvider>
+  );
+}

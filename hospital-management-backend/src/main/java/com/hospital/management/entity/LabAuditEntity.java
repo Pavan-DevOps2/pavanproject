@@ -1,5 +1,6 @@
 package com.hospital.management.entity;
 
+import com.hospital.management.security.SecurityUtils;
 import jakarta.persistence.Column;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.PrePersist;
@@ -16,18 +17,19 @@ public abstract class LabAuditEntity {
     private LocalDateTime updatedAt;
 
     @Column(length = 80, updatable = false)
-    private String createdBy = "SYSTEM";
+    private String createdBy;
 
     @Column(length = 80)
-    private String updatedBy = "SYSTEM";
+    private String updatedBy;
 
     @PrePersist
     protected void onCreate() {
         LocalDateTime now = LocalDateTime.now();
         this.createdAt = now;
         this.updatedAt = now;
+        String actor = SecurityUtils.currentUsernameOrSystem();
         if (this.createdBy == null || this.createdBy.isBlank()) {
-            this.createdBy = "SYSTEM";
+            this.createdBy = actor;
         }
         if (this.updatedBy == null || this.updatedBy.isBlank()) {
             this.updatedBy = this.createdBy;
@@ -37,9 +39,7 @@ public abstract class LabAuditEntity {
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
-        if (this.updatedBy == null || this.updatedBy.isBlank()) {
-            this.updatedBy = "SYSTEM";
-        }
+        this.updatedBy = SecurityUtils.currentUsernameOrSystem();
     }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
