@@ -5,9 +5,11 @@ import com.hospital.management.dto.BulkGenerationResponse;
 import com.hospital.management.dto.ReportItemResponse;
 import com.hospital.management.entity.BulkPatientPool;
 import com.hospital.management.entity.OpConsultation;
+import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.Patient;
 import com.hospital.management.repository.BulkPatientPoolRepository;
 import com.hospital.management.repository.OpConsultationRepository;
+import com.hospital.management.repository.OpDepartmentRepository;
 import com.hospital.management.repository.PatientRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,13 +42,27 @@ class BulkRegistrationServiceTest {
     private OpConsultationRepository consultationRepository;
 
     @Mock
+    private OpDepartmentRepository opDepartmentRepository;
+
+    @Mock
     private PatientService patientService;
 
     private BulkRegistrationService service;
 
     @BeforeEach
     void setUp() {
-        service = new BulkRegistrationService(poolRepository, patientRepository, consultationRepository, patientService);
+        service = new BulkRegistrationService(
+            poolRepository, patientRepository, consultationRepository, opDepartmentRepository, patientService
+        );
+    }
+
+    private OpDepartment opDept(String name, String doctors, Integer maxAge) {
+        OpDepartment dept = new OpDepartment();
+        dept.setName(name);
+        dept.setDoctors(doctors);
+        dept.setMaxAge(maxAge);
+        dept.setActive(true);
+        return dept;
     }
 
     @Test
@@ -74,6 +90,10 @@ class BulkRegistrationServiceTest {
 
         when(poolRepository.findAll()).thenReturn(List.of(p1, p2, p3, p4));
         when(patientRepository.findAll()).thenReturn(List.of());
+        when(opDepartmentRepository.findByNameIgnoreCase("Cardiology"))
+            .thenReturn(java.util.Optional.of(opDept("Cardiology", "Dr. Suresh Reddy, Dr. Meera Shah", null)));
+        when(opDepartmentRepository.findByNameIgnoreCase("Orthopedics"))
+            .thenReturn(java.util.Optional.of(opDept("Orthopedics", "Dr. Kiran Kumar, Dr. Divya", null)));
 
         AtomicLong pmrnSeq = new AtomicLong(1);
         AtomicLong opidSeq = new AtomicLong(1);
@@ -130,6 +150,8 @@ class BulkRegistrationServiceTest {
 
         when(poolRepository.findAll()).thenReturn(List.of(adult1, adult2, child1));
         when(patientRepository.findAll()).thenReturn(List.of());
+        when(opDepartmentRepository.findByNameIgnoreCase("Pediatrics"))
+            .thenReturn(java.util.Optional.of(opDept("Pediatrics", "Dr. Lakshmi, Dr. Arun", 14)));
 
         AtomicLong pmrnSeq = new AtomicLong(1);
         AtomicLong opidSeq = new AtomicLong(1);

@@ -6,8 +6,10 @@ import com.hospital.management.dto.OldRegistrationResponse;
 import com.hospital.management.dto.PatientRequest;
 import com.hospital.management.dto.PatientResponse;
 import com.hospital.management.entity.OpConsultation;
+import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.Patient;
 import com.hospital.management.repository.OpConsultationRepository;
+import com.hospital.management.repository.OpDepartmentRepository;
 import com.hospital.management.repository.PatientRepository;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -29,11 +31,17 @@ import java.util.stream.Collectors;
 public class PatientService {
     private final PatientRepository repository;
     private final OpConsultationRepository consultationRepository;
+    private final OpDepartmentRepository opDepartmentRepository;
     private static final DateTimeFormatter DATE = DateTimeFormatter.BASIC_ISO_DATE;
 
-    public PatientService(PatientRepository repository, OpConsultationRepository consultationRepository) {
+    public PatientService(
+        PatientRepository repository,
+        OpConsultationRepository consultationRepository,
+        OpDepartmentRepository opDepartmentRepository
+    ) {
         this.repository = repository;
         this.consultationRepository = consultationRepository;
+        this.opDepartmentRepository = opDepartmentRepository;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -80,7 +88,7 @@ public class PatientService {
 
     @Transactional
     public synchronized PatientResponse register(PatientRequest r) {
-        validatePediatricsAge(r.specialization(), r.age());
+        OpDepartment opDepartment = resolveActiveOpDepartment(r.specialization(), r.age());
         LocalDate today = LocalDate.now();
         String pmrn = generateNextPmrn(today);
         String opid = generateNextOpid(today);
@@ -97,7 +105,7 @@ public class PatientService {
         p.setGender(r.gender());
         p.setDateOfBirth(r.dateOfBirth());
         p.setPatientType(r.patientType().trim());
-        p.setSpecialization(r.specialization().trim());
+        p.setSpecialization(opDepartment.getName());
         p.setDoctor(r.doctor().trim());
         p.setUnitName(r.unitName().trim());
         p.setFeeType(trimToNull(r.feeType()));
@@ -137,7 +145,7 @@ public class PatientService {
     public synchronized OldRegistrationResponse addConsultation(Long patientId, ConsultationRequest r) {
         Patient patient = repository.findById(patientId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
-        validatePediatricsAge(r.specialization(), patient.getAge());
+        OpDepartment opDepartment = resolveActiveOpDepartment(r.specialization(), patient.getAge());
 
         LocalDate today = LocalDate.now();
         String newOpid = generateNextOpid(today);
@@ -147,7 +155,7 @@ public class PatientService {
         consultation.setOpid(newOpid);
         consultation.setRegistrationDate(today);
         consultation.setPatientType(r.patientType().trim());
-        consultation.setSpecialization(r.specialization().trim());
+        consultation.setSpecialization(opDepartment.getName());
         consultation.setDoctor(r.doctor().trim());
         consultation.setUnitName(r.unitName().trim());
         consultation.setFeeType(trimToNull(r.feeType()));
@@ -250,16 +258,29 @@ public class PatientService {
         }
     }
 
-    private void validatePediatricsAge(String specialization, Integer age) {
-        if (specialization != null
-            && "Pediatrics".equalsIgnoreCase(specialization.trim())
-            && age != null
-            && age > 14) {
+    private OpDepartment resolveActiveOpDepartment(String specialization, Integer age) {
+        String name = specialization == null ? "" : specialization.trim();
+        OpDepartment dept = opDepartmentRepository.findByNameIgnoreCase(name)
+            .filter(OpDepartment::isActive)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "OP specialization '" + name + "' is not available in OP_department"
+            ));
+        if (dept.getMinAge() != null && age != null && age < dept.getMinAge()) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
-                "Pediatrics accepts patients up to 14 years of age only (patient age is " + age + ")"
+                dept.getName() + " accepts patients aged " + dept.getMinAge()
+                    + " years or older (patient age is " + age + ")"
             );
         }
+        if (dept.getMaxAge() != null && age != null && age > dept.getMaxAge()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                dept.getName() + " accepts patients up to " + dept.getMaxAge()
+                    + " years of age only (patient age is " + age + ")"
+            );
+        }
+        return dept;
     }
 
     private String trimToNull(String value) {

@@ -11,10 +11,10 @@ import {
   UserCheck,
   Users
 } from 'lucide-react';
-import { fetchRegistrationReport } from './api';
+import { fetchRegistrationReport, getOpDepartments } from './api';
 import {
+  buildDoctorsMap,
   caseTypes,
-  doctorsBySpecialization,
   extractErrorMessage,
   feeTypes,
   getTodayIso,
@@ -57,19 +57,32 @@ const createInitialFilters = () => {
   };
 };
 
-export default function Reports() {
+export default function Reports({ opDepartments: propDepts = [] }) {
+  const [departments, setDepartments] = useState(propDepts);
   const [sourceFilter, setSourceFilter] = useState('ALL');
   const [filters, setFilters] = useState(createInitialFilters);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
 
-  const allDoctors = useMemo(() => {
-    if (filters.specialization && doctorsBySpecialization[filters.specialization]) {
-      return doctorsBySpecialization[filters.specialization];
+  useEffect(() => {
+    if (propDepts.length > 0) {
+      setDepartments(propDepts);
+    } else {
+      getOpDepartments(true)
+        .then(({ data }) => setDepartments(data || []))
+        .catch(() => {});
     }
-    return Object.values(doctorsBySpecialization).flat();
-  }, [filters.specialization]);
+  }, [propDepts]);
+
+  const doctorsMap = useMemo(() => buildDoctorsMap(departments), [departments]);
+
+  const allDoctors = useMemo(() => {
+    if (filters.specialization && doctorsMap[filters.specialization]) {
+      return doctorsMap[filters.specialization];
+    }
+    return Array.from(new Set(Object.values(doctorsMap).flat()));
+  }, [filters.specialization, doctorsMap]);
 
   const loadReport = async (nextSource = sourceFilter, nextFilters = filters) => {
     setLoading(true);
@@ -319,9 +332,9 @@ export default function Reports() {
                 onChange={handleFilterChange}
               >
                 <option value="">All specializations</option>
-                {Object.keys(doctorsBySpecialization).map(spec => (
-                  <option key={spec} value={spec}>
-                    {spec}
+                {departments.map(dept => (
+                  <option key={dept.id || dept.name} value={dept.name}>
+                    {dept.name}
                   </option>
                 ))}
               </select>

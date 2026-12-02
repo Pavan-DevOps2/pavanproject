@@ -13,6 +13,11 @@ export const registerOldConsultation = (patientId, data) =>
   api.post(`/patients/${patientId}/consultations`, data);
 export const fetchRegistrationReport = params =>
   api.get('/reports/registrations', { params });
+export const getOpDepartments = (includeInactive = false) =>
+  api.get('/op/departments', { params: { includeInactive } });
+export const createOpDepartment = data => api.post('/op/departments', data);
+export const updateOpDepartment = (id, data) => api.put(`/op/departments/${id}`, data);
+export const toggleOpDepartmentStatus = id => api.patch(`/op/departments/${id}/status`);
 export const getBulkPoolSummary = () => api.get('/bulk-patients/pool');
 export const generateBulkPatients = data => api.post('/bulk-patients/generate', data);
 

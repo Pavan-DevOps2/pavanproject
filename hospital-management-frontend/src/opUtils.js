@@ -1,9 +1,51 @@
-export const doctorsBySpecialization = {
-  'General Medicine': ['Dr. Ramesh Kumar', 'Dr. Anitha Rao'],
-  'Cardiology': ['Dr. Suresh Reddy', 'Dr. Meera Shah'],
-  'Orthopedics': ['Dr. Kiran Kumar', 'Dr. Divya'],
-  'Pediatrics': ['Dr. Lakshmi', 'Dr. Arun']
-};
+export function buildDoctorsMap(opDepartments = []) {
+  return opDepartments.reduce((acc, dept) => {
+    acc[dept.name] = Array.isArray(dept.doctors) ? dept.doctors : [];
+    return acc;
+  }, {});
+}
+
+export function findOpDepartment(opDepartments = [], name = '') {
+  if (!name) return null;
+  const target = name.trim().toLowerCase();
+  return opDepartments.find(d => d.name?.trim().toLowerCase() === target) || null;
+}
+
+export function isAgeAllowedForDept(dept, age) {
+  if (!dept || age == null || age === '') return true;
+  const numericAge = Number(age);
+  if (Number.isNaN(numericAge)) return true;
+  if (dept.minAge != null && numericAge < dept.minAge) return false;
+  if (dept.maxAge != null && numericAge > dept.maxAge) return false;
+  return true;
+}
+
+export function formatAgeRange(dept) {
+  if (!dept) return '';
+  if (dept.minAge != null && dept.maxAge != null) {
+    return `${dept.minAge}–${dept.maxAge} yrs`;
+  }
+  if (dept.minAge != null) {
+    return `${dept.minAge}+ yrs`;
+  }
+  if (dept.maxAge != null) {
+    return `Up to ${dept.maxAge} yrs`;
+  }
+  return '';
+}
+
+export function getAgeErrorMessage(dept, age) {
+  if (!dept || age == null || age === '') return null;
+  const numericAge = Number(age);
+  if (Number.isNaN(numericAge)) return null;
+  if (dept.minAge != null && numericAge < dept.minAge) {
+    return `${dept.name} accepts patients aged ${dept.minAge} years or older (patient age is ${numericAge}).`;
+  }
+  if (dept.maxAge != null && numericAge > dept.maxAge) {
+    return `${dept.name} accepts patients up to ${dept.maxAge} years of age only (patient age is ${numericAge}).`;
+  }
+  return null;
+}
 
 export const patientTypes = ['General', 'Private', 'Corporate', 'Insurance', 'Emergency'];
 export const unitOptions = ['Unit 1', 'Unit 2', 'Unit 3'];

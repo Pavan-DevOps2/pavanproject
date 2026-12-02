@@ -14,29 +14,40 @@ import {
   UserPlus,
   Users
 } from 'lucide-react';
-import { getPatientById, registerOldConsultation, searchPatients } from './api';
+import { getOpDepartments, getPatientById, registerOldConsultation, searchPatients } from './api';
 import {
+  buildDoctorsMap,
   caseTypes,
-  doctorsBySpecialization,
   extractErrorMessage,
   feeTypes,
+  findOpDepartment,
+  formatAgeRange,
   formatPatientName,
+  getAgeErrorMessage,
   getLatestConsultation,
+  isAgeAllowedForDept,
   patientTypes,
   printOpTicket,
   unitOptions
 } from './opUtils';
 
-function buildConsultationDefaults(patient) {
+function buildConsultationDefaults(patient, opDepartments = []) {
   const latest = getLatestConsultation(patient);
-  let spec =
-    latest?.specialization && doctorsBySpecialization[latest.specialization]
-      ? latest.specialization
-      : 'General Medicine';
-  if (spec === 'Pediatrics' && Number(patient?.age) > 14) {
-    spec = 'General Medicine';
-  }
-  const availableDoctors = doctorsBySpecialization[spec] || [];
+  const age = patient?.age != null ? Number(patient.age) : null;
+  const isAllowed = dept => dept && isAgeAllowedForDept(dept, age);
+
+  const matched = findOpDepartment(opDepartments, latest?.specialization);
+  const chosenDept = isAllowed(matched)
+    ? matched
+    : opDepartments.find(isAllowed) || opDepartments[0] || null;
+
+  const spec = chosenDept?.name || '';
+  const doctorsMap = buildDoctorsMap(opDepartments);
+  const availableDoctors = (doctorsMap[spec] || []).length
+    ? doctorsMap[spec]
+    : spec
+      ? ['Dr. On Duty']
+      : [];
   const doc = availableDoctors.includes(latest?.doctor) ? latest.doctor : '';
 
   return {
@@ -58,17 +69,40 @@ function ReadOnlyField({ label, value, wide = false }) {
   );
 }
 
-export default function OldRegistration({ initialPatient = null, onConsultationCreated }) {
+export default function OldRegistration({
+  initialPatient = null,
+  opDepartments: propDepts = [],
+  onConsultationCreated
+}) {
+  const [departments, setDepartments] = useState(propDepts);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
 
   const [selectedPatient, setSelectedPatient] = useState(null);
-  const [consultationForm, setConsultationForm] = useState(buildConsultationDefaults(null));
+  const [consultationForm, setConsultationForm] = useState(() =>
+    buildConsultationDefaults(null, propDepts)
+  );
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [savedVisit, setSavedVisit] = useState(null);
+
+  useEffect(() => {
+    if (propDepts.length > 0) {
+      setDepartments(propDepts);
+    } else {
+      getOpDepartments()
+        .then(({ data }) => setDepartments(data || []))
+        .catch(() => {});
+    }
+  }, [propDepts]);
+
+  useEffect(() => {
+    if (selectedPatient && departments.length > 0 && !consultationForm.specialization) {
+      setConsultationForm(buildConsultationDefaults(selectedPatient, departments));
+    }
+  }, [departments, selectedPatient]);
 
   useEffect(() => {
     if (initialPatient) {
@@ -97,15 +131,15 @@ export default function OldRegistration({ initialPatient = null, onConsultationC
     try {
       const { data } = await getPatientById(patient.id);
       setSelectedPatient(data);
-      setConsultationForm(buildConsultationDefaults(data));
+      setConsultationForm(buildConsultationDefaults(data, departments));
     } catch {
       setSelectedPatient(patient);
-      setConsultationForm(buildConsultationDefaults(patient));
+      setConsultationForm(buildConsultationDefaults(patient, departments));
     }
   };
 
   const resetConsultation = () => {
-    setConsultationForm(buildConsultationDefaults(selectedPatient));
+    setConsultationForm(buildConsultationDefaults(selectedPatient, departments));
     setSavedVisit(null);
     setNotice('Consultation details reset.');
   };
@@ -122,13 +156,14 @@ export default function OldRegistration({ initialPatient = null, onConsultationC
   const handleSubmit = async e => {
     e.preventDefault();
     if (!selectedPatient) return;
-    if (consultationForm.specialization === 'Pediatrics' && Number(selectedPatient.age) > 14) {
-      setNotice(
-        `Pediatrics consultation accepts patients up to 14 years of age only (patient age is ${selectedPatient.age}).`
-      );
+    const chosenDept = findOpDepartment(departments, consultationForm.specialization);
+    const ageErr = getAgeErrorMessage(chosenDept, selectedPatient.age);
+    if (ageErr) {
+      setNotice(ageErr);
       return;
     }
-    if (!consultationForm.doctor) {
+    const configuredDoctors = doctorsMap[consultationForm.specialization] || [];
+    if (configuredDoctors.length > 0 && !consultationForm.doctor) {
       setNotice('Please select a doctor for the new consultation.');
       return;
     }
@@ -137,10 +172,14 @@ export default function OldRegistration({ initialPatient = null, onConsultationC
     setNotice('');
     setSavedVisit(null);
     try {
-      const { data } = await registerOldConsultation(selectedPatient.id, consultationForm);
+      const payload = {
+        ...consultationForm,
+        doctor: consultationForm.doctor || 'Dr. On Duty'
+      };
+      const { data } = await registerOldConsultation(selectedPatient.id, payload);
       setSelectedPatient(data.patient);
       setSavedVisit(data.consultation);
-      setConsultationForm(buildConsultationDefaults(data.patient));
+      setConsultationForm(buildConsultationDefaults(data.patient, departments));
       setNotice(
         `New consultation saved. Existing PMRN ${data.patient.pmrn} kept unchanged; new OPID ${data.consultation.opid} generated.`
       );
@@ -253,6 +292,13 @@ export default function OldRegistration({ initialPatient = null, onConsultationC
   }
 
   const visits = selectedPatient.consultations || [];
+  const doctorsMap = buildDoctorsMap(departments);
+  const configuredDoctors = doctorsMap[consultationForm.specialization] || [];
+  const availableDoctors = configuredDoctors.length
+    ? configuredDoctors
+    : consultationForm.specialization
+      ? ['Dr. On Duty']
+      : [];
 
   return (
     <div className="old-reg-stack">
@@ -394,11 +440,13 @@ export default function OldRegistration({ initialPatient = null, onConsultationC
                 onChange={handleChange}
                 required
               >
-                {Object.keys(doctorsBySpecialization).map(spec => {
-                  const pedBlocked = spec === 'Pediatrics' && Number(selectedPatient.age) > 14;
+                {departments.length === 0 && <option value="">Loading specializations...</option>}
+                {departments.map(dept => {
+                  const ageBlocked = !isAgeAllowedForDept(dept, selectedPatient.age);
+                  const ageHint = formatAgeRange(dept);
                   return (
-                    <option key={spec} value={spec} disabled={pedBlocked}>
-                      {pedBlocked ? `${spec} (Age up to 14 yrs only)` : spec}
+                    <option key={dept.id || dept.name} value={dept.name} disabled={ageBlocked}>
+                      {ageBlocked && ageHint ? `${dept.name} (${ageHint} only)` : dept.name}
                     </option>
                   );
                 })}
@@ -407,16 +455,18 @@ export default function OldRegistration({ initialPatient = null, onConsultationC
 
             <div className="field">
               <label>
-                Doctor<b> *</b>
+                Doctor{configuredDoctors.length > 0 && <b> *</b>}
               </label>
               <select
                 name="doctor"
                 value={consultationForm.doctor}
                 onChange={handleChange}
-                required
+                required={configuredDoctors.length > 0}
               >
-                <option value="">Select doctor</option>
-                {(doctorsBySpecialization[consultationForm.specialization] || []).map(doc => (
+                <option value="">
+                  {configuredDoctors.length > 0 ? 'Select doctor' : 'Optional (Dr. On Duty)'}
+                </option>
+                {availableDoctors.map(doc => (
                   <option key={doc}>{doc}</option>
                 ))}
               </select>

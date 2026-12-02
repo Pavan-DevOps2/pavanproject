@@ -3,7 +3,7 @@ import { Sparkles, Users } from 'lucide-react';
 import BulkIpRegistrationScreen from './BulkIpRegistrationScreen';
 import BulkRegistration from './BulkRegistration';
 
-export default function BulkModule({ onOpGenerated }) {
+export default function BulkModule({ opDepartments = [], onOpGenerated }) {
   const [bulkTab, setBulkTab] = useState('bulkOp');
 
   return (
@@ -23,7 +23,9 @@ export default function BulkModule({ onOpGenerated }) {
         </button>
       </div>
 
-      {bulkTab === 'bulkOp' && <BulkRegistration onGenerated={onOpGenerated} />}
+      {bulkTab === 'bulkOp' && (
+        <BulkRegistration opDepartments={opDepartments} onGenerated={onOpGenerated} />
+      )}
       {bulkTab === 'bulkIp' && <BulkIpRegistrationScreen />}
     </div>
   );

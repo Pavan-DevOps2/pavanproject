@@ -19,10 +19,11 @@ import {
   dischargeIpPatient,
   getIpBedStatus,
   getIpManagementOverview,
+  getOpDepartments,
   lookupOpForIp,
   searchIpAdmissions
 } from './api';
-import { doctorsBySpecialization, extractErrorMessage } from './opUtils';
+import { buildDoctorsMap, extractErrorMessage } from './opUtils';
 
 const ADMISSION_TYPES = ['NORMAL', 'EMERGENCY', 'MLC', 'DAYCARE', 'NEWBORN'];
 const IP_FEE_TYPES = ['CASH', 'CREDIT', 'INSURANCE', 'FREE'];
@@ -79,6 +80,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
   const [opMatches, setOpMatches] = useState([]);
   const [bedData, setBedData] = useState({ wards: [], beds: [] });
   const [departments, setDepartments] = useState([]);
+  const [opDepartments, setOpDepartments] = useState([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [admittedRecord, setAdmittedRecord] = useState(null);
@@ -93,6 +95,9 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
       .catch(() => {});
     getIpManagementOverview()
       .then(({ data }) => setDepartments((data.departments || []).map(d => d.name)))
+      .catch(() => {});
+    getOpDepartments()
+      .then(({ data }) => setOpDepartments(data || []))
       .catch(() => {});
   };
 
@@ -112,18 +117,19 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
   }, [preselectedBed]);
 
   const wardNames = useMemo(() => (bedData.wards || []).map(w => w.wardName), [bedData.wards]);
+  const doctorsMap = useMemo(() => buildDoctorsMap(opDepartments), [opDepartments]);
 
   const specializationOptions = useMemo(() => {
-    const merged = new Set([...Object.keys(doctorsBySpecialization), ...departments]);
+    const merged = new Set([...opDepartments.map(d => d.name), ...departments]);
     return Array.from(merged);
-  }, [departments]);
+  }, [opDepartments, departments]);
 
   const doctorOptions = useMemo(() => {
-    if (doctorsBySpecialization[form.specialization]) {
-      return doctorsBySpecialization[form.specialization];
+    if (doctorsMap[form.specialization]?.length) {
+      return doctorsMap[form.specialization];
     }
-    return ['Dr. On Duty', ...Object.values(doctorsBySpecialization).flat()];
-  }, [form.specialization]);
+    return ['Dr. On Duty', ...Array.from(new Set(Object.values(doctorsMap).flat()))];
+  }, [form.specialization, doctorsMap]);
 
   const availableBedsForWard = useMemo(() => {
     const inWard = (bedData.beds || []).filter(
@@ -191,8 +197,8 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
         next.bedNumber = '';
       } else if (name === 'specialization') {
         next.subDepartment = value;
-        const docs = doctorsBySpecialization[value] || [];
-        if (!docs.includes(next.doctor)) {
+        const docs = doctorsMap[value] || [];
+        if (docs.length && !docs.includes(next.doctor)) {
           next.doctor = '';
         }
       }

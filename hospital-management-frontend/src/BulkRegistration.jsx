@@ -11,19 +11,18 @@ import {
   UserPlus,
   Users
 } from 'lucide-react';
-import { generateBulkPatients, getBulkPoolSummary } from './api';
-import { doctorsBySpecialization, extractErrorMessage } from './opUtils';
+import { generateBulkPatients, getBulkPoolSummary, getOpDepartments } from './api';
+import { extractErrorMessage, formatAgeRange } from './opUtils';
 
-const SPECIALIZATIONS = Object.keys(doctorsBySpecialization);
-
-const createInitialCounts = () =>
-  SPECIALIZATIONS.reduce((acc, spec) => {
-    acc[spec] = { newMaleCount: 0, newFemaleCount: 0, oldMaleCount: 0, oldFemaleCount: 0 };
+const createCountsForDepts = depts =>
+  depts.reduce((acc, dept) => {
+    acc[dept.name] = { newMaleCount: 0, newFemaleCount: 0, oldMaleCount: 0, oldFemaleCount: 0 };
     return acc;
   }, {});
 
-export default function BulkRegistration({ onGenerated }) {
-  const [counts, setCounts] = useState(createInitialCounts);
+export default function BulkRegistration({ opDepartments: propDepts = [], onGenerated }) {
+  const [departments, setDepartments] = useState(propDepts);
+  const [counts, setCounts] = useState(() => createCountsForDepts(propDepts));
   const [poolInfo, setPoolInfo] = useState({
     poolCount: 0,
     systemPatientCount: 0,
@@ -42,6 +41,27 @@ export default function BulkRegistration({ onGenerated }) {
   };
 
   useEffect(() => {
+    if (propDepts.length > 0) {
+      setDepartments(propDepts);
+      setCounts(prev => {
+        const next = createCountsForDepts(propDepts);
+        for (const dept of propDepts) {
+          if (prev[dept.name]) next[dept.name] = prev[dept.name];
+        }
+        return next;
+      });
+    } else {
+      getOpDepartments()
+        .then(({ data }) => {
+          const list = data || [];
+          setDepartments(list);
+          setCounts(createCountsForDepts(list));
+        })
+        .catch(() => {});
+    }
+  }, [propDepts]);
+
+  useEffect(() => {
     loadPool();
   }, []);
 
@@ -53,14 +73,14 @@ export default function BulkRegistration({ onGenerated }) {
     }));
   };
 
-  const totalNewMale = SPECIALIZATIONS.reduce((s, spec) => s + (counts[spec]?.newMaleCount || 0), 0);
-  const totalNewFemale = SPECIALIZATIONS.reduce((s, spec) => s + (counts[spec]?.newFemaleCount || 0), 0);
-  const totalOldMale = SPECIALIZATIONS.reduce((s, spec) => s + (counts[spec]?.oldMaleCount || 0), 0);
-  const totalOldFemale = SPECIALIZATIONS.reduce((s, spec) => s + (counts[spec]?.oldFemaleCount || 0), 0);
+  const totalNewMale = departments.reduce((s, d) => s + (counts[d.name]?.newMaleCount || 0), 0);
+  const totalNewFemale = departments.reduce((s, d) => s + (counts[d.name]?.newFemaleCount || 0), 0);
+  const totalOldMale = departments.reduce((s, d) => s + (counts[d.name]?.oldMaleCount || 0), 0);
+  const totalOldFemale = departments.reduce((s, d) => s + (counts[d.name]?.oldFemaleCount || 0), 0);
   const grandTotal = totalNewMale + totalNewFemale + totalOldMale + totalOldFemale;
 
   const handleClear = () => {
-    setCounts(createInitialCounts());
+    setCounts(createCountsForDepts(departments));
     setNotice('');
   };
 
@@ -74,12 +94,12 @@ export default function BulkRegistration({ onGenerated }) {
     setNotice('');
     try {
       const payload = {
-        items: SPECIALIZATIONS.map(spec => ({
-          specialization: spec,
-          newMaleCount: counts[spec]?.newMaleCount || 0,
-          newFemaleCount: counts[spec]?.newFemaleCount || 0,
-          oldMaleCount: counts[spec]?.oldMaleCount || 0,
-          oldFemaleCount: counts[spec]?.oldFemaleCount || 0
+        items: departments.map(d => ({
+          specialization: d.name,
+          newMaleCount: counts[d.name]?.newMaleCount || 0,
+          newFemaleCount: counts[d.name]?.newFemaleCount || 0,
+          oldMaleCount: counts[d.name]?.oldMaleCount || 0,
+          oldFemaleCount: counts[d.name]?.oldFemaleCount || 0
         }))
       };
       const { data } = await generateBulkPatients(payload);
@@ -178,7 +198,8 @@ export default function BulkRegistration({ onGenerated }) {
                 </tr>
               </thead>
               <tbody>
-                {SPECIALIZATIONS.map(spec => {
+                {departments.map(dept => {
+                  const spec = dept.name;
                   const row = counts[spec] || {
                     newMaleCount: 0,
                     newFemaleCount: 0,
@@ -188,16 +209,16 @@ export default function BulkRegistration({ onGenerated }) {
                   const rowTotal =
                     row.newMaleCount + row.newFemaleCount + row.oldMaleCount + row.oldFemaleCount;
                   return (
-                    <tr key={spec}>
+                    <tr key={dept.id || spec}>
                       <td>
                         <b>{spec}</b>
-                        {spec === 'Pediatrics' && (
-                          <small className="doc-list">Age limit: up to 14 years</small>
+                        {formatAgeRange(dept) && (
+                          <small className="doc-list">Age limit: {formatAgeRange(dept)}</small>
                         )}
                       </td>
                       <td>
                         <small className="doc-list">
-                          {(doctorsBySpecialization[spec] || []).join(', ')}
+                          {(dept.doctors || []).length > 0 ? dept.doctors.join(', ') : 'Dr. On Duty'}
                         </small>
                       </td>
                       <td>
