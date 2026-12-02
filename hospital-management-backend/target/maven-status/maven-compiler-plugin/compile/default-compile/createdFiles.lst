@@ -1,5 +1,6 @@
 com\hospital\management\dto\LabReferenceRangeResponse.class
 com\hospital\management\dto\ConsultationSummaryRow.class
+com\hospital\management\dto\LabOperationReportResponse.class
 com\hospital\management\entity\IpBedTransfer.class
 com\hospital\management\repository\AddressRepository.class
 com\hospital\management\dto\ConsultationResponse.class
@@ -46,6 +47,7 @@ com\hospital\management\dto\BulkGenerationRequest$SpecializationCount.class
 com\hospital\management\service\ReportService.class
 com\hospital\management\service\BillingSeedService.class
 com\hospital\management\service\ServiceMasterService.class
+com\hospital\management\controller\LabReportController.class
 com\hospital\management\repository\ServiceMasterRepository.class
 com\hospital\management\dto\PatientRequest.class
 com\hospital\management\dto\PatientResponse.class
@@ -56,7 +58,9 @@ com\hospital\management\dto\LabVerifyTestRequest.class
 com\hospital\management\controller\BulkInvestigationController.class
 com\hospital\management\controller\OpBillingController.class
 com\hospital\management\dto\BulkInvestigationSummaryResponse$InvestigationOption.class
+com\hospital\management\dto\LabOperationReportResponse$LabReportItemRow.class
 com\hospital\management\dto\LabResultEntryRequest$ResultValueItem.class
+com\hospital\management\service\LabReportService$SummaryAcc.class
 com\hospital\management\dto\BedStatusResponse.class
 com\hospital\management\dto\LabOrderResponse$LabOrderTestDto.class
 com\hospital\management\repository\LabTestParameterRepository.class
@@ -145,6 +149,7 @@ com\hospital\management\repository\IpBedTransferRepository.class
 com\hospital\management\dto\BulkInvestigationGenerateRequest.class
 com\hospital\management\dto\ServiceMasterRequest.class
 com\hospital\management\dto\OpBillingReportResponse$OpBillingSummaryRow.class
+com\hospital\management\service\LabReportService.class
 com\hospital\management\service\BillingReportService$IpGroupAcc.class
 com\hospital\management\dto\BulkInvestigationGenerateResponse.class
 com\hospital\management\entity\OpConsultation.class
@@ -168,6 +173,7 @@ com\hospital\management\service\IpManagementService.class
 com\hospital\management\service\BillingSeedService$1SvcSeed.class
 com\hospital\management\HospitalApplication.class
 com\hospital\management\dto\BulkGenerationResponse.class
+com\hospital\management\dto\LabOperationReportResponse$LabReportSummaryRow.class
 com\hospital\management\controller\IpAdmissionController.class
 com\hospital\management\dto\RegistrationReportResponse.class
 com\hospital\management\controller\IpManagementController.class

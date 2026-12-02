@@ -11,6 +11,7 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\LabDepartmentController.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\LabOrderController.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\LabParameterController.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\LabReportController.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\LabReportTemplateController.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\LabSampleTypeController.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\LabTestController.java
@@ -49,6 +50,7 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\IpTransferResponse.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\LabDepartmentRequest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\LabDepartmentResponse.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\LabOperationReportResponse.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\LabOrderCreateRequest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\LabOrderResponse.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\LabPageResponse.java
@@ -162,6 +164,7 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\LabMasterSeedService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\LabOrderService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\LabParameterService.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\LabReportService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\LabReportTemplateService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\LabSampleTypeService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\LabTestService.java

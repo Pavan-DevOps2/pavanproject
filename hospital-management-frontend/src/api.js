@@ -163,3 +163,4 @@ export const enterLabResults = (orderTestId, data) =>
   api.post(`/lab/orders/tests/${orderTestId}/results`, data);
 export const verifyLabTest = (orderTestId, data) =>
   api.post(`/lab/orders/tests/${orderTestId}/verify`, data);
+export const fetchLabReport = (params = {}) => api.get('/reports/lab', { params });

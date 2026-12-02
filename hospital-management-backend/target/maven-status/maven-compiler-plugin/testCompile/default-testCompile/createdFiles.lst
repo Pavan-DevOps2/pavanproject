@@ -5,6 +5,7 @@ com\hospital\management\service\IpManagementServiceTest.class
 com\hospital\management\service\ReportServiceTest.class
 com\hospital\management\service\AddressServiceTest.class
 com\hospital\management\service\BulkInvestigationServiceTest.class
+com\hospital\management\service\LabReportServiceTest.class
 com\hospital\management\controller\IpAdmissionControllerTest.class
 com\hospital\management\controller\OpDepartmentControllerTest.class
 com\hospital\management\service\OpDepartmentServiceTest.class

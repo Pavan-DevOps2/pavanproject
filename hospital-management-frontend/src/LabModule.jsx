@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  BarChart3,
   BedDouble,
   Building2,
   FileCheck2,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import LabDepartmentMaster from './LabDepartmentMaster';
 import LabEncounterWorkbench from './LabEncounterWorkbench';
+import LabReportsScreen from './LabReportsScreen';
 import LabReportTemplateMaster from './LabReportTemplateMaster';
 import LabSampleTypeMaster from './LabSampleTypeMaster';
 import LabTestMaster from './LabTestMaster';
@@ -52,6 +54,20 @@ export default function LabModule() {
         </button>
         <button
           type="button"
+          className={section === 'opReport' ? 'selected' : ''}
+          onClick={() => setSection('opReport')}
+        >
+          <BarChart3 size={16} /> OP Lab Report
+        </button>
+        <button
+          type="button"
+          className={section === 'ipReport' ? 'selected' : ''}
+          onClick={() => setSection('ipReport')}
+        >
+          <BarChart3 size={16} /> IP Lab Report
+        </button>
+        <button
+          type="button"
           className={section === 'masters' ? 'selected' : ''}
           onClick={() => setSection('masters')}
         >
@@ -61,6 +77,8 @@ export default function LabModule() {
 
       {section === 'opLab' && <LabEncounterWorkbench encounterType="OP" />}
       {section === 'ipLab' && <LabEncounterWorkbench encounterType="IP" />}
+      {section === 'opReport' && <LabReportsScreen key="op-lab-report" scope="OP" />}
+      {section === 'ipReport' && <LabReportsScreen key="ip-lab-report" scope="IP" />}
 
       {section === 'masters' && (
         <div>
