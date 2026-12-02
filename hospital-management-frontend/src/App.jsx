@@ -17,7 +17,7 @@ import {
   Users
 } from 'lucide-react';
 import { fetchRegistrationReport, registerPatient, searchPatients } from './api';
-import BulkRegistration from './BulkRegistration';
+import BulkModule from './BulkModule';
 import IpModule from './IpModule';
 import OldRegistration from './OldRegistration';
 import Reports from './Reports';
@@ -94,9 +94,9 @@ const pageMeta = {
     subtitle: 'View total patient registrations including new and old OP visits.'
   },
   bulk: {
-    crumb: 'Bulk Registration',
+    crumb: 'Bulk OP & IP',
     title: 'Bulk Patient Registration',
-    subtitle: 'Generate random New and Old patients per specialization from the 100-patient DB pool.'
+    subtitle: 'Generate bulk OP registrations from the DB pool and admit eligible Bulk OP patients into IP wards.'
   },
   ip: {
     crumb: 'Admissions Module',
@@ -255,12 +255,6 @@ function App() {
           <UserCheck size={18} /> Old Registration
         </button>
         <button
-          className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
-          onClick={() => setTab('bulk')}
-        >
-          <Layers size={18} /> Bulk Registration
-        </button>
-        <button
           className={`nav-item ${tab === 'reports' ? 'active' : ''}`}
           onClick={() => setTab('reports')}
         >
@@ -271,6 +265,12 @@ function App() {
           onClick={() => setTab('ip')}
         >
           <Users size={18} /> IP Registration
+        </button>
+        <button
+          className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
+          onClick={() => setTab('bulk')}
+        >
+          <Layers size={18} /> Bulk Registration
         </button>
         <button className="nav-item">
           <CalendarDays size={18} /> Operation Theatre
@@ -295,7 +295,9 @@ function App() {
           <div>
             <span className="crumb">Hospital Management</span>
             <span className="slash"> / </span>
-            <span className="crumb">{tab === 'ip' ? 'IP Registration' : 'OP Registration'}</span>
+            <span className="crumb">
+              {tab === 'ip' ? 'IP Registration' : tab === 'bulk' ? 'Bulk Registration' : 'OP Registration'}
+            </span>
             <span className="slash"> / </span>
             <b>{meta.crumb}</b>
           </div>
@@ -315,7 +317,11 @@ function App() {
           <div className="page-heading">
             <div>
               <div className="eyebrow">
-                {tab === 'ip' ? 'INPATIENT DEPARTMENT' : 'OUTPATIENT DEPARTMENT'}
+                {tab === 'ip'
+                  ? 'INPATIENT DEPARTMENT'
+                  : tab === 'bulk'
+                    ? 'BULK OPERATIONS'
+                    : 'OUTPATIENT DEPARTMENT'}
               </div>
               <h1>{meta.title}</h1>
               <p>{meta.subtitle}</p>
@@ -337,7 +343,7 @@ function App() {
             </div>
           </div>
 
-          {tab !== 'ip' && (
+          {tab !== 'ip' && tab !== 'bulk' && (
             <div className="stats">
               <div className="stat">
                 <div className="stat-icon blue">
@@ -369,7 +375,7 @@ function App() {
             </div>
           )}
 
-          {tab !== 'ip' && (
+          {tab !== 'ip' && tab !== 'bulk' && (
             <div className="tabs">
               <button className={tab === 'register' ? 'selected' : ''} onClick={() => setTab('register')}>
                 <UserPlus size={16} /> New Registration
@@ -382,9 +388,6 @@ function App() {
               </button>
               <button className={tab === 'search' ? 'selected' : ''} onClick={() => setTab('search')}>
                 <Search size={16} /> Search Patient
-              </button>
-              <button className={tab === 'bulk' ? 'selected' : ''} onClick={() => setTab('bulk')}>
-                <Layers size={16} /> Bulk Registration
               </button>
               <button className={tab === 'reports' ? 'selected' : ''} onClick={() => setTab('reports')}>
                 <BarChart3 size={16} /> Reports
@@ -573,7 +576,7 @@ function App() {
             />
           )}
 
-          {tab === 'bulk' && <BulkRegistration onGenerated={() => refreshCounts()} />}
+          {tab === 'bulk' && <BulkModule onOpGenerated={() => refreshCounts()} />}
 
           {tab === 'reports' && <Reports />}
 
