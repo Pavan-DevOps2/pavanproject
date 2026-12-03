@@ -20,6 +20,7 @@ import {
   updateOpDepartment,
   updateOpDoctorSchedule
 } from './api';
+import CascadeField, { uniqueSorted } from './CascadeField';
 import {
   ROSTER_DAY_OPTIONS,
   WEEK_DAYS,
@@ -50,12 +51,14 @@ export default function OpDepartmentManager({ onChanged }) {
   const [departments, setDepartments] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
+  const [customSpecMode, setCustomSpecMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
 
   const [schedules, setSchedules] = useState([]);
   const [rosterForm, setRosterForm] = useState(emptyRosterForm);
+  const [rosterCustom, setRosterCustom] = useState({ doctorName: false, unitName: false });
   const [editingRosterId, setEditingRosterId] = useState(null);
   const [rosterBusy, setRosterBusy] = useState(false);
   const [rosterNotice, setRosterNotice] = useState('');
@@ -97,6 +100,7 @@ export default function OpDepartmentManager({ onChanged }) {
   const resetForm = () => {
     setForm(emptyForm);
     setEditingId(null);
+    setCustomSpecMode(false);
   };
 
   const handleSubmit = async e => {
@@ -143,6 +147,7 @@ export default function OpDepartmentManager({ onChanged }) {
 
   const startEdit = dept => {
     setEditingId(dept.id);
+    setCustomSpecMode(false);
     setForm({
       name: dept.name || '',
       code: dept.code || '',
@@ -174,6 +179,7 @@ export default function OpDepartmentManager({ onChanged }) {
       ...emptyRosterForm,
       departmentId: firstActive ? String(firstActive.id) : ''
     });
+    setRosterCustom({ doctorName: false, unitName: false });
     setEditingRosterId(null);
   };
 
@@ -274,19 +280,18 @@ export default function OpDepartmentManager({ onChanged }) {
     }
   };
 
-  const selectedRosterDept = departments.find(d => String(d.id) === String(rosterForm.departmentId));
-  const deptDoctorSuggestions = Array.from(
-    new Set([
-      ...(selectedRosterDept?.doctors || []),
-      ...schedules
-        .filter(s => String(s.departmentId) === String(rosterForm.departmentId))
-        .map(s => s.doctorName)
-    ])
-  ).filter(Boolean);
+  const specializationOptions = uniqueSorted(departments.map(d => d.name));
 
-  const unitSuggestions = Array.from(
-    new Set(schedules.map(s => s.unitName).filter(Boolean))
-  );
+  const selectedRosterDept = departments.find(d => String(d.id) === String(rosterForm.departmentId));
+  const deptDoctorSuggestions = uniqueSorted([
+    ...(selectedRosterDept?.doctors || []),
+    ...schedules
+      .filter(s => String(s.departmentId) === String(rosterForm.departmentId))
+      .map(s => s.doctorName),
+    ...schedules.map(s => s.doctorName)
+  ]);
+
+  const unitSuggestions = uniqueSorted(schedules.map(s => s.unitName));
 
   const filteredSchedules = schedules.filter(s => {
     if (rosterFilterDept && String(s.departmentId) !== String(rosterFilterDept)) return false;
@@ -314,17 +319,38 @@ export default function OpDepartmentManager({ onChanged }) {
 
         <form onSubmit={handleSubmit}>
           <div className="form-grid">
-            <div className="field">
-              <label>
-                Specialization Name<b> *</b>
-              </label>
-              <input
-                value={form.name}
-                onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-                placeholder="e.g. Dermatology"
-                required
-              />
-            </div>
+            <CascadeField
+              label="Specialization Name"
+              required
+              newActionLabel="+ New Specialization"
+              value={form.name}
+              options={specializationOptions}
+              isCustom={customSpecMode}
+              placeholder="e.g. Dermatology"
+              onEnterCustomMode={() => {
+                setEditingId(null);
+                setCustomSpecMode(true);
+                setForm({ ...emptyForm });
+              }}
+              onExitCustomMode={() => {
+                setCustomSpecMode(false);
+                setEditingId(null);
+                setForm({ ...emptyForm });
+              }}
+              onSelectExisting={val => {
+                setCustomSpecMode(false);
+                const match = departments.find(
+                  d => (d.name || '').trim().toLowerCase() === (val || '').trim().toLowerCase()
+                );
+                if (match) {
+                  startEdit(match);
+                } else {
+                  setEditingId(null);
+                  setForm(f => ({ ...f, name: val }));
+                }
+              }}
+              onCustomChange={val => setForm(f => ({ ...f, name: val }))}
+            />
             <div className="field">
               <label>Department Code</label>
               <input
@@ -496,45 +522,51 @@ export default function OpDepartmentManager({ onChanged }) {
               </select>
             </div>
 
-            <div className="field">
-              <label>
-                Doctor Name<b> *</b>
-              </label>
-              <input
-                required
-                list="roster-doctor-suggestions"
-                value={rosterForm.doctorName}
-                onChange={e =>
-                  setRosterForm(prev => ({ ...prev, doctorName: e.target.value }))
-                }
-                placeholder="e.g. Dr. Sangeetha"
-              />
-              <datalist id="roster-doctor-suggestions">
-                {deptDoctorSuggestions.map(doc => (
-                  <option key={doc} value={doc} />
-                ))}
-              </datalist>
-            </div>
+            <CascadeField
+              label="Doctor Name"
+              required
+              newActionLabel="+ New Doctor"
+              value={rosterForm.doctorName}
+              options={deptDoctorSuggestions}
+              isCustom={rosterCustom.doctorName}
+              placeholder="e.g. Dr. Sangeetha"
+              onEnterCustomMode={() => {
+                setRosterCustom(p => ({ ...p, doctorName: true }));
+                setRosterForm(prev => ({ ...prev, doctorName: '' }));
+              }}
+              onExitCustomMode={() => {
+                setRosterCustom(p => ({ ...p, doctorName: false }));
+                setRosterForm(prev => ({ ...prev, doctorName: '' }));
+              }}
+              onSelectExisting={val => {
+                setRosterCustom(p => ({ ...p, doctorName: false }));
+                setRosterForm(prev => ({ ...prev, doctorName: val }));
+              }}
+              onCustomChange={val => setRosterForm(prev => ({ ...prev, doctorName: val }))}
+            />
 
-            <div className="field">
-              <label>
-                Unit<b> *</b>
-              </label>
-              <input
-                required
-                list="roster-unit-suggestions"
-                value={rosterForm.unitName}
-                onChange={e =>
-                  setRosterForm(prev => ({ ...prev, unitName: e.target.value }))
-                }
-                placeholder="e.g. Unit-1"
-              />
-              <datalist id="roster-unit-suggestions">
-                {unitSuggestions.map(u => (
-                  <option key={u} value={u} />
-                ))}
-              </datalist>
-            </div>
+            <CascadeField
+              label="Unit"
+              required
+              newActionLabel="+ New Unit"
+              value={rosterForm.unitName}
+              options={unitSuggestions}
+              isCustom={rosterCustom.unitName}
+              placeholder="e.g. Unit-1"
+              onEnterCustomMode={() => {
+                setRosterCustom(p => ({ ...p, unitName: true }));
+                setRosterForm(prev => ({ ...prev, unitName: '' }));
+              }}
+              onExitCustomMode={() => {
+                setRosterCustom(p => ({ ...p, unitName: false }));
+                setRosterForm(prev => ({ ...prev, unitName: '' }));
+              }}
+              onSelectExisting={val => {
+                setRosterCustom(p => ({ ...p, unitName: false }));
+                setRosterForm(prev => ({ ...prev, unitName: val }));
+              }}
+              onCustomChange={val => setRosterForm(prev => ({ ...prev, unitName: val }))}
+            />
 
             <div className="field">
               <label>Con. Fee (₹)</label>
@@ -687,6 +719,7 @@ export default function OpDepartmentManager({ onChanged }) {
                         className="btn outline btn-sm"
                         onClick={() => {
                           setEditingRosterId(s.id);
+                          setRosterCustom({ doctorName: false, unitName: false });
                           setRosterForm({
                             departmentId: String(s.departmentId),
                             doctorName: s.doctorName,
