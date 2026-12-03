@@ -202,6 +202,7 @@ export const toggleLabTestReportMappingStatus = id =>
 
 // OP & IP Billing + Service Tariffs
 export const getBillingCategories = () => api.get('/billing/services/categories');
+export const getBillingFeeTypes = () => api.get('/billing/services/fee-types');
 export const getBillingServices = (params = {}) => api.get('/billing/services', { params });
 export const createBillingService = data => api.post('/billing/services', data);
 export const updateBillingService = (id, data) => api.put(`/billing/services/${id}`, data);

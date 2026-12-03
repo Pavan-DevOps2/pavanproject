@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.hospital.management.controller.BillingControllersTest
 -------------------------------------------------------------------------------
-Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.093 s -- in com.hospital.management.controller.BillingControllersTest
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.313 s -- in com.hospital.management.controller.BillingControllersTest

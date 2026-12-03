@@ -3,18 +3,22 @@ import { Edit3, PlusCircle, Power, RefreshCw, RotateCcw, Search, Tags } from 'lu
 import {
   createBillingService,
   getBillingCategories,
+  getBillingFeeTypes,
   getBillingServices,
+  getOpDoctorSchedules,
   syncLabTestsToBilling,
   toggleBillingServiceStatus,
   updateBillingService
 } from './api';
+import CascadeField, { uniqueSorted } from './CascadeField';
 import PaginationBar from './PaginationBar';
-import { extractErrorMessage, formatMoney } from './opUtils';
+import { extractErrorMessage, feeTypes as defaultFeeTypes, formatMoney } from './opUtils';
 
 const emptyForm = {
   code: '',
   name: '',
   categoryId: '',
+  feeType: 'Cash',
   opRate: '',
   ipGeneralRate: '',
   ipSpecialRate: '',
@@ -25,12 +29,15 @@ const emptyForm = {
 
 export default function ServiceTariffMaster() {
   const [categories, setCategories] = useState([]);
+  const [feeTypeOptions, setFeeTypeOptions] = useState(defaultFeeTypes);
+  const [customFeeType, setCustomFeeType] = useState(false);
   const [rows, setRows] = useState([]);
   const [totalItems, setTotalItems] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [feeTypeFilter, setFeeTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
@@ -44,13 +51,15 @@ export default function ServiceTariffMaster() {
     nextSize = pageSize,
     nextSearch = search,
     nextCat = categoryFilter,
-    nextStatus = statusFilter
+    nextStatus = statusFilter,
+    nextFeeType = feeTypeFilter
   ) => {
     setLoading(true);
     try {
       const params = { page: nextPage - 1, size: nextSize };
       if (nextSearch.trim()) params.search = nextSearch.trim();
       if (nextCat) params.categoryId = nextCat;
+      if (nextFeeType) params.feeType = nextFeeType;
       if (nextStatus === 'ACTIVE') params.active = true;
       if (nextStatus === 'INACTIVE') params.active = false;
       const { data } = await getBillingServices(params);
@@ -64,15 +73,30 @@ export default function ServiceTariffMaster() {
     }
   };
 
+  const loadMetaOptions = () => {
+    Promise.all([
+      getBillingCategories().catch(() => ({ data: [] })),
+      getBillingFeeTypes().catch(() => ({ data: [] })),
+      getOpDoctorSchedules({ includeInactive: true }).catch(() => ({ data: [] }))
+    ]).then(([catRes, feeRes, schedRes]) => {
+      const cats = catRes.data || [];
+      setCategories(cats);
+      if (cats.length && !form.categoryId) {
+        setForm(f => ({ ...f, categoryId: String(cats[0].id) }));
+      }
+      const combinedFees = uniqueSorted([
+        ...defaultFeeTypes,
+        ...(feeRes.data || []),
+        ...((schedRes.data || []).map(s => s.feeType))
+      ]);
+      if (combinedFees.length) {
+        setFeeTypeOptions(combinedFees);
+      }
+    });
+  };
+
   useEffect(() => {
-    getBillingCategories()
-      .then(({ data }) => {
-        setCategories(data || []);
-        if (data?.length && !form.categoryId) {
-          setForm(f => ({ ...f, categoryId: String(data[0].id) }));
-        }
-      })
-      .catch(() => {});
+    loadMetaOptions();
   }, []);
 
   useEffect(() => {
@@ -81,14 +105,15 @@ export default function ServiceTariffMaster() {
 
   const resetForm = () => {
     setEditingId(null);
+    setCustomFeeType(false);
     setForm({ ...emptyForm, categoryId: categories[0] ? String(categories[0].id) : '' });
   };
 
   const handleSubmit = async e => {
     e.preventDefault();
-    if (!form.code.trim() || !form.name.trim() || !form.categoryId) {
+    if (!form.code.trim() || !form.name.trim() || !form.categoryId || !form.feeType.trim()) {
       setIsSuccess(false);
-      setNotice('Service code, name, and category are required.');
+      setNotice('Service code, name, category, and fee type are required.');
       return;
     }
     setBusy(true);
@@ -98,6 +123,7 @@ export default function ServiceTariffMaster() {
         code: form.code.trim().toUpperCase(),
         name: form.name.trim(),
         categoryId: Number(form.categoryId),
+        feeType: form.feeType.trim(),
         opRate: Number(form.opRate || 0),
         ipGeneralRate: Number(form.ipGeneralRate || form.opRate || 0),
         ipSpecialRate: Number(form.ipSpecialRate || form.ipGeneralRate || form.opRate || 0),
@@ -107,15 +133,16 @@ export default function ServiceTariffMaster() {
       };
       if (editingId) {
         await updateBillingService(editingId, payload);
-        setNotice(`Service "${payload.name}" updated.`);
+        setNotice(`Service "${payload.name}" (${payload.feeType}) updated.`);
       } else {
         await createBillingService(payload);
-        setNotice(`Service "${payload.name}" created.`);
+        setNotice(`Service "${payload.name}" (${payload.feeType}) created.`);
       }
       setIsSuccess(true);
       resetForm();
       setPage(1);
-      loadServices(1, pageSize, search, categoryFilter, statusFilter);
+      loadMetaOptions();
+      loadServices(1, pageSize, search, categoryFilter, statusFilter, feeTypeFilter);
     } catch (err) {
       setIsSuccess(false);
       setNotice(extractErrorMessage(err, 'Failed to save service tariff.'));
@@ -192,6 +219,32 @@ export default function ServiceTariffMaster() {
                 ))}
               </select>
             </div>
+            <CascadeField
+              label="Fee Type"
+              required
+              newActionLabel="+ New Fee Type"
+              value={form.feeType}
+              options={feeTypeOptions}
+              isCustom={customFeeType}
+              placeholder="e.g. Emergency / VIP / Corporate"
+              onEnterCustomMode={() => {
+                setCustomFeeType(true);
+                setForm(f => ({ ...f, feeType: '' }));
+              }}
+              onExitCustomMode={() => {
+                setCustomFeeType(false);
+                setForm(f => ({ ...f, feeType: 'Cash' }));
+              }}
+              onSelectExisting={val => {
+                setCustomFeeType(false);
+                setForm(f =>
+                  val.toLowerCase() === 'free'
+                    ? { ...f, feeType: val, opRate: '0', ipGeneralRate: '0', ipSpecialRate: '0', ipIcuRate: '0' }
+                    : { ...f, feeType: val }
+                );
+              }}
+              onCustomChange={val => setForm(f => ({ ...f, feeType: val }))}
+            />
             <div className="field">
               <label>OP Rate (₹) <b>*</b></label>
               <input
@@ -267,7 +320,7 @@ export default function ServiceTariffMaster() {
           onSubmit={e => {
             e.preventDefault();
             setPage(1);
-            loadServices(1, pageSize, search, categoryFilter, statusFilter);
+            loadServices(1, pageSize, search, categoryFilter, statusFilter, feeTypeFilter);
           }}
         >
           <input
@@ -281,9 +334,9 @@ export default function ServiceTariffMaster() {
               const next = e.target.value;
               setCategoryFilter(next);
               setPage(1);
-              loadServices(1, pageSize, search, next, statusFilter);
+              loadServices(1, pageSize, search, next, statusFilter, feeTypeFilter);
             }}
-            style={{ maxWidth: 200 }}
+            style={{ maxWidth: 190 }}
           >
             <option value="">All Categories</option>
             {categories.map(c => (
@@ -293,12 +346,29 @@ export default function ServiceTariffMaster() {
             ))}
           </select>
           <select
+            value={feeTypeFilter}
+            onChange={e => {
+              const next = e.target.value;
+              setFeeTypeFilter(next);
+              setPage(1);
+              loadServices(1, pageSize, search, categoryFilter, statusFilter, next);
+            }}
+            style={{ maxWidth: 150 }}
+          >
+            <option value="">All Fee Types</option>
+            {feeTypeOptions.map(ft => (
+              <option key={ft} value={ft}>
+                {ft}
+              </option>
+            ))}
+          </select>
+          <select
             value={statusFilter}
             onChange={e => {
               const next = e.target.value;
               setStatusFilter(next);
               setPage(1);
-              loadServices(1, pageSize, search, categoryFilter, next);
+              loadServices(1, pageSize, search, categoryFilter, next, feeTypeFilter);
             }}
             style={{ maxWidth: 140 }}
           >
@@ -320,6 +390,7 @@ export default function ServiceTariffMaster() {
                     <th>Code</th>
                     <th>Service Name</th>
                     <th>Category</th>
+                    <th>Fee Type</th>
                     <th>OP Rate</th>
                     <th>IP General</th>
                     <th>IP Special</th>
@@ -337,6 +408,7 @@ export default function ServiceTariffMaster() {
                         {r.labTestCode && <small>Lab: {r.labTestCode}</small>}
                       </td>
                       <td>{r.categoryName}</td>
+                      <td>{r.feeType || 'Cash'}</td>
                       <td>₹{formatMoney(r.opRate)}</td>
                       <td>₹{formatMoney(r.ipGeneralRate)}</td>
                       <td>₹{formatMoney(r.ipSpecialRate)}</td>
@@ -353,10 +425,12 @@ export default function ServiceTariffMaster() {
                             className="icon-btn"
                             onClick={() => {
                               setEditingId(r.id);
+                              setCustomFeeType(false);
                               setForm({
                                 code: r.code,
                                 name: r.name,
                                 categoryId: String(r.categoryId),
+                                feeType: r.feeType || 'Cash',
                                 opRate: String(r.opRate),
                                 ipGeneralRate: String(r.ipGeneralRate),
                                 ipSpecialRate: String(r.ipSpecialRate),

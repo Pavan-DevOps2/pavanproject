@@ -54,14 +54,15 @@ class BillingControllersTest {
         ServiceMasterResponse svc = new ServiceMasterResponse(
             1L, "LAB-HEM001", "Complete Blood Count (CBC)", 2L, "LAB", "Laboratory",
             10L, "HEM001", new BigDecimal("350.00"), new BigDecimal("350.00"),
-            new BigDecimal("402.50"), new BigDecimal("455.00"), BigDecimal.ZERO, true
+            new BigDecimal("402.50"), new BigDecimal("455.00"), BigDecimal.ZERO, "Cash", true
         );
-        when(serviceMasterService.listServices(any(), any(), any(), eq(0), eq(25)))
+        when(serviceMasterService.listServices(any(), any(), any(), any(), eq(0), eq(25)))
             .thenReturn(new LabPageResponse<>(List.of(svc), 0, 25, 1, 1));
 
         mockMvc.perform(get("/api/billing/services"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.content[0].code").value("LAB-HEM001"));
+            .andExpect(jsonPath("$.content[0].code").value("LAB-HEM001"))
+            .andExpect(jsonPath("$.content[0].feeType").value("Cash"));
 
         OpBillResponse bill = new OpBillResponse(
             1L, "OPB-202612020001", 1L, "PMRN-1", "Mr Aarav Sharma", 30, "Y", "Male", "9848000001",
