@@ -34,9 +34,11 @@ public class AddressService {
 
     @Transactional
     public synchronized AddressResponse create(AddressRequest request) {
-        validateAtLeastOneField(request);
+        NormalizedAddress norm = normalizeAndCanonicalize(request, repository.findByPmrnIsNullOrderByIdDesc());
+        validateAtLeastOneField(norm);
+        ensureNoDuplicate(norm, null);
         Address addr = new Address();
-        applyFields(addr, request);
+        applyNormalized(addr, norm);
         addr.setActive(request.active() == null || request.active());
         return AddressResponse.from(repository.save(addr));
     }
@@ -45,8 +47,12 @@ public class AddressService {
     public synchronized AddressResponse update(Long id, AddressRequest request) {
         Address addr = repository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Address not found"));
-        validateAtLeastOneField(request);
-        applyFields(addr, request);
+        NormalizedAddress norm = normalizeAndCanonicalize(request, repository.findByPmrnIsNullOrderByIdDesc());
+        validateAtLeastOneField(norm);
+        if (addr.getPmrn() == null) {
+            ensureNoDuplicate(norm, id);
+        }
+        applyNormalized(addr, norm);
         if (request.active() != null) {
             addr.setActive(request.active());
         }
@@ -61,12 +67,107 @@ public class AddressService {
         return AddressResponse.from(repository.save(addr));
     }
 
-    private void validateAtLeastOneField(AddressRequest r) {
-        if (trimToNull(r.locality()) == null
-            && trimToNull(r.village()) == null
-            && trimToNull(r.mandal()) == null
-            && trimToNull(r.district()) == null
-            && trimToNull(r.pin()) == null) {
+    private record NormalizedAddress(
+        String addressLine,
+        String locality,
+        String village,
+        String mandal,
+        String district,
+        String state,
+        String country,
+        String pin,
+        String mobileNumber
+    ) {}
+
+    private NormalizedAddress normalizeAndCanonicalize(AddressRequest r, List<Address> existingMasters) {
+        String country = canonicalizeLevel(clean(r.country()), existingMasters, null, null, null, null);
+        String state = canonicalizeLevel(clean(r.state()), existingMasters, country, null, null, null);
+        String district = canonicalizeLevel(clean(r.district()), existingMasters, country, state, null, null);
+        String mandal = canonicalizeLevel(clean(r.mandal()), existingMasters, country, state, district, null);
+        String village = canonicalizeLevel(clean(r.village()), existingMasters, country, state, district, mandal);
+        String locality = clean(r.locality());
+        if (locality != null) {
+            for (Address m : existingMasters) {
+                if (same(m.getCountry(), country)
+                    && same(m.getState(), state)
+                    && same(m.getDistrict(), district)
+                    && same(m.getMandal(), mandal)
+                    && same(m.getVillage(), village)
+                    && m.getLocality() != null
+                    && m.getLocality().equalsIgnoreCase(locality)) {
+                    locality = m.getLocality();
+                    break;
+                }
+            }
+        }
+        return new NormalizedAddress(
+            clean(r.addressLine()),
+            locality,
+            village,
+            mandal,
+            district,
+            state,
+            country,
+            clean(r.pin()),
+            clean(r.mobileNumber())
+        );
+    }
+
+    private String canonicalizeLevel(
+        String value,
+        List<Address> existingMasters,
+        String countryFilter,
+        String stateFilter,
+        String districtFilter,
+        String mandalFilter
+    ) {
+        if (value == null) return null;
+        for (Address m : existingMasters) {
+            if (countryFilter != null && !same(m.getCountry(), countryFilter)) continue;
+            if (stateFilter != null && !same(m.getState(), stateFilter)) continue;
+            if (districtFilter != null && !same(m.getDistrict(), districtFilter)) continue;
+            if (mandalFilter != null && !same(m.getMandal(), mandalFilter)) continue;
+
+            String candidate;
+            if (countryFilter == null) candidate = m.getCountry();
+            else if (stateFilter == null) candidate = m.getState();
+            else if (districtFilter == null) candidate = m.getDistrict();
+            else if (mandalFilter == null) candidate = m.getMandal();
+            else candidate = m.getVillage();
+
+            if (candidate != null && candidate.equalsIgnoreCase(value)) {
+                return candidate;
+            }
+        }
+        return value;
+    }
+
+    private void ensureNoDuplicate(NormalizedAddress norm, Long excludeId) {
+        List<Address> masters = repository.findByPmrnIsNullOrderByIdDesc();
+        boolean exists = masters.stream().anyMatch(m ->
+            (excludeId == null || !excludeId.equals(m.getId()))
+                && same(m.getCountry(), norm.country())
+                && same(m.getState(), norm.state())
+                && same(m.getDistrict(), norm.district())
+                && same(m.getMandal(), norm.mandal())
+                && same(m.getVillage(), norm.village())
+                && same(m.getLocality(), norm.locality())
+                && same(m.getPin(), norm.pin())
+        );
+        if (exists) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "This address combination already exists in Address Master"
+            );
+        }
+    }
+
+    private void validateAtLeastOneField(NormalizedAddress r) {
+        if (r.locality() == null
+            && r.village() == null
+            && r.mandal() == null
+            && r.district() == null
+            && r.pin() == null) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "Enter at least one of Locality, Village, Mandal, District, or Pin"
@@ -74,21 +175,29 @@ public class AddressService {
         }
     }
 
-    private void applyFields(Address addr, AddressRequest r) {
-        addr.setAddressLine(trimToNull(r.addressLine()));
-        addr.setLocality(trimToNull(r.locality()));
-        addr.setVillage(trimToNull(r.village()));
-        addr.setMandal(trimToNull(r.mandal()));
-        addr.setDistrict(trimToNull(r.district()));
-        addr.setState(trimToNull(r.state()));
-        addr.setCountry(trimToNull(r.country()));
-        addr.setPin(trimToNull(r.pin()));
-        addr.setMobileNumber(trimToNull(r.mobileNumber()));
+    private void applyNormalized(Address addr, NormalizedAddress r) {
+        addr.setAddressLine(r.addressLine());
+        addr.setLocality(r.locality());
+        addr.setVillage(r.village());
+        addr.setMandal(r.mandal());
+        addr.setDistrict(r.district());
+        addr.setState(r.state());
+        addr.setCountry(r.country());
+        addr.setPin(r.pin());
+        addr.setMobileNumber(r.mobileNumber());
     }
 
-    private String trimToNull(String val) {
+    private boolean same(String a, String b) {
+        String ca = clean(a);
+        String cb = clean(b);
+        if (ca == null && cb == null) return true;
+        if (ca == null || cb == null) return false;
+        return ca.equalsIgnoreCase(cb);
+    }
+
+    private String clean(String val) {
         if (val == null) return null;
-        String trimmed = val.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        String collapsed = val.trim().replaceAll("\\s+", " ");
+        return collapsed.isEmpty() ? null : collapsed;
     }
 }
