@@ -88,12 +88,26 @@ public class IpAdmission {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
+    @Column(length = 80)
+    private String createdBy;
+
+    @Column(length = 80)
+    private String updatedBy;
+
     @PrePersist
     void beforeInsert() {
         if (admitDateTime == null) admitDateTime = LocalDateTime.now();
         if (status == null) status = "ADMITTED";
         if (dataSource == null) dataSource = "ACTUAL";
         if (createdAt == null) createdAt = LocalDateTime.now();
+        String actor = com.hospital.management.security.SecurityUtils.currentUsernameOrSystem();
+        if (createdBy == null || createdBy.isBlank()) createdBy = actor;
+        if (updatedBy == null || updatedBy.isBlank()) updatedBy = createdBy;
+    }
+
+    @PreUpdate
+    void beforeUpdate() {
+        updatedBy = com.hospital.management.security.SecurityUtils.currentUsernameOrSystem();
     }
 
     public Long getId() { return id; }

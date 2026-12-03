@@ -11,12 +11,22 @@ export function findOpDepartment(opDepartments = [], name = '') {
   return opDepartments.find(d => d.name?.trim().toLowerCase() === target) || null;
 }
 
-export function isAgeAllowedForDept(dept, age) {
-  if (!dept || age == null || age === '') return true;
+export function toEquivalentYears(age, ageUnit = 'Y') {
+  if (age == null || age === '') return null;
   const numericAge = Number(age);
-  if (Number.isNaN(numericAge)) return true;
-  if (dept.minAge != null && numericAge < dept.minAge) return false;
-  if (dept.maxAge != null && numericAge > dept.maxAge) return false;
+  if (Number.isNaN(numericAge)) return null;
+  const unit = String(ageUnit || 'Y').trim().toUpperCase();
+  if (unit === 'M') return numericAge / 12;
+  if (unit === 'D') return numericAge / 365;
+  return numericAge;
+}
+
+export function isAgeAllowedForDept(dept, age, ageUnit = 'Y') {
+  if (!dept || age == null || age === '') return true;
+  const equivYears = toEquivalentYears(age, ageUnit);
+  if (equivYears == null) return true;
+  if (dept.minAge != null && equivYears < dept.minAge) return false;
+  if (dept.maxAge != null && equivYears > dept.maxAge) return false;
   return true;
 }
 
@@ -34,23 +44,166 @@ export function formatAgeRange(dept) {
   return '';
 }
 
-export function getAgeErrorMessage(dept, age) {
+export function getAgeErrorMessage(dept, age, ageUnit = 'Y') {
   if (!dept || age == null || age === '') return null;
-  const numericAge = Number(age);
-  if (Number.isNaN(numericAge)) return null;
-  if (dept.minAge != null && numericAge < dept.minAge) {
-    return `${dept.name} accepts patients aged ${dept.minAge} years or older (patient age is ${numericAge}).`;
+  const equivYears = toEquivalentYears(age, ageUnit);
+  if (equivYears == null) return null;
+  const unit = String(ageUnit || 'Y').trim().toUpperCase();
+  if (dept.minAge != null && equivYears < dept.minAge) {
+    return `${dept.name} accepts patients aged ${dept.minAge} years or older (patient age is ${age} ${unit}).`;
   }
-  if (dept.maxAge != null && numericAge > dept.maxAge) {
-    return `${dept.name} accepts patients up to ${dept.maxAge} years of age only (patient age is ${numericAge}).`;
+  if (dept.maxAge != null && equivYears > dept.maxAge) {
+    return `${dept.name} accepts patients up to ${dept.maxAge} years of age only (patient age is ${age} ${unit}).`;
   }
   return null;
 }
 
+export function formatAgeDisplay(age, ageUnit = 'Y') {
+  if (age == null || age === '') return '—';
+  return `${age} ${String(ageUnit || 'Y').toUpperCase()}`;
+}
+
 export const patientTypes = ['General', 'Private', 'Corporate', 'Insurance', 'Emergency'];
-export const unitOptions = ['Unit 1', 'Unit 2', 'Unit 3'];
+export const unitOptions = [];
 export const feeTypes = ['Cash', 'Credit', 'Insurance', 'Free'];
 export const caseTypes = ['New', 'Review', 'Follow-up'];
+export const WEEK_DAYS = [
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+  'SUNDAY'
+];
+export const ROSTER_DAY_OPTIONS = ['ALL', ...WEEK_DAYS];
+
+export function formatDayLabel(day) {
+  if (!day) return '';
+  const up = String(day).trim().toUpperCase();
+  if (up === 'ALL') return 'All Days';
+  return up.charAt(0) + up.slice(1).toLowerCase();
+}
+
+export function getTodayDayOfWeek() {
+  const map = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+  return map[new Date().getDay()] || 'MONDAY';
+}
+
+export function collectUnitOptions(schedules = [], specialization = '', fallback = []) {
+  const normSpec = (specialization || '').trim().toLowerCase();
+  const activeSchedules = schedules.filter(s => s && s.active !== false && s.unitName);
+
+  const specSet = new Set();
+  if (normSpec) {
+    activeSchedules
+      .filter(s => (s.specialization || '').trim().toLowerCase() === normSpec)
+      .forEach(s => specSet.add(s.unitName.trim()));
+  }
+  if (specSet.size > 0) {
+    (fallback || []).filter(Boolean).forEach(u => specSet.add(u));
+    return Array.from(specSet);
+  }
+
+  const allSet = new Set();
+  activeSchedules.forEach(s => allSet.add(s.unitName.trim()));
+  (fallback || []).filter(Boolean).forEach(u => allSet.add(u));
+  return Array.from(allSet);
+}
+
+export function resolveDepartmentDayRoster({
+  schedules = [],
+  specialization = '',
+  dayOfWeek = getTodayDayOfWeek(),
+  departmentDoctors = [],
+  preferredDoctor = ''
+}) {
+  const normSpec = (specialization || '').trim().toLowerCase();
+  const normDay = (dayOfWeek || getTodayDayOfWeek()).trim().toUpperCase();
+
+  const deptActive = schedules.filter(
+    s => s && s.active !== false && (s.specialization || '').trim().toLowerCase() === normSpec
+  );
+  const exactDay = deptActive.filter(s => (s.dayOfWeek || '').trim().toUpperCase() === normDay);
+  const allDay = deptActive.filter(s => (s.dayOfWeek || '').trim().toUpperCase() === 'ALL');
+  const dayMatches = [...exactDay, ...allDay];
+
+  const scheduledDoctors = Array.from(
+    new Set(dayMatches.map(s => (s.doctorName || '').trim()).filter(Boolean))
+  );
+  const availableDoctors =
+    scheduledDoctors.length > 0
+      ? scheduledDoctors
+      : departmentDoctors.length > 0
+        ? departmentDoctors
+        : specialization
+          ? ['Dr. On Duty']
+          : [];
+
+  let matchedSchedule = null;
+  if (preferredDoctor) {
+    matchedSchedule =
+      dayMatches.find(
+        s => (s.doctorName || '').trim().toLowerCase() === preferredDoctor.trim().toLowerCase()
+      ) || null;
+  }
+  if (!matchedSchedule && dayMatches.length > 0) {
+    matchedSchedule = dayMatches[0];
+  }
+
+  const autoDoctor =
+    preferredDoctor && availableDoctors.includes(preferredDoctor)
+      ? preferredDoctor
+      : dayMatches.length > 0
+        ? dayMatches[0].doctorName
+        : '';
+
+  const availableUnits = collectUnitOptions(schedules, specialization);
+  const autoUnit =
+    matchedSchedule?.unitName || (availableUnits.length === 1 ? availableUnits[0] : '');
+  const autoFee =
+    matchedSchedule?.consultationFee != null ? String(matchedSchedule.consultationFee) : '';
+
+  return {
+    dayMatches,
+    scheduledDoctors,
+    availableDoctors,
+    availableUnits,
+    autoDoctor,
+    autoUnit,
+    autoFee,
+    hasDayRoster: dayMatches.length > 0
+  };
+}
+
+export function getScheduleMatchForDoctorOnDay({
+  schedules = [],
+  specialization = '',
+  dayOfWeek = getTodayDayOfWeek(),
+  doctor = ''
+}) {
+  if (!specialization || !doctor) return null;
+  const normSpec = specialization.trim().toLowerCase();
+  const normDoc = doctor.trim().toLowerCase();
+  const normDay = (dayOfWeek || getTodayDayOfWeek()).trim().toUpperCase();
+
+  const candidates = schedules.filter(
+    s =>
+      s &&
+      s.active !== false &&
+      (s.specialization || '').trim().toLowerCase() === normSpec &&
+      (s.doctorName || '').trim().toLowerCase() === normDoc
+  );
+  return (
+    candidates.find(s => (s.dayOfWeek || '').trim().toUpperCase() === normDay) ||
+    candidates.find(s => (s.dayOfWeek || '').trim().toUpperCase() === 'ALL') ||
+    null
+  );
+}
+
+export function getUnitForDoctorOnDay(args) {
+  return getScheduleMatchForDoctorOnDay(args)?.unitName || '';
+}
 
 export function getTodayIso() {
   const now = new Date();
@@ -58,6 +211,68 @@ export function getTodayIso() {
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
+}
+
+export function formatDateTime(dateStr, dateTimeStr) {
+  const datePart = dateStr || (dateTimeStr ? String(dateTimeStr).slice(0, 10) : '');
+  if (!dateTimeStr) return datePart || '—';
+  const parsed = new Date(dateTimeStr);
+  if (Number.isNaN(parsed.getTime())) return datePart || '—';
+  const timePart = parsed.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  });
+  return datePart ? `${datePart}, ${timePart}` : timePart;
+}
+
+export function formatLiveDateTime(dateObj = new Date()) {
+  const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
+  return `${d.toLocaleDateString('en-IN')}, ${d.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  })}`;
+}
+
+export function calculateAgeFromDob(dobStr) {
+  if (!dobStr) return { age: '', ageUnit: 'Y' };
+  const parts = dobStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return { age: '', ageUnit: 'Y' };
+  const [year, month, day] = parts;
+  const dob = new Date(year, month - 1, day);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (dob > today) return { age: '', ageUnit: 'Y' };
+
+  let years = today.getFullYear() - year;
+  const mDiff = today.getMonth() + 1 - month;
+  if (mDiff < 0 || (mDiff === 0 && today.getDate() < day)) {
+    years--;
+  }
+  if (years > 125) return { age: '', ageUnit: 'Y' };
+  if (years >= 1) return { age: String(years), ageUnit: 'Y' };
+
+  let months = (today.getFullYear() - year) * 12 + (today.getMonth() + 1 - month);
+  if (today.getDate() < day) {
+    months--;
+  }
+  if (months >= 1) return { age: String(months), ageUnit: 'M' };
+
+  const days = Math.max(0, Math.floor((today - dob) / (1000 * 60 * 60 * 24)));
+  return { age: String(days), ageUnit: 'D' };
+}
+
+export function calculateNetAmount(conFee, charity) {
+  const fee = Number(conFee || 0);
+  const ch = Number(charity || 0);
+  if (Number.isNaN(fee) || Number.isNaN(ch)) return '0.00';
+  return Math.max(0, fee - ch).toFixed(2);
+}
+
+export function formatMoney(val) {
+  const num = Number(val ?? 0);
+  return Number.isNaN(num) ? '0.00' : num.toFixed(2);
 }
 
 export function formatPatientName(p) {
@@ -74,11 +289,15 @@ export function getLatestConsultation(p) {
     opid: p.opid,
     pmrn: p.pmrn,
     registrationDate: p.registrationDate,
+    createdAt: p.createdAt,
     patientType: p.patientType,
     specialization: p.specialization,
     doctor: p.doctor,
     unitName: p.unitName,
     feeType: p.feeType,
+    consultationFee: p.consultationFee,
+    charity: p.charity,
+    netAmount: p.netAmount,
     caseType: p.caseType
   };
 }
@@ -105,17 +324,40 @@ export function printOpTicket(patient, consultation = null, onPopupBlocked = nul
   const rows = [
     ['PMRN', patient.pmrn],
     ['OPID', visit?.opid || patient.opid],
-    ['Registration / Visit Date', visit?.registrationDate || patient.registrationDate],
+    [
+      'Registration / Visit Date & Time',
+      formatDateTime(
+        visit?.registrationDate || patient.registrationDate,
+        visit?.createdAt || patient.createdAt
+      )
+    ],
     ['Patient Name', formatPatientName(patient)],
-    ['Age / Gender', `${patient.age} / ${patient.gender || ''}`],
+    ['Age / Gender', `${formatAgeDisplay(patient.age, patient.ageUnit)} / ${patient.gender || ''}`],
     ['Patient Type', visit?.patientType || patient.patientType],
     ['Specialization', visit?.specialization || patient.specialization],
     ['Doctor', visit?.doctor || patient.doctor],
     ['Unit', visit?.unitName || patient.unitName],
     ['Fee Type', visit?.feeType || patient.feeType || '—'],
+    ['Con. Fee', formatMoney(visit?.consultationFee ?? patient.consultationFee)],
+    ['Charity', formatMoney(visit?.charity ?? patient.charity)],
+    ['Net Amount', formatMoney(visit?.netAmount ?? patient.netAmount)],
     ['Case Type', visit?.caseType || patient.caseType || '—'],
     ['Mobile', patient.mobileNumber || ''],
-    ['Address', patient.address || '']
+    [
+      'Address',
+      [
+        patient.address,
+        patient.locality || patient.area,
+        patient.village,
+        patient.mandal,
+        patient.district || patient.city,
+        patient.state,
+        patient.country,
+        patient.pin
+      ]
+        .filter(Boolean)
+        .join(', ')
+    ]
   ];
   w.document.write(
     `<html><head><title>OP Ticket</title><style>body{font:14px Arial;padding:32px;color:#111}h2{text-align:center}table{width:100%;border-collapse:collapse}td{padding:9px;border:1px solid #ccc}.muted{color:#555}</style></head><body><h2>HOSPITAL — OP REGISTRATION TICKET</h2><p class="muted">Outpatient Department</p><table>${rows
@@ -123,4 +365,20 @@ export function printOpTicket(patient, consultation = null, onPopupBlocked = nul
       .join('')}</table><p>Patient signature: __________________</p><script>window.onload=()=>window.print()<\/script></body></html>`
   );
   w.document.close();
+}
+
+export function formatRecordAddress(record) {
+  if (!record) return '—';
+  const parts = [
+    record.address,
+    record.locality || record.area,
+    record.village,
+    record.mandal,
+    record.district || record.city,
+    record.state,
+    record.pin
+  ]
+    .map(v => (v == null ? '' : String(v).trim()))
+    .filter(Boolean);
+  return parts.length > 0 ? Array.from(new Set(parts)).join(', ') : '—';
 }

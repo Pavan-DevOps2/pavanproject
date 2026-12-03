@@ -14,27 +14,38 @@ import {
   UserPlus,
   Users
 } from 'lucide-react';
-import { getOpDepartments, getPatientById, registerOldConsultation, searchPatients } from './api';
+import {
+  getOpDepartments,
+  getOpDoctorSchedules,
+  getPatientById,
+  registerOldConsultation,
+  searchPatients
+} from './api';
 import {
   buildDoctorsMap,
   caseTypes,
   extractErrorMessage,
   feeTypes,
   findOpDepartment,
+  formatAgeDisplay,
   formatAgeRange,
+  formatDateTime,
+  formatLiveDateTime,
   formatPatientName,
   getAgeErrorMessage,
   getLatestConsultation,
+  getTodayDayOfWeek,
+  getUnitForDoctorOnDay,
   isAgeAllowedForDept,
   patientTypes,
   printOpTicket,
-  unitOptions
+  resolveDepartmentDayRoster
 } from './opUtils';
 
-function buildConsultationDefaults(patient, opDepartments = []) {
+function buildConsultationDefaults(patient, opDepartments = [], schedules = [], dayOfWeek = getTodayDayOfWeek()) {
   const latest = getLatestConsultation(patient);
   const age = patient?.age != null ? Number(patient.age) : null;
-  const isAllowed = dept => dept && isAgeAllowedForDept(dept, age);
+  const isAllowed = dept => dept && isAgeAllowedForDept(dept, age, patient?.ageUnit || 'Y');
 
   const matched = findOpDepartment(opDepartments, latest?.specialization);
   const chosenDept = isAllowed(matched)
@@ -43,18 +54,27 @@ function buildConsultationDefaults(patient, opDepartments = []) {
 
   const spec = chosenDept?.name || '';
   const doctorsMap = buildDoctorsMap(opDepartments);
-  const availableDoctors = (doctorsMap[spec] || []).length
-    ? doctorsMap[spec]
-    : spec
-      ? ['Dr. On Duty']
-      : [];
-  const doc = availableDoctors.includes(latest?.doctor) ? latest.doctor : '';
+  const roster = resolveDepartmentDayRoster({
+    schedules,
+    specialization: spec,
+    dayOfWeek,
+    departmentDoctors: doctorsMap[spec] || [],
+    preferredDoctor: latest?.doctor || ''
+  });
 
   return {
     patientType: latest?.patientType || 'General',
     specialization: spec,
-    doctor: doc,
-    unitName: latest?.unitName || 'Unit 1',
+    doctor: roster.hasDayRoster
+      ? roster.autoDoctor
+      : roster.availableDoctors.includes(latest?.doctor)
+        ? latest.doctor
+        : '',
+    unitName: roster.hasDayRoster
+      ? roster.autoUnit
+      : roster.availableUnits.includes(latest?.unitName)
+        ? latest.unitName
+        : roster.autoUnit,
     feeType: latest?.feeType || 'Cash',
     caseType: 'Follow-up'
   };
@@ -72,9 +92,11 @@ function ReadOnlyField({ label, value, wide = false }) {
 export default function OldRegistration({
   initialPatient = null,
   opDepartments: propDepts = [],
+  opDoctorSchedules: propSchedules = [],
   onConsultationCreated
 }) {
   const [departments, setDepartments] = useState(propDepts);
+  const [schedules, setSchedules] = useState(propSchedules);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -82,7 +104,7 @@ export default function OldRegistration({
 
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [consultationForm, setConsultationForm] = useState(() =>
-    buildConsultationDefaults(null, propDepts)
+    buildConsultationDefaults(null, propDepts, propSchedules, getTodayDayOfWeek())
   );
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -99,10 +121,22 @@ export default function OldRegistration({
   }, [propDepts]);
 
   useEffect(() => {
-    if (selectedPatient && departments.length > 0 && !consultationForm.specialization) {
-      setConsultationForm(buildConsultationDefaults(selectedPatient, departments));
+    if (propSchedules.length > 0) {
+      setSchedules(propSchedules);
+    } else {
+      getOpDoctorSchedules()
+        .then(({ data }) => setSchedules(data || []))
+        .catch(() => {});
     }
-  }, [departments, selectedPatient]);
+  }, [propSchedules]);
+
+  useEffect(() => {
+    if (selectedPatient && departments.length > 0 && !consultationForm.specialization) {
+      setConsultationForm(
+        buildConsultationDefaults(selectedPatient, departments, schedules, getTodayDayOfWeek())
+      );
+    }
+  }, [departments, schedules, selectedPatient]);
 
   useEffect(() => {
     if (initialPatient) {
@@ -128,26 +162,56 @@ export default function OldRegistration({
   const selectPatient = async patient => {
     setNotice('');
     setSavedVisit(null);
+    const today = getTodayDayOfWeek();
     try {
       const { data } = await getPatientById(patient.id);
       setSelectedPatient(data);
-      setConsultationForm(buildConsultationDefaults(data, departments));
+      setConsultationForm(buildConsultationDefaults(data, departments, schedules, today));
     } catch {
       setSelectedPatient(patient);
-      setConsultationForm(buildConsultationDefaults(patient, departments));
+      setConsultationForm(buildConsultationDefaults(patient, departments, schedules, today));
     }
   };
 
   const resetConsultation = () => {
-    setConsultationForm(buildConsultationDefaults(selectedPatient, departments));
+    const today = getTodayDayOfWeek();
+    setConsultationForm(buildConsultationDefaults(selectedPatient, departments, schedules, today));
     setSavedVisit(null);
     setNotice('Consultation details reset.');
+  };
+
+  const applyOldSpec = nextSpec => {
+    const docsMap = buildDoctorsMap(departments);
+    const nextRoster = resolveDepartmentDayRoster({
+      schedules,
+      specialization: nextSpec,
+      dayOfWeek: getTodayDayOfWeek(),
+      departmentDoctors: docsMap[nextSpec] || []
+    });
+    setConsultationForm(prev => ({
+      ...prev,
+      specialization: nextSpec,
+      doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
+      unitName: nextRoster.autoUnit
+    }));
   };
 
   const handleChange = e => {
     const { name, value } = e.target;
     if (name === 'specialization') {
-      setConsultationForm(prev => ({ ...prev, specialization: value, doctor: '' }));
+      applyOldSpec(value);
+    } else if (name === 'doctor') {
+      const matchedUnit = getUnitForDoctorOnDay({
+        schedules,
+        specialization: consultationForm.specialization,
+        dayOfWeek: getTodayDayOfWeek(),
+        doctor: value
+      });
+      setConsultationForm(prev => ({
+        ...prev,
+        doctor: value,
+        unitName: matchedUnit || prev.unitName
+      }));
     } else {
       setConsultationForm(prev => ({ ...prev, [name]: value }));
     }
@@ -157,7 +221,7 @@ export default function OldRegistration({
     e.preventDefault();
     if (!selectedPatient) return;
     const chosenDept = findOpDepartment(departments, consultationForm.specialization);
-    const ageErr = getAgeErrorMessage(chosenDept, selectedPatient.age);
+    const ageErr = getAgeErrorMessage(chosenDept, selectedPatient.age, selectedPatient.ageUnit || 'Y');
     if (ageErr) {
       setNotice(ageErr);
       return;
@@ -256,7 +320,7 @@ export default function OldRegistration({
                         <small>{p.mobileNumber || 'No mobile'}</small>
                       </td>
                       <td>
-                        {p.age} / {p.gender || '—'}
+                        {formatAgeDisplay(p.age, p.ageUnit)} / {p.gender || '—'}
                       </td>
                       <td>
                         {latest?.specialization || p.specialization}
@@ -291,14 +355,19 @@ export default function OldRegistration({
     );
   }
 
+  const todayDay = getTodayDayOfWeek();
   const visits = selectedPatient.consultations || [];
   const doctorsMap = buildDoctorsMap(departments);
   const configuredDoctors = doctorsMap[consultationForm.specialization] || [];
-  const availableDoctors = configuredDoctors.length
-    ? configuredDoctors
-    : consultationForm.specialization
-      ? ['Dr. On Duty']
-      : [];
+  const roster = resolveDepartmentDayRoster({
+    schedules,
+    specialization: consultationForm.specialization,
+    dayOfWeek: todayDay,
+    departmentDoctors: configuredDoctors,
+    preferredDoctor: consultationForm.doctor
+  });
+  const availableDoctors = roster.availableDoctors;
+  const availableUnits = roster.availableUnits;
 
   return (
     <div className="old-reg-stack">
@@ -337,8 +406,8 @@ export default function OldRegistration({
             <strong>{savedVisit ? savedVisit.opid : 'Generated on save'}</strong>
           </div>
           <div>
-            <small>CONSULTATION DATE</small>
-            <strong>{new Date().toLocaleDateString('en-IN')}</strong>
+            <small>CONSULTATION DATE & TIME</small>
+            <strong>{formatLiveDateTime()}</strong>
           </div>
         </div>
 
@@ -362,14 +431,16 @@ export default function OldRegistration({
           <ReadOnlyField label="First name" value={selectedPatient.firstName} />
           <ReadOnlyField label="Middle name" value={selectedPatient.middleName} />
           <ReadOnlyField label="Last name" value={selectedPatient.lastName} />
-          <ReadOnlyField label="Age (years)" value={selectedPatient.age} />
+          <ReadOnlyField label="Age" value={formatAgeDisplay(selectedPatient.age, selectedPatient.ageUnit)} />
           <ReadOnlyField label="Gender" value={selectedPatient.gender} />
           <ReadOnlyField label="Date of birth" value={selectedPatient.dateOfBirth} />
-          <ReadOnlyField label="Father's name" value={selectedPatient.fatherName} />
-          <ReadOnlyField label="Mother's name" value={selectedPatient.motherName} />
-          <ReadOnlyField label="Mobile number" value={selectedPatient.mobileNumber} />
+          <ReadOnlyField label="Father's name / Husband name" value={selectedPatient.fatherName} />
+          <ReadOnlyField label="Mobile Number" value={selectedPatient.mobileNumber} />
           <ReadOnlyField label="Religion" value={selectedPatient.religion} />
-          <ReadOnlyField label="Original reg. date" value={selectedPatient.registrationDate} />
+          <ReadOnlyField
+            label="Original reg. date & time"
+            value={formatDateTime(selectedPatient.registrationDate, selectedPatient.createdAt)}
+          />
         </div>
 
         <div className="section-title">
@@ -387,10 +458,13 @@ export default function OldRegistration({
             <label>Address</label>
             <textarea rows="2" value={selectedPatient.address || '—'} readOnly disabled />
           </div>
-          <ReadOnlyField label="Area / locality" value={selectedPatient.area} />
-          <ReadOnlyField label="City" value={selectedPatient.city} />
+          <ReadOnlyField label="Locality" value={selectedPatient.locality || selectedPatient.area} />
+          <ReadOnlyField label="Village" value={selectedPatient.village} />
+          <ReadOnlyField label="Mandal" value={selectedPatient.mandal} />
+          <ReadOnlyField label="District" value={selectedPatient.district || selectedPatient.city} />
           <ReadOnlyField label="State" value={selectedPatient.state} />
           <ReadOnlyField label="Country" value={selectedPatient.country} />
+          <ReadOnlyField label="Pin" value={selectedPatient.pin} />
           <div className="field readonly-field wide">
             <label>Remarks / patient background</label>
             <textarea rows="2" value={selectedPatient.remarks || '—'} readOnly disabled />
@@ -442,7 +516,11 @@ export default function OldRegistration({
               >
                 {departments.length === 0 && <option value="">Loading specializations...</option>}
                 {departments.map(dept => {
-                  const ageBlocked = !isAgeAllowedForDept(dept, selectedPatient.age);
+                  const ageBlocked = !isAgeAllowedForDept(
+                    dept,
+                    selectedPatient.age,
+                    selectedPatient.ageUnit || 'Y'
+                  );
                   const ageHint = formatAgeRange(dept);
                   return (
                     <option key={dept.id || dept.name} value={dept.name} disabled={ageBlocked}>
@@ -455,16 +533,18 @@ export default function OldRegistration({
 
             <div className="field">
               <label>
-                Doctor{configuredDoctors.length > 0 && <b> *</b>}
+                Doctor{(configuredDoctors.length > 0 || roster.hasDayRoster) && <b> *</b>}
               </label>
               <select
                 name="doctor"
                 value={consultationForm.doctor}
                 onChange={handleChange}
-                required={configuredDoctors.length > 0}
+                required={configuredDoctors.length > 0 || roster.hasDayRoster}
               >
                 <option value="">
-                  {configuredDoctors.length > 0 ? 'Select doctor' : 'Optional (Dr. On Duty)'}
+                  {configuredDoctors.length > 0 || roster.hasDayRoster
+                    ? 'Select doctor'
+                    : 'Optional (Dr. On Duty)'}
                 </option>
                 {availableDoctors.map(doc => (
                   <option key={doc}>{doc}</option>
@@ -482,8 +562,13 @@ export default function OldRegistration({
                 onChange={handleChange}
                 required
               >
-                {unitOptions.map(u => (
-                  <option key={u}>{u}</option>
+                <option value="">
+                  {availableUnits.length > 0
+                    ? 'Select unit'
+                    : 'No units created (add in Administration)'}
+                </option>
+                {availableUnits.map(u => (
+                  <option key={u} value={u}>{u}</option>
                 ))}
               </select>
             </div>
@@ -574,7 +659,7 @@ export default function OldRegistration({
                     </td>
                     <td>
                       <span className="inline-date">
-                        <CalendarDays size={13} /> {v.registrationDate}
+                        <CalendarDays size={13} /> {formatDateTime(v.registrationDate, v.createdAt)}
                       </span>
                     </td>
                     <td>{v.patientType}</td>

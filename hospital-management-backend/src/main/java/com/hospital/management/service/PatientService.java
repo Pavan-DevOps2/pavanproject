@@ -5,6 +5,7 @@ import com.hospital.management.dto.ConsultationResponse;
 import com.hospital.management.dto.OldRegistrationResponse;
 import com.hospital.management.dto.PatientRequest;
 import com.hospital.management.dto.PatientResponse;
+import com.hospital.management.entity.Address;
 import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.Patient;
@@ -18,6 +19,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -52,6 +55,18 @@ public class PatientService {
             repository.save(patient);
         }
         for (Patient patient : repository.findAll()) {
+            if (patient.getAddressRecord() == null) {
+                Address backfilledAddress = new Address();
+                backfilledAddress.setPmrn(patient.getPmrn());
+                backfilledAddress.setAddressLine(patient.getAddress());
+                backfilledAddress.setLocality(patient.getArea());
+                backfilledAddress.setDistrict(patient.getCity());
+                backfilledAddress.setState(patient.getState());
+                backfilledAddress.setCountry(patient.getCountry());
+                backfilledAddress.setMobileNumber(patient.getMobileNumber());
+                patient.setAddressRecord(backfilledAddress);
+                repository.save(patient);
+            }
             if (patient.getOpid() != null && !consultationRepository.existsByOpid(patient.getOpid())) {
                 OpConsultation initial = new OpConsultation();
                 initial.setPatient(patient);
@@ -86,9 +101,17 @@ public class PatientService {
         }
     }
 
+    private record FeeAmounts(BigDecimal consultationFee, BigDecimal charity, BigDecimal netAmount) {}
+
     @Transactional
     public synchronized PatientResponse register(PatientRequest r) {
-        OpDepartment opDepartment = resolveActiveOpDepartment(r.specialization(), r.age());
+        if (r.dateOfBirth() != null && r.dateOfBirth().isAfter(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date of birth cannot be in the future");
+        }
+        String ageUnit = normalizeAgeUnit(r.ageUnit());
+        validateAgeValue(r.age(), ageUnit);
+        OpDepartment opDepartment = resolveActiveOpDepartment(r.specialization(), r.age(), ageUnit);
+        FeeAmounts fees = computeFees(r.consultationFee(), r.charity());
         LocalDate today = LocalDate.now();
         String pmrn = generateNextPmrn(today);
         String opid = generateNextOpid(today);
@@ -102,6 +125,7 @@ public class PatientService {
         p.setMiddleName(trimToNull(r.middleName()));
         p.setLastName(r.lastName().trim());
         p.setAge(r.age());
+        p.setAgeUnit(ageUnit);
         p.setGender(r.gender());
         p.setDateOfBirth(r.dateOfBirth());
         p.setPatientType(r.patientType().trim());
@@ -109,16 +133,43 @@ public class PatientService {
         p.setDoctor(r.doctor().trim());
         p.setUnitName(r.unitName().trim());
         p.setFeeType(trimToNull(r.feeType()));
+        p.setConsultationFee(fees.consultationFee());
+        p.setCharity(fees.charity());
+        p.setNetAmount(fees.netAmount());
         p.setCaseType(trimToNull(r.caseType()));
+        String locality = trimToNull(r.locality()) != null ? trimToNull(r.locality()) : trimToNull(r.area());
+        String village = trimToNull(r.village());
+        String mandal = trimToNull(r.mandal());
+        String district = trimToNull(r.district()) != null ? trimToNull(r.district()) : trimToNull(r.city());
+        String city = trimToNull(r.city()) != null ? trimToNull(r.city()) : district;
+        String state = trimToNull(r.state());
+        String country = trimToNull(r.country());
+        String pin = trimToNull(r.pin());
+        String mobile = trimToNull(r.mobileNumber());
+        String addressLine = r.address().trim();
+
+        Address addressRecord = new Address();
+        addressRecord.setPmrn(pmrn);
+        addressRecord.setAddressLine(addressLine);
+        addressRecord.setLocality(locality);
+        addressRecord.setVillage(village);
+        addressRecord.setMandal(mandal);
+        addressRecord.setDistrict(district);
+        addressRecord.setState(state);
+        addressRecord.setCountry(country);
+        addressRecord.setPin(pin);
+        addressRecord.setMobileNumber(mobile);
+
         p.setFatherName(trimToNull(r.fatherName()));
         p.setMotherName(trimToNull(r.motherName()));
-        p.setMobileNumber(trimToNull(r.mobileNumber()));
+        p.setMobileNumber(mobile);
         p.setReligion(trimToNull(r.religion()));
-        p.setAddress(r.address().trim());
-        p.setArea(trimToNull(r.area()));
-        p.setCity(trimToNull(r.city()));
-        p.setState(trimToNull(r.state()));
-        p.setCountry(trimToNull(r.country()));
+        p.setAddress(addressLine);
+        p.setArea(locality);
+        p.setCity(city);
+        p.setState(state);
+        p.setCountry(country);
+        p.setAddressRecord(addressRecord);
         p.setRemarks(trimToNull(r.remarks()));
         p.setDataSource("ACTUAL");
         Patient savedPatient = repository.save(p);
@@ -132,6 +183,9 @@ public class PatientService {
         initialConsultation.setDoctor(savedPatient.getDoctor());
         initialConsultation.setUnitName(savedPatient.getUnitName());
         initialConsultation.setFeeType(savedPatient.getFeeType());
+        initialConsultation.setConsultationFee(savedPatient.getConsultationFee());
+        initialConsultation.setCharity(savedPatient.getCharity());
+        initialConsultation.setNetAmount(savedPatient.getNetAmount());
         initialConsultation.setCaseType(savedPatient.getCaseType());
         initialConsultation.setRegistrationType("NEW");
         initialConsultation.setDataSource("ACTUAL");
@@ -145,7 +199,10 @@ public class PatientService {
     public synchronized OldRegistrationResponse addConsultation(Long patientId, ConsultationRequest r) {
         Patient patient = repository.findById(patientId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
-        OpDepartment opDepartment = resolveActiveOpDepartment(r.specialization(), patient.getAge());
+        OpDepartment opDepartment = resolveActiveOpDepartment(
+            r.specialization(), patient.getAge(), normalizeAgeUnit(patient.getAgeUnit())
+        );
+        FeeAmounts fees = computeFees(r.consultationFee(), r.charity());
 
         LocalDate today = LocalDate.now();
         String newOpid = generateNextOpid(today);
@@ -159,6 +216,9 @@ public class PatientService {
         consultation.setDoctor(r.doctor().trim());
         consultation.setUnitName(r.unitName().trim());
         consultation.setFeeType(trimToNull(r.feeType()));
+        consultation.setConsultationFee(fees.consultationFee());
+        consultation.setCharity(fees.charity());
+        consultation.setNetAmount(fees.netAmount());
         consultation.setCaseType(trimToNull(r.caseType()));
         consultation.setRegistrationType("OLD");
         consultation.setDataSource("ACTUAL");
@@ -258,7 +318,7 @@ public class PatientService {
         }
     }
 
-    private OpDepartment resolveActiveOpDepartment(String specialization, Integer age) {
+    private OpDepartment resolveActiveOpDepartment(String specialization, Integer age, String ageUnit) {
         String name = specialization == null ? "" : specialization.trim();
         OpDepartment dept = opDepartmentRepository.findByNameIgnoreCase(name)
             .filter(OpDepartment::isActive)
@@ -266,21 +326,72 @@ public class PatientService {
                 HttpStatus.BAD_REQUEST,
                 "OP specialization '" + name + "' is not available in OP_department"
             ));
-        if (dept.getMinAge() != null && age != null && age < dept.getMinAge()) {
+        Double ageInYears = toEquivalentYears(age, ageUnit);
+        if (dept.getMinAge() != null && ageInYears != null && ageInYears < dept.getMinAge()) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 dept.getName() + " accepts patients aged " + dept.getMinAge()
-                    + " years or older (patient age is " + age + ")"
+                    + " years or older (patient age is " + age + " " + ageUnit + ")"
             );
         }
-        if (dept.getMaxAge() != null && age != null && age > dept.getMaxAge()) {
+        if (dept.getMaxAge() != null && ageInYears != null && ageInYears > dept.getMaxAge()) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 dept.getName() + " accepts patients up to " + dept.getMaxAge()
-                    + " years of age only (patient age is " + age + ")"
+                    + " years of age only (patient age is " + age + " " + ageUnit + ")"
             );
         }
         return dept;
+    }
+
+    private String normalizeAgeUnit(String rawUnit) {
+        if (rawUnit == null || rawUnit.isBlank()) return "Y";
+        String upper = rawUnit.trim().toUpperCase();
+        return switch (upper) {
+            case "Y", "M", "D" -> upper;
+            default -> throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Age unit must be Y, M, or D"
+            );
+        };
+    }
+
+    private void validateAgeValue(Integer age, String ageUnit) {
+        if (age == null) return;
+        int max = switch (ageUnit) {
+            case "M" -> 1500;
+            case "D" -> 45000;
+            default -> 125;
+        };
+        if (age < 0 || age > max) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Age for unit " + ageUnit + " must be between 0 and " + max
+            );
+        }
+    }
+
+    private Double toEquivalentYears(Integer age, String ageUnit) {
+        if (age == null) return null;
+        return switch (ageUnit) {
+            case "M" -> age / 12.0;
+            case "D" -> age / 365.0;
+            default -> age.doubleValue();
+        };
+    }
+
+    private FeeAmounts computeFees(BigDecimal rawFee, BigDecimal rawCharity) {
+        BigDecimal fee = (rawFee != null ? rawFee : BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal charity = (rawCharity != null ? rawCharity : BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        if (fee.compareTo(BigDecimal.ZERO) < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Con. fee cannot be negative");
+        }
+        if (charity.compareTo(BigDecimal.ZERO) < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Charity cannot be negative");
+        }
+        if (charity.compareTo(fee) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Charity cannot exceed Con. fee");
+        }
+        return new FeeAmounts(fee, charity, fee.subtract(charity));
     }
 
     private String trimToNull(String value) {

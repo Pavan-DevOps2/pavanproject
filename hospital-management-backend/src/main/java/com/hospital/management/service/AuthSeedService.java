@@ -1,0 +1,193 @@
+package com.hospital.management.service;
+
+import com.hospital.management.entity.AppPermission;
+import com.hospital.management.entity.AppRole;
+import com.hospital.management.entity.AppUser;
+import com.hospital.management.repository.AppPermissionRepository;
+import com.hospital.management.repository.AppRoleRepository;
+import com.hospital.management.repository.AppUserRepository;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+public class AuthSeedService {
+
+    private final AppPermissionRepository permissionRepository;
+    private final AppRoleRepository roleRepository;
+    private final AppUserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    public AuthSeedService(
+        AppPermissionRepository permissionRepository,
+        AppRoleRepository roleRepository,
+        AppUserRepository userRepository,
+        PasswordEncoder passwordEncoder
+    ) {
+        this.permissionRepository = permissionRepository;
+        this.roleRepository = roleRepository;
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    @Order(10)
+    @Transactional
+    public void seedAuthDefaults() {
+        Map<String, AppPermission> perms = seedPermissions();
+        Map<String, AppRole> roles = seedRoles(perms);
+        seedUsers(roles);
+    }
+
+    private Map<String, AppPermission> seedPermissions() {
+        record PermSeed(String code, String module, String name, String desc) {}
+        List<PermSeed> seeds = List.of(
+            new PermSeed("OP_VIEW", "OP", "OP Patient Search & View", "Search OP patients and view visit history"),
+            new PermSeed("OP_REG", "OP", "OP Registration & Search", "New/Old OP registration and patient search"),
+            new PermSeed("OP_REPORTS", "REPORTS", "OP Registration Reports", "View and export OP registration reports"),
+            new PermSeed("IP_VIEW", "IP", "IP Admission & Bed View", "View IP admissions and bed availability"),
+            new PermSeed("IP_ADMIT", "IP", "IP Admission & Bed Management", "Admit inpatients, transfer beds, discharge, view beds"),
+            new PermSeed("IP_REPORTS", "REPORTS", "IP Admission Reports", "View and export IP admission/ward reports"),
+            new PermSeed("BULK_OPERATIONS", "BULK", "Bulk OP/IP & Free Investigations", "Run bulk registration and bulk free investigations"),
+            new PermSeed("BILLING_OP", "BILLING", "OP Billing & Receipts", "Create OP bills and collect OP payments"),
+            new PermSeed("BILLING_IP", "BILLING", "IP Charges, Advances & Final Bill", "Post IP charges, bed rent, advances, finalize discharge bills"),
+            new PermSeed("BILLING_CANCEL", "BILLING", "Cancel Bills & IP Charges", "Cancel OP bills and void IP charges"),
+            new PermSeed("BILLING_TARIFF", "BILLING", "Service & Tariff Master", "Manage hospital service catalogue and tariff rates"),
+            new PermSeed("BILLING_REPORTS", "REPORTS", "OP & IP Billing Reports", "View and export OP/IP billing analytics reports"),
+            new PermSeed("LAB_WORKBENCH", "LAB", "Lab Sample Collection & Result Entry", "Collect specimens and enter lab investigation results"),
+            new PermSeed("LAB_VERIFY", "LAB", "Verify & Release Lab Reports", "Pathologist authorization and release of lab reports"),
+            new PermSeed("LAB_MASTERS", "LAB", "Central Lab Masters", "Configure lab departments, samples, tests, parameters, templates"),
+            new PermSeed("LAB_REPORTS", "REPORTS", "OP & IP Laboratory Reports", "View lab register, department/test analytics, print verified reports"),
+            new PermSeed("ADMIN_MASTER", "ADMIN", "Hospital Setup Masters", "Manage OP specializations, IP wards/beds, address masters"),
+            new PermSeed("ADMIN_USERS", "ADMIN", "User & Role Security Management", "Create staff users, manage roles/permissions, view login audits")
+        );
+
+        Map<String, AppPermission> map = new HashMap<>();
+        for (PermSeed seed : seeds) {
+            AppPermission p = permissionRepository.findByCodeIgnoreCase(seed.code())
+                .orElseGet(() -> {
+                    AppPermission np = new AppPermission();
+                    np.setCode(seed.code());
+                    np.setModule(seed.module());
+                    np.setName(seed.name());
+                    np.setDescription(seed.desc());
+                    np.setActive(true);
+                    return permissionRepository.save(np);
+                });
+            map.put(seed.code(), p);
+        }
+        return map;
+    }
+
+    private Map<String, AppRole> seedRoles(Map<String, AppPermission> perms) {
+        record RoleSeed(String code, String name, String desc, Set<String> permCodes) {}
+        List<RoleSeed> seeds = List.of(
+            new RoleSeed(
+                "ADMIN",
+                "Hospital Administrator",
+                "Full system access across all clinical, billing, lab, reporting, and security modules",
+                perms.keySet()
+            ),
+            new RoleSeed(
+                "OP_DESK",
+                "OP Front Desk Executive",
+                "OP registrations, patient search, OP billing counter, and OP reports",
+                Set.of("OP_REG", "OP_REPORTS", "BILLING_OP")
+            ),
+            new RoleSeed(
+                "IP_DESK",
+                "IP Admission Desk",
+                "IP admissions, bed transfers, bed status, IP billing ledger, and IP reports",
+                Set.of("OP_REG", "IP_ADMIT", "IP_REPORTS", "BILLING_IP")
+            ),
+            new RoleSeed(
+                "BILLING_CLERK",
+                "Billing & Cashier Executive",
+                "OP & IP billing counters, service tariffs, and billing reports",
+                Set.of("OP_REG", "IP_ADMIT", "BILLING_OP", "BILLING_IP", "BILLING_TARIFF", "BILLING_REPORTS")
+            ),
+            new RoleSeed(
+                "LAB_TECH",
+                "Laboratory Technician",
+                "Sample collection, test processing, result entry, and lab reports",
+                Set.of("LAB_WORKBENCH", "LAB_REPORTS")
+            ),
+            new RoleSeed(
+                "PATHOLOGIST",
+                "Consultant Pathologist",
+                "Full central lab access including result verification and master setup",
+                Set.of("LAB_WORKBENCH", "LAB_VERIFY", "LAB_MASTERS", "LAB_REPORTS")
+            ),
+            new RoleSeed(
+                "DOCTOR",
+                "Consultant Doctor",
+                "View clinical registrations, admissions, verified lab reports, and analytics",
+                Set.of("OP_VIEW", "OP_REPORTS", "IP_VIEW", "IP_REPORTS", "LAB_REPORTS", "BILLING_REPORTS")
+            )
+        );
+
+        Map<String, AppRole> map = new HashMap<>();
+        for (RoleSeed seed : seeds) {
+            AppRole role = roleRepository.findByCodeIgnoreCase(seed.code())
+                .orElseGet(() -> {
+                    AppRole r = new AppRole();
+                    r.setCode(seed.code());
+                    r.setName(seed.name());
+                    r.setDescription(seed.desc());
+                    r.setActive(true);
+                    Set<AppPermission> assigned = new HashSet<>();
+                    for (String pc : seed.permCodes()) {
+                        AppPermission perm = perms.get(pc);
+                        if (perm != null) assigned.add(perm);
+                    }
+                    r.setPermissions(assigned);
+                    return roleRepository.save(r);
+                });
+            map.put(seed.code(), role);
+        }
+        return map;
+    }
+
+    private void seedUsers(Map<String, AppRole> roles) {
+        record UserSeed(
+            String empCode, String username, String password, String fullName,
+            String designation, String department, String roleCode
+        ) {}
+        List<UserSeed> seeds = List.of(
+            new UserSeed("EMP-001", "admin", "Admin@123", "Hospital Administrator", "Chief Administrator", "Administration", "ADMIN"),
+            new UserSeed("EMP-002", "opdesk", "OpDesk@123", "Kavya OP Desk", "Front Desk Executive", "Outpatient", "OP_DESK"),
+            new UserSeed("EMP-003", "ipdesk", "IpDesk@123", "Suresh IP Coordinator", "IP Admission Officer", "Inpatient", "IP_DESK"),
+            new UserSeed("EMP-004", "billing", "Billing@123", "Ramesh Billing", "Billing Executive", "Billing", "BILLING_CLERK"),
+            new UserSeed("EMP-005", "labtech", "LabTech@123", "Anitha Lab Tech", "Senior Lab Technician", "Central Laboratory", "LAB_TECH"),
+            new UserSeed("EMP-006", "pathologist", "Patho@123", "Dr. Meera Pathologist", "Consultant Pathologist", "Central Laboratory", "PATHOLOGIST"),
+            new UserSeed("EMP-007", "doctor", "Doctor@123", "Dr. Arjun Consultant", "Consultant Physician", "General Medicine", "DOCTOR")
+        );
+
+        for (UserSeed seed : seeds) {
+            if (userRepository.existsByUsernameIgnoreCase(seed.username())) continue;
+            AppRole role = roles.get(seed.roleCode());
+            if (role == null) continue;
+            AppUser u = new AppUser();
+            u.setEmployeeCode(seed.empCode());
+            u.setUsername(seed.username());
+            u.setPasswordHash(passwordEncoder.encode(seed.password()));
+            u.setFullName(seed.fullName());
+            u.setDesignation(seed.designation());
+            u.setDepartment(seed.department());
+            u.setRole(role);
+            u.setActive(true);
+            u.setLocked(false);
+            u.setMustChangePassword(false);
+            userRepository.save(u);
+        }
+    }
+}

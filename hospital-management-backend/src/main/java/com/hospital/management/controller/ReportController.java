@@ -3,13 +3,14 @@ package com.hospital.management.controller;
 import com.hospital.management.dto.RegistrationReportResponse;
 import com.hospital.management.service.ReportService;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/reports")
-@CrossOrigin(origins = "http://localhost:5173")
+@PreAuthorize("hasAuthority('OP_REPORTS')")
 public class ReportController {
     private final ReportService reportService;
 
@@ -29,10 +30,11 @@ public class ReportController {
         @RequestParam(required = false) String unitName,
         @RequestParam(required = false) String feeType,
         @RequestParam(required = false) String caseType,
+        @RequestParam(required = false) String address,
         @RequestParam(defaultValue = "specialization") String groupBy
     ) {
         return reportService.getRegistrationReport(
-            type, source, fromDate, toDate, specialization, doctor, patientType, unitName, feeType, caseType, groupBy
+            type, source, fromDate, toDate, specialization, doctor, patientType, unitName, feeType, caseType, address, groupBy
         );
     }
 }

@@ -1,32 +1,63 @@
-import React, { useState } from 'react';
-import { Building2, Layers } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Building2, Layers, MapPin, ShieldCheck } from 'lucide-react';
+import { useAuth } from './AuthContext';
+import AddressManager from './AddressManager';
 import IpManagementScreen from './IpManagementScreen';
 import OpDepartmentManager from './OpDepartmentManager';
+import UserManagementScreen from './UserManagementScreen';
 
-export default function AdminModule({ onOpDepartmentsChanged }) {
-  const [adminTab, setAdminTab] = useState('specialization');
+export default function AdminModule({ onOpDepartmentsChanged, onAddressesChanged }) {
+  const { hasPermission } = useAuth();
+  const canMasters = hasPermission('ADMIN_MASTER');
+  const canUsers = hasPermission('ADMIN_USERS');
+
+  const [adminTab, setAdminTab] = useState(() => (canMasters ? 'specialization' : 'users'));
+
+  useEffect(() => {
+    if (!canMasters && canUsers) setAdminTab('users');
+  }, [canMasters, canUsers]);
 
   return (
     <div>
       <div className="tabs">
-        <button
-          className={adminTab === 'specialization' ? 'selected' : ''}
-          onClick={() => setAdminTab('specialization')}
-        >
-          <Building2 size={16} /> Create Specialization
-        </button>
-        <button
-          className={adminTab === 'ipManagement' ? 'selected' : ''}
-          onClick={() => setAdminTab('ipManagement')}
-        >
-          <Layers size={16} /> IP Management
-        </button>
+        {canMasters && (
+          <>
+            <button
+              className={adminTab === 'specialization' ? 'selected' : ''}
+              onClick={() => setAdminTab('specialization')}
+            >
+              <Building2 size={16} /> Create Specialization
+            </button>
+            <button
+              className={adminTab === 'ipManagement' ? 'selected' : ''}
+              onClick={() => setAdminTab('ipManagement')}
+            >
+              <Layers size={16} /> IP Management
+            </button>
+            <button
+              className={adminTab === 'address' ? 'selected' : ''}
+              onClick={() => setAdminTab('address')}
+            >
+              <MapPin size={16} /> Address
+            </button>
+          </>
+        )}
+        {canUsers && (
+          <button
+            className={adminTab === 'users' ? 'selected' : ''}
+            onClick={() => setAdminTab('users')}
+          >
+            <ShieldCheck size={16} /> Users &amp; Roles
+          </button>
+        )}
       </div>
 
-      {adminTab === 'specialization' && (
+      {canMasters && adminTab === 'specialization' && (
         <OpDepartmentManager onChanged={onOpDepartmentsChanged} />
       )}
-      {adminTab === 'ipManagement' && <IpManagementScreen />}
+      {canMasters && adminTab === 'ipManagement' && <IpManagementScreen />}
+      {canMasters && adminTab === 'address' && <AddressManager onChanged={onAddressesChanged} />}
+      {canUsers && adminTab === 'users' && <UserManagementScreen />}
     </div>
   );
 }

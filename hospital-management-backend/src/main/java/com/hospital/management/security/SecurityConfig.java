@@ -1,0 +1,143 @@
+package com.hospital.management.security;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hospital.management.repository.AppUserRepository;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+@Configuration
+@EnableMethodSecurity
+public class SecurityConfig {
+
+    @Value("${app.cors.allowed-origin-patterns:http://localhost:5173,http://127.0.0.1:5173,https://*.trycloudflare.com}")
+    private String allowedOriginPatterns;
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    public JwtAuthenticationFilter jwtAuthenticationFilter(
+        JwtService jwtService,
+        AppUserRepository userRepository
+    ) {
+        return new JwtAuthenticationFilter(jwtService, userRepository);
+    }
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration cfg = new CorsConfiguration();
+        List<String> patterns = Arrays.stream(allowedOriginPatterns.split(","))
+            .map(String::trim)
+            .filter(s -> !s.isEmpty())
+            .toList();
+        cfg.setAllowedOriginPatterns(patterns);
+        cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        cfg.setAllowedHeaders(List.of("*"));
+        cfg.setExposedHeaders(List.of("Authorization"));
+        cfg.setAllowCredentials(true);
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", cfg);
+        return source;
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(
+        HttpSecurity http,
+        JwtAuthenticationFilter jwtFilter,
+        ObjectMapper objectMapper
+    ) throws Exception {
+        http
+            .csrf(AbstractHttpConfigurer::disable)
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .requestMatchers("/api/health", "/api/auth/login", "/error").permitAll()
+                .requestMatchers("/api/auth/**").authenticated()
+
+                // Reports
+                .requestMatchers("/api/reports/registrations").hasAuthority("OP_REPORTS")
+                .requestMatchers("/api/reports/billing/**").hasAuthority("BILLING_REPORTS")
+                .requestMatchers("/api/reports/lab/**").hasAuthority("LAB_REPORTS")
+                .requestMatchers(HttpMethod.GET, "/api/ip/reports").hasAuthority("IP_REPORTS")
+
+                // Bulk operations
+                .requestMatchers("/api/bulk-patients/**", "/api/ip/bulk-admissions/**", "/api/bulk-investigations/**")
+                    .hasAuthority("BULK_OPERATIONS")
+
+                // Administration & User Security
+                .requestMatchers("/api/admin/**").hasAuthority("ADMIN_USERS")
+                .requestMatchers(HttpMethod.GET, "/api/op/departments/**", "/api/addresses/**", "/api/ip/management/**").authenticated()
+                .requestMatchers("/api/op/departments/**", "/api/addresses/**", "/api/ip/management/**").hasAuthority("ADMIN_MASTER")
+
+                // OP Registration & Patients
+                .requestMatchers(HttpMethod.GET, "/api/patients/**").hasAnyAuthority(
+                    "OP_REG", "OP_VIEW", "IP_ADMIT", "IP_VIEW", "BILLING_OP", "BILLING_IP", "LAB_WORKBENCH", "LAB_VERIFY",
+                    "OP_REPORTS", "IP_REPORTS", "BILLING_REPORTS", "LAB_REPORTS", "BULK_OPERATIONS"
+                )
+                .requestMatchers("/api/patients/**").hasAuthority("OP_REG")
+
+                // IP Registration & Beds
+                .requestMatchers(HttpMethod.GET, "/api/ip/**").hasAnyAuthority(
+                    "IP_ADMIT", "IP_VIEW", "IP_REPORTS", "BILLING_IP", "BILLING_REPORTS",
+                    "LAB_WORKBENCH", "LAB_VERIFY", "LAB_REPORTS", "BULK_OPERATIONS"
+                )
+                .requestMatchers("/api/ip/**").hasAuthority("IP_ADMIT")
+
+                // OP & IP Billing & Tariffs (specific cancel paths before wildcard)
+                .requestMatchers(HttpMethod.POST, "/api/billing/op/bills/*/cancel", "/api/billing/ip/charges/*/cancel")
+                    .hasAuthority("BILLING_CANCEL")
+                .requestMatchers(HttpMethod.GET, "/api/billing/op/bills/**").hasAnyAuthority("BILLING_OP", "BILLING_REPORTS")
+                .requestMatchers("/api/billing/op/bills/**").hasAuthority("BILLING_OP")
+                .requestMatchers(HttpMethod.GET, "/api/billing/ip/**").hasAnyAuthority("BILLING_IP", "BILLING_REPORTS")
+                .requestMatchers("/api/billing/ip/**").hasAuthority("BILLING_IP")
+                .requestMatchers(HttpMethod.GET, "/api/billing/services/**").authenticated()
+                .requestMatchers("/api/billing/services/**").hasAuthority("BILLING_TARIFF")
+
+                // Laboratory Operations & Central Lab Masters (verify before generic lab order actions)
+                .requestMatchers(HttpMethod.POST, "/api/lab/orders/tests/*/verify").hasAuthority("LAB_VERIFY")
+                .requestMatchers(HttpMethod.GET, "/api/lab/orders/**").hasAnyAuthority("LAB_WORKBENCH", "LAB_VERIFY", "LAB_REPORTS", "BULK_OPERATIONS")
+                .requestMatchers("/api/lab/orders/**").hasAnyAuthority("LAB_WORKBENCH", "LAB_VERIFY", "BILLING_OP", "BILLING_IP")
+                .requestMatchers(HttpMethod.GET, "/api/lab/**").authenticated()
+                .requestMatchers("/api/lab/**").hasAuthority("LAB_MASTERS")
+
+                .anyRequest().authenticated()
+            )
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint((req, res, authEx) -> {
+                    res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    objectMapper.writeValue(res.getWriter(), Map.of("message", "Authentication required. Please log in."));
+                })
+                .accessDeniedHandler((req, res, deniedEx) -> {
+                    res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    objectMapper.writeValue(res.getWriter(), Map.of("message", "Access denied: you do not have permission for this action."));
+                })
+            )
+            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+
+        return http.build();
+    }
+}

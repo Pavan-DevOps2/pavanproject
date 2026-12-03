@@ -7,12 +7,12 @@ import com.hospital.management.dto.PatientResponse;
 import com.hospital.management.service.PatientService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/patients")
-@CrossOrigin(origins = "http://localhost:5173")
 public class PatientController {
     private final PatientService service;
 
@@ -22,27 +22,32 @@ public class PatientController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('OP_REG')")
     public PatientResponse register(@Valid @RequestBody PatientRequest request) {
         return service.register(request);
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyAuthority('OP_REG', 'OP_VIEW', 'IP_ADMIT', 'IP_VIEW', 'BILLING_OP', 'BILLING_IP', 'LAB_WORKBENCH', 'LAB_VERIFY', 'OP_REPORTS', 'IP_REPORTS', 'BILLING_REPORTS', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public List<PatientResponse> all() {
         return service.all();
     }
 
     @GetMapping("/search")
+    @PreAuthorize("hasAnyAuthority('OP_REG', 'OP_VIEW', 'IP_ADMIT', 'IP_VIEW', 'BILLING_OP', 'BILLING_IP', 'LAB_WORKBENCH', 'LAB_VERIFY', 'OP_REPORTS', 'IP_REPORTS', 'BILLING_REPORTS', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public List<PatientResponse> search(@RequestParam(defaultValue = "") String query) {
         return service.search(query);
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('OP_REG', 'OP_VIEW', 'IP_ADMIT', 'IP_VIEW', 'BILLING_OP', 'BILLING_IP', 'LAB_WORKBENCH', 'LAB_VERIFY', 'OP_REPORTS', 'IP_REPORTS', 'BILLING_REPORTS', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public PatientResponse getById(@PathVariable Long id) {
         return service.getById(id);
     }
 
     @PostMapping("/{id}/consultations")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('OP_REG')")
     public OldRegistrationResponse addConsultation(
         @PathVariable Long id,
         @Valid @RequestBody ConsultationRequest request

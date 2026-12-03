@@ -6,9 +6,12 @@ import {
   ChevronDown,
   ChevronUp,
   HeartPulse,
+  KeyRound,
   Layers,
+  LogOut,
   Menu,
   Printer,
+  Receipt,
   RotateCcw,
   Save,
   Search,
@@ -17,51 +20,75 @@ import {
   UserPlus,
   Users
 } from 'lucide-react';
-import { fetchRegistrationReport, getOpDepartments, registerPatient, searchPatients } from './api';
+import {
+  changeMyPassword,
+  fetchRegistrationReport,
+  getAddresses,
+  getOpDepartments,
+  getOpDoctorSchedules,
+  registerPatient,
+  searchPatients
+} from './api';
+import { AuthProvider, useAuth } from './AuthContext';
 import AdminModule from './AdminModule';
+import BillingModule from './BillingModule';
 import BulkModule from './BulkModule';
 import IpModule from './IpModule';
+import LabModule from './LabModule';
+import LoginScreen from './LoginScreen';
 import OldRegistration from './OldRegistration';
 import Reports from './Reports';
 import {
   buildDoctorsMap,
+  calculateAgeFromDob,
+  calculateNetAmount,
   caseTypes,
   extractErrorMessage,
   feeTypes,
   findOpDepartment,
+  formatAgeDisplay,
   formatAgeRange,
+  formatDateTime,
+  formatLiveDateTime,
+  formatMoney,
   formatPatientName,
   getAgeErrorMessage,
   getLatestConsultation,
+  getScheduleMatchForDoctorOnDay,
+  getTodayDayOfWeek,
   getTodayIso,
   patientTypes,
   printOpTicket,
-  unitOptions
+  resolveDepartmentDayRoster
 } from './opUtils';
 
 const blank = {
   title: 'Mr',
   firstName: '',
-  middleName: '',
   lastName: '',
   age: '',
+  ageUnit: 'Y',
   gender: 'Male',
   dateOfBirth: '',
   patientType: 'General',
   specialization: '',
   doctor: '',
-  unitName: 'Unit 1',
+  unitName: '',
   feeType: 'Cash',
+  consultationFee: '',
+  charity: '',
   caseType: 'New',
   fatherName: '',
-  motherName: '',
   mobileNumber: '',
   religion: '',
   address: '',
-  area: '',
-  city: '',
+  locality: '',
+  village: '',
+  mandal: '',
+  district: '',
   state: 'Telangana',
   country: 'India',
+  pin: '',
   remarks: ''
 };
 
@@ -119,10 +146,44 @@ const pageMeta = {
     crumb: 'Admissions Module',
     title: 'Inpatient Admissions & Bed Management',
     subtitle: 'Admit outpatients to wards, transfer beds, view available/occupied beds, and run IP reports.'
+  },
+  lab: {
+    crumb: 'Central Laboratory',
+    title: 'Central Laboratory Master Setup',
+    subtitle: 'Manage lab departments, sample types, tests, parameters, reference ranges, and report templates.'
+  },
+  billing: {
+    crumb: 'OP & IP Billing',
+    title: 'Hospital Billing & Service Tariffs',
+    subtitle: 'Manage OP billing, IP inpatient charges & advances, final discharge bills, and service tariff rates.'
   }
 };
 
-function App() {
+function AppShell() {
+  const {
+    user,
+    checking,
+    forbiddenNotice,
+    clearForbiddenNotice,
+    logout,
+    refreshUser,
+    hasPermission,
+    hasAnyPermission
+  } = useAuth();
+  const canOpReg = hasPermission('OP_REG');
+  const canOpSearch = hasAnyPermission('OP_REG', 'OP_VIEW');
+  const canOpReports = hasPermission('OP_REPORTS');
+  const canIp = hasAnyPermission('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS');
+  const canBulk = hasPermission('BULK_OPERATIONS');
+  const canAdmin = hasAnyPermission('ADMIN_MASTER', 'ADMIN_USERS');
+  const canLab = hasAnyPermission('LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_MASTERS', 'LAB_REPORTS');
+  const canBilling = hasAnyPermission('BILLING_OP', 'BILLING_IP', 'BILLING_TARIFF', 'BILLING_REPORTS');
+
+  const [showPwdModal, setShowPwdModal] = useState(false);
+  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
+  const [pwdMsg, setPwdMsg] = useState('');
+  const [pwdBusy, setPwdBusy] = useState(false);
+
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -135,17 +196,57 @@ function App() {
   const [oldPatient, setOldPatient] = useState(null);
   const [expandedPatientId, setExpandedPatientId] = useState(null);
   const [opDepartments, setOpDepartments] = useState([]);
+  const [opDoctorSchedules, setOpDoctorSchedules] = useState([]);
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [addressQuery, setAddressQuery] = useState('');
+  const [showAddressSuggestions, setShowAddressSuggestions] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+
+  const loadSavedAddresses = () => {
+    getAddresses(false, true)
+      .then(({ data }) => setSavedAddresses(data || []))
+      .catch(() => {});
+  };
 
   const loadOpDepartments = () => {
-    getOpDepartments()
-      .then(({ data }) => {
-        const list = data || [];
+    const today = getTodayDayOfWeek();
+    Promise.all([getOpDepartments(), getOpDoctorSchedules()])
+      .then(([deptRes, schedRes]) => {
+        const list = deptRes?.data || [];
+        const scheds = schedRes?.data || [];
         setOpDepartments(list);
+        setOpDoctorSchedules(scheds);
+        const deptDoctorsMap = buildDoctorsMap(list);
         setForm(prev => {
-          if (prev.specialization && list.some(d => d.name === prev.specialization)) {
-            return prev;
-          }
-          return { ...prev, specialization: getDefaultSpecialization(list), doctor: '' };
+          const nextSpec =
+            prev.specialization && list.some(d => d.name === prev.specialization)
+              ? prev.specialization
+              : getDefaultSpecialization(list);
+          const roster = resolveDepartmentDayRoster({
+            schedules: scheds,
+            specialization: nextSpec,
+            dayOfWeek: today,
+            departmentDoctors: deptDoctorsMap[nextSpec] || [],
+            preferredDoctor: prev.specialization === nextSpec ? prev.doctor : ''
+          });
+          const nextUnit = roster.hasDayRoster
+            ? roster.autoUnit
+            : roster.availableUnits.includes(prev.unitName)
+              ? prev.unitName
+              : roster.autoUnit;
+          const nextFee =
+            prev.feeType === 'Free'
+              ? '0'
+              : prev.consultationFee !== ''
+                ? prev.consultationFee
+                : roster.autoFee;
+          return {
+            ...prev,
+            specialization: nextSpec,
+            doctor: roster.hasDayRoster ? roster.autoDoctor : prev.doctor,
+            unitName: nextUnit,
+            consultationFee: nextFee
+          };
         });
       })
       .catch(() => {});
@@ -167,24 +268,171 @@ function App() {
   };
 
   useEffect(() => {
-    loadOpDepartments();
-    refreshCounts();
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (!user) return;
+    loadOpDepartments();
+    loadSavedAddresses();
+    if (canOpReports) refreshCounts();
+    if (user.mustChangePassword) setShowPwdModal(true);
+
+    const allowedTabs = {
+      register: canOpReg,
+      old: canOpReg,
+      search: canOpSearch,
+      reports: canOpReports,
+      ip: canIp,
+      bulk: canBulk,
+      admin: canAdmin,
+      lab: canLab,
+      billing: canBilling
+    };
+    if (!allowedTabs[tab]) {
+      const next =
+        (canOpReg && 'register') ||
+        (canOpSearch && 'search') ||
+        (canOpReports && 'reports') ||
+        (canIp && 'ip') ||
+        (canBilling && 'billing') ||
+        (canLab && 'lab') ||
+        (canBulk && 'bulk') ||
+        (canAdmin && 'admin') ||
+        'register';
+      setTab(next);
+    }
+  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canBulk, canAdmin, canLab, canBilling]);
+
+  const todayDay = getTodayDayOfWeek();
   const doctorsMap = buildDoctorsMap(opDepartments);
   const selectedDept = findOpDepartment(opDepartments, form.specialization);
   const configuredDoctors = doctorsMap[form.specialization] || [];
-  const availableDoctors = configuredDoctors.length
-    ? configuredDoctors
-    : form.specialization
-      ? ['Dr. On Duty']
-      : [];
+  const roster = resolveDepartmentDayRoster({
+    schedules: opDoctorSchedules,
+    specialization: form.specialization,
+    dayOfWeek: todayDay,
+    departmentDoctors: configuredDoctors,
+    preferredDoctor: form.doctor
+  });
+  const availableDoctors = roster.availableDoctors;
+  const availableUnits = roster.availableUnits;
 
-  const update = e => setForm({ ...form, [e.target.name]: e.target.value });
+  const applySpecialization = nextSpec => {
+    const nextRoster = resolveDepartmentDayRoster({
+      schedules: opDoctorSchedules,
+      specialization: nextSpec,
+      dayOfWeek: getTodayDayOfWeek(),
+      departmentDoctors: doctorsMap[nextSpec] || []
+    });
+    setForm(f => ({
+      ...f,
+      specialization: nextSpec,
+      doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
+      unitName: nextRoster.autoUnit,
+      consultationFee:
+        f.feeType === 'Free'
+          ? '0'
+          : nextRoster.autoFee !== ''
+            ? nextRoster.autoFee
+            : f.consultationFee
+    }));
+  };
+
+  const update = e => {
+    const { name, value } = e.target;
+    if (name === 'feeType' && value === 'Free') {
+      setForm(prev => ({ ...prev, feeType: value, consultationFee: '0', charity: '0' }));
+      return;
+    }
+    if (name === 'doctor') {
+      const matched = getScheduleMatchForDoctorOnDay({
+        schedules: opDoctorSchedules,
+        specialization: form.specialization,
+        dayOfWeek: getTodayDayOfWeek(),
+        doctor: value
+      });
+      setForm(prev => ({
+        ...prev,
+        doctor: value,
+        unitName: matched?.unitName || prev.unitName,
+        consultationFee:
+          prev.feeType === 'Free'
+            ? '0'
+            : matched?.consultationFee != null
+              ? String(matched.consultationFee)
+              : prev.consultationFee
+      }));
+      return;
+    }
+    setForm(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleDobChange = e => {
+    const dob = e.target.value;
+    if (!dob) {
+      setForm(prev => ({ ...prev, dateOfBirth: '' }));
+      return;
+    }
+    const { age, ageUnit } = calculateAgeFromDob(dob);
+    setForm(prev => ({
+      ...prev,
+      dateOfBirth: dob,
+      age,
+      ageUnit
+    }));
+  };
+
   const clear = () => {
-    setForm({ ...blank, specialization: getDefaultSpecialization(opDepartments) });
+    const today = getTodayDayOfWeek();
+    const defaultSpec = getDefaultSpecialization(opDepartments);
+    const nextRoster = resolveDepartmentDayRoster({
+      schedules: opDoctorSchedules,
+      specialization: defaultSpec,
+      dayOfWeek: today,
+      departmentDoctors: doctorsMap[defaultSpec] || []
+    });
+    setForm({
+      ...blank,
+      specialization: defaultSpec,
+      doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
+      unitName: nextRoster.autoUnit,
+      consultationFee: nextRoster.autoFee
+    });
+    setAddressQuery('');
+    setShowAddressSuggestions(false);
     setRegistered(null);
     setNotice('Form cleared.');
+  };
+
+  const filteredAddressSuggestions = savedAddresses.filter(a => {
+    const q = addressQuery.trim().toLowerCase();
+    if (!q) return true;
+    const haystack = [a.locality, a.village, a.mandal, a.district, a.state, a.country, a.pin]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+
+  const applySavedAddress = chosen => {
+    setForm(prev => ({
+      ...prev,
+      locality: chosen.locality || '',
+      village: chosen.village || '',
+      mandal: chosen.mandal || '',
+      district: chosen.district || '',
+      state: chosen.state || prev.state,
+      country: chosen.country || prev.country,
+      pin: chosen.pin || ''
+    }));
+    setAddressQuery(
+      [chosen.locality, chosen.village, chosen.mandal, chosen.district, chosen.pin]
+        .filter(Boolean)
+        .join(', ')
+    );
+    setShowAddressSuggestions(false);
   };
 
   const submit = async e => {
@@ -194,10 +442,22 @@ function App() {
       setNotice('No active OP specialization found in OP_department.');
       return;
     }
-    const ageErr = getAgeErrorMessage(selectedDept, form.age);
+    const ageErr = getAgeErrorMessage(selectedDept, form.age, form.ageUnit);
     if (ageErr) {
       setRegistered(null);
       setNotice(ageErr);
+      return;
+    }
+    const feeNum = Number(form.consultationFee || 0);
+    const charityNum = Number(form.charity || 0);
+    if (feeNum < 0 || charityNum < 0) {
+      setRegistered(null);
+      setNotice('Con. Fee and Charity cannot be negative.');
+      return;
+    }
+    if (charityNum > feeNum) {
+      setRegistered(null);
+      setNotice('Charity cannot exceed Con. Fee.');
       return;
     }
     setBusy(true);
@@ -206,15 +466,38 @@ function App() {
     try {
       const payload = {
         ...form,
+        middleName: null,
+        motherName: null,
+        area: form.locality,
+        city: form.district,
         doctor: form.doctor || (configuredDoctors.length === 0 ? 'Dr. On Duty' : ''),
         age: Number(form.age),
-        dateOfBirth: form.dateOfBirth || null
+        ageUnit: form.ageUnit || 'Y',
+        dateOfBirth: form.dateOfBirth || null,
+        consultationFee: feeNum,
+        charity: charityNum
       };
       const { data } = await registerPatient(payload);
       setRegistered(data);
       refreshCounts();
       setNotice('Patient registered successfully.');
-      setForm({ ...blank, specialization: getDefaultSpecialization(opDepartments) });
+      const today = getTodayDayOfWeek();
+      const defaultSpec = getDefaultSpecialization(opDepartments);
+      const nextRoster = resolveDepartmentDayRoster({
+        schedules: opDoctorSchedules,
+        specialization: defaultSpec,
+        dayOfWeek: today,
+        departmentDoctors: doctorsMap[defaultSpec] || []
+      });
+      setForm({
+        ...blank,
+        specialization: defaultSpec,
+        doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
+        unitName: nextRoster.autoUnit,
+        consultationFee: nextRoster.autoFee
+      });
+      setAddressQuery('');
+      setShowAddressSuggestions(false);
     } catch (err) {
       setNotice(
         extractErrorMessage(
@@ -278,7 +561,35 @@ function App() {
     </Field>
   );
 
-  const meta = pageMeta[tab];
+  const handleChangePassword = async e => {
+    e.preventDefault();
+    setPwdBusy(true);
+    setPwdMsg('');
+    try {
+      await changeMyPassword(pwdForm);
+      setShowPwdModal(false);
+      await refreshUser();
+      setNotice('Password changed successfully.');
+    } catch (err) {
+      setPwdMsg(extractErrorMessage(err, 'Failed to change password.'));
+    } finally {
+      setPwdBusy(false);
+    }
+  };
+
+  if (checking) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#475569' }}>
+        Verifying session...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginScreen />;
+  }
+
+  const meta = pageMeta[tab] || pageMeta.register;
 
   return (
     <div className="app-shell">
@@ -293,59 +604,103 @@ function App() {
           </div>
         </div>
         <div className="nav-caption">MAIN MENU</div>
-        <button className="nav-item">
-          <Activity size={18} /> Dashboard
-        </button>
-        <button
-          className={`nav-item ${tab === 'register' || tab === 'search' ? 'active' : ''}`}
-          onClick={() => setTab('register')}
-        >
-          <UserPlus size={18} /> OP Registration
-        </button>
-        <button
-          className={`nav-item ${tab === 'old' ? 'active' : ''}`}
-          onClick={() => openOldRegistration(null)}
-        >
-          <UserCheck size={18} /> Old Registration
-        </button>
-        <button
-          className={`nav-item ${tab === 'reports' ? 'active' : ''}`}
-          onClick={() => setTab('reports')}
-        >
-          <BarChart3 size={18} /> Reports
-        </button>
-        <button
-          className={`nav-item ${tab === 'ip' ? 'active' : ''}`}
-          onClick={() => setTab('ip')}
-        >
-          <Users size={18} /> IP Registration
-        </button>
-        <button
-          className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
-          onClick={() => setTab('bulk')}
-        >
-          <Layers size={18} /> Bulk Registration
-        </button>
-        <button
-          className={`nav-item ${tab === 'admin' ? 'active' : ''}`}
-          onClick={() => setTab('admin')}
-        >
-          <Settings size={18} /> Administration
-        </button>
-        <button className="nav-item">
-          <CalendarDays size={18} /> Operation Theatre
-        </button>
-        <button className="nav-item">
-          <Activity size={18} /> Laboratory
-        </button>
-        <button className="nav-item">
-          <HeartPulse size={18} /> Blood Bank
-        </button>
-        <div className="sidebar-bottom">
-          <div className="avatar">A</div>
-          <div>
-            <b>Administrator</b>
-            <small>Hospital Admin</small>
+        {canOpReg && (
+          <button
+            className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' ? 'active' : ''}`}
+            onClick={() => setTab('register')}
+          >
+            <UserPlus size={18} /> OP Registration
+          </button>
+        )}
+        {!canOpReg && canOpSearch && (
+          <button
+            className={`nav-item ${tab === 'search' ? 'active' : ''}`}
+            onClick={() => setTab('search')}
+          >
+            <Search size={18} /> Patient Search
+          </button>
+        )}
+        {canOpReports && (
+          <button
+            className={`nav-item ${tab === 'reports' ? 'active' : ''}`}
+            onClick={() => setTab('reports')}
+          >
+            <BarChart3 size={18} /> Reports
+          </button>
+        )}
+        {canIp && (
+          <button
+            className={`nav-item ${tab === 'ip' ? 'active' : ''}`}
+            onClick={() => setTab('ip')}
+          >
+            <Users size={18} /> IP Registration
+          </button>
+        )}
+        {canBulk && (
+          <button
+            className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
+            onClick={() => setTab('bulk')}
+          >
+            <Layers size={18} /> Bulk Registration
+          </button>
+        )}
+        {canAdmin && (
+          <button
+            className={`nav-item ${tab === 'admin' ? 'active' : ''}`}
+            onClick={() => setTab('admin')}
+          >
+            <Settings size={18} /> Administration
+          </button>
+        )}
+        {canLab && (
+          <button
+            className={`nav-item ${tab === 'lab' ? 'active' : ''}`}
+            onClick={() => setTab('lab')}
+          >
+            <Activity size={18} /> Laboratory
+          </button>
+        )}
+        {canBilling && (
+          <button
+            className={`nav-item ${tab === 'billing' ? 'active' : ''}`}
+            onClick={() => setTab('billing')}
+          >
+            <Receipt size={18} /> Billing
+          </button>
+        )}
+        <div className="sidebar-bottom" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="avatar">{(user?.fullName || user?.username || 'U').slice(0, 1).toUpperCase()}</div>
+            <div style={{ minWidth: 0 }}>
+              <b style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {user?.fullName || user?.username}
+              </b>
+              <small style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {user?.roleName || user?.roleCode}
+              </small>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              className="btn light btn-sm"
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={() => {
+                setPwdForm({ currentPassword: '', newPassword: '' });
+                setPwdMsg('');
+                setShowPwdModal(true);
+              }}
+            >
+              <KeyRound size={13} /> Password
+            </button>
+            <button
+              type="button"
+              className="btn outline btn-sm"
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={logout}
+            >
+              <LogOut size={13} /> Logout
+            </button>
           </div>
         </div>
       </aside>
@@ -362,7 +717,11 @@ function App() {
                   ? 'Bulk Registration'
                   : tab === 'admin'
                     ? 'Administration'
-                    : 'OP Registration'}
+                    : tab === 'lab'
+                      ? 'Laboratory'
+                      : tab === 'billing'
+                        ? 'Billing'
+                        : 'OP Registration'}
             </span>
             <span className="slash"> / </span>
             <b>{meta.crumb}</b>
@@ -380,6 +739,17 @@ function App() {
         </header>
 
         <div className="content">
+          {forbiddenNotice && (
+            <div
+              className="notice"
+              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}
+            >
+              <span>{forbiddenNotice}</span>
+              <button type="button" className="btn light btn-sm" onClick={clearForbiddenNotice}>
+                Dismiss
+              </button>
+            </div>
+          )}
           <div className="page-heading">
             <div>
               <div className="eyebrow">
@@ -389,7 +759,11 @@ function App() {
                     ? 'BULK OPERATIONS'
                     : tab === 'admin'
                       ? 'HOSPITAL ADMINISTRATION'
-                      : 'OUTPATIENT DEPARTMENT'}
+                      : tab === 'lab'
+                        ? 'LABORATORY DEPARTMENT'
+                        : tab === 'billing'
+                          ? 'HOSPITAL BILLING'
+                          : 'OUTPATIENT DEPARTMENT'}
               </div>
               <h1>{meta.title}</h1>
               <p>{meta.subtitle}</p>
@@ -407,65 +781,77 @@ function App() {
                 <Layers size={25} />
               ) : tab === 'ip' ? (
                 <Users size={25} />
+              ) : tab === 'lab' ? (
+                <Activity size={25} />
+              ) : tab === 'billing' ? (
+                <Receipt size={25} />
               ) : (
                 <UserPlus size={25} />
               )}
             </div>
           </div>
 
-          {tab !== 'ip' && tab !== 'bulk' && tab !== 'admin' && (
-            <div className="stats">
-              <div className="stat">
-                <div className="stat-icon blue">
-                  <Users />
+          {(tab === 'register' || tab === 'old' || tab === 'search' || tab === 'reports') && (
+            <>
+              <div className="stats">
+                <div className="stat">
+                  <div className="stat-icon blue">
+                    <Users />
+                  </div>
+                  <div>
+                    <small>Registered patients</small>
+                    <strong>{totalPatients}</strong>
+                  </div>
                 </div>
-                <div>
-                  <small>Registered patients</small>
-                  <strong>{totalPatients}</strong>
+                <div className="stat">
+                  <div className="stat-icon green">
+                    <UserPlus />
+                  </div>
+                  <div>
+                    <small>Total OP consultations</small>
+                    <strong>{totalVisits}</strong>
+                  </div>
+                </div>
+                <div className="stat">
+                  <div className="stat-icon purple">
+                    <CalendarDays />
+                  </div>
+                  <div>
+                    <small>Registration date & time</small>
+                    <strong>{formatLiveDateTime(now)}</strong>
+                  </div>
                 </div>
               </div>
-              <div className="stat">
-                <div className="stat-icon green">
-                  <UserPlus />
-                </div>
-                <div>
-                  <small>Total OP consultations</small>
-                  <strong>{totalVisits}</strong>
-                </div>
+
+              <div className="tabs">
+                {canOpReg && (
+                  <>
+                    <button className={tab === 'register' ? 'selected' : ''} onClick={() => setTab('register')}>
+                      <UserPlus size={16} /> New Registration
+                    </button>
+                    <button
+                      className={tab === 'old' ? 'selected' : ''}
+                      onClick={() => openOldRegistration(null)}
+                    >
+                      <UserCheck size={16} /> Old Registration
+                    </button>
+                  </>
+                )}
+                {canOpSearch && (
+                  <button className={tab === 'search' ? 'selected' : ''} onClick={() => setTab('search')}>
+                    <Search size={16} /> Search Patient
+                  </button>
+                )}
+                {canOpReports && (
+                  <button className={tab === 'reports' ? 'selected' : ''} onClick={() => setTab('reports')}>
+                    <BarChart3 size={16} /> Reports
+                  </button>
+                )}
               </div>
-              <div className="stat">
-                <div className="stat-icon purple">
-                  <CalendarDays />
-                </div>
-                <div>
-                  <small>Registration date</small>
-                  <strong>{new Date().toLocaleDateString('en-IN')}</strong>
-                </div>
-              </div>
-            </div>
+            </>
           )}
 
-          {tab !== 'ip' && tab !== 'bulk' && tab !== 'admin' && (
-            <div className="tabs">
-              <button className={tab === 'register' ? 'selected' : ''} onClick={() => setTab('register')}>
-                <UserPlus size={16} /> New Registration
-              </button>
-              <button
-                className={tab === 'old' ? 'selected' : ''}
-                onClick={() => openOldRegistration(null)}
-              >
-                <UserCheck size={16} /> Old Registration
-              </button>
-              <button className={tab === 'search' ? 'selected' : ''} onClick={() => setTab('search')}>
-                <Search size={16} /> Search Patient
-              </button>
-              <button className={tab === 'reports' ? 'selected' : ''} onClick={() => setTab('reports')}>
-                <BarChart3 size={16} /> Reports
-              </button>
-            </div>
-          )}
-
-          {tab !== 'old' && tab !== 'reports' && tab !== 'admin' && tab !== 'bulk' && tab !== 'ip' && notice && (
+          {(tab === 'register' || tab === 'search') && notice && (
             <div className={`notice ${registered ? 'success' : ''}`}>{notice}</div>
           )}
 
@@ -490,8 +876,8 @@ function App() {
                   <strong>Generated on save</strong>
                 </div>
                 <div>
-                  <small>REGISTRATION DATE</small>
-                  <strong>{new Date().toLocaleDateString('en-IN')}</strong>
+                  <small>REGISTRATION DATE & TIME</small>
+                  <strong>{formatLiveDateTime(now)}</strong>
                 </div>
               </div>
 
@@ -507,32 +893,53 @@ function App() {
               <div className="form-grid">
                 {control('title', 'Title', ['Mr', 'Mrs', 'Ms', 'Master', 'Baby', 'Dr'])}
                 {control('firstName', 'First name')}
-                {control('middleName', 'Middle name')}
                 {control('lastName', 'Last name')}
+                <Field label="Date of birth">
+                  <input
+                    type="date"
+                    name="dateOfBirth"
+                    max={getTodayIso()}
+                    value={form.dateOfBirth}
+                    onChange={handleDobChange}
+                  />
+                </Field>
                 <Field
                   label={
                     formatAgeRange(selectedDept)
-                      ? `Age (years · ${formatAgeRange(selectedDept)})`
-                      : 'Age (years)'
+                      ? `Age · ${formatAgeRange(selectedDept)}`
+                      : 'Age'
                   }
                   required
                 >
-                  <input
-                    type="number"
-                    min={selectedDept?.minAge ?? 0}
-                    max={selectedDept?.maxAge ?? 125}
-                    name="age"
-                    value={form.age}
-                    onChange={update}
-                  />
+                  <div className="age-input-group">
+                    <input
+                      type="number"
+                      min="0"
+                      max={
+                        form.ageUnit === 'M'
+                          ? selectedDept?.maxAge != null
+                            ? selectedDept.maxAge * 12
+                            : 1500
+                          : form.ageUnit === 'D'
+                            ? selectedDept?.maxAge != null
+                              ? selectedDept.maxAge * 365
+                              : 45000
+                            : selectedDept?.maxAge ?? 125
+                      }
+                      name="age"
+                      value={form.age}
+                      onChange={update}
+                    />
+                    <select name="ageUnit" value={form.ageUnit} onChange={update} aria-label="Age unit">
+                      <option value="Y">Y</option>
+                      <option value="M">M</option>
+                      <option value="D">D</option>
+                    </select>
+                  </div>
                 </Field>
                 {control('gender', 'Gender', ['Male', 'Female', 'Other'])}
-                <Field label="Date of birth">
-                  <input type="date" name="dateOfBirth" value={form.dateOfBirth} onChange={update} />
-                </Field>
-                {control('fatherName', "Father's name")}
-                {control('motherName', "Mother's name")}
-                {control('mobileNumber', 'Mobile number')}
+                {control('fatherName', "Father's name / Husband name")}
+                {control('mobileNumber', 'Mobile Number')}
                 {control('religion', 'Religion', [
                   '',
                   'Hindu',
@@ -558,9 +965,7 @@ function App() {
                   <select
                     name="specialization"
                     value={form.specialization}
-                    onChange={e =>
-                      setForm(f => ({ ...f, specialization: e.target.value, doctor: '' }))
-                    }
+                    onChange={e => applySpecialization(e.target.value)}
                   >
                     {opDepartments.length === 0 && <option value="">Loading specializations...</option>}
                     {opDepartments.map(dept => (
@@ -570,19 +975,63 @@ function App() {
                     ))}
                   </select>
                 </Field>
-                <Field label="Doctor" required={configuredDoctors.length > 0}>
+                <Field label="Doctor" required={configuredDoctors.length > 0 || roster.hasDayRoster}>
                   <select name="doctor" value={form.doctor} onChange={update}>
                     <option value="">
-                      {configuredDoctors.length > 0 ? 'Select doctor' : 'Optional (Dr. On Duty)'}
+                      {configuredDoctors.length > 0 || roster.hasDayRoster
+                        ? 'Select doctor'
+                        : 'Optional (Dr. On Duty)'}
                     </option>
                     {availableDoctors.map(x => (
                       <option key={x}>{x}</option>
                     ))}
                   </select>
                 </Field>
-                {control('unitName', 'Unit', unitOptions)}
+                <Field label="Unit" required>
+                  <select name="unitName" value={form.unitName} onChange={update}>
+                    <option value="">
+                      {availableUnits.length > 0
+                        ? 'Select unit'
+                        : 'No units created (add in Administration)'}
+                    </option>
+                    {availableUnits.map(u => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </Field>
                 {control('feeType', 'Fee type', feeTypes)}
                 {control('caseType', 'Case type', caseTypes)}
+                <Field label="Con. Fee">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    name="consultationFee"
+                    value={form.consultationFee}
+                    onChange={update}
+                    placeholder="0.00"
+                  />
+                </Field>
+                <Field label="Charity">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    name="charity"
+                    value={form.charity}
+                    onChange={update}
+                    placeholder="0.00"
+                  />
+                </Field>
+                <div className="field readonly-field">
+                  <label>Net Amount</label>
+                  <input
+                    type="text"
+                    value={calculateNetAmount(form.consultationFee, form.charity)}
+                    readOnly
+                    disabled
+                  />
+                </div>
               </div>
 
               <div className="section-title">
@@ -595,6 +1044,55 @@ function App() {
                 </div>
               </div>
               <div className="form-grid">
+                {savedAddresses.length > 0 && (
+                  <Field label="Select saved address (search for suggestions)" wide>
+                    <div className="autocomplete-wrap">
+                      <input
+                        type="text"
+                        value={addressQuery}
+                        onFocus={() => setShowAddressSuggestions(true)}
+                        onBlur={() => setTimeout(() => setShowAddressSuggestions(false), 150)}
+                        onChange={e => {
+                          setAddressQuery(e.target.value);
+                          setShowAddressSuggestions(true);
+                        }}
+                        placeholder="Search by locality, village, mandal, district, or pin..."
+                      />
+                      {showAddressSuggestions && (
+                        <div className="suggestions-list">
+                          {filteredAddressSuggestions.length > 0 ? (
+                            filteredAddressSuggestions.slice(0, 12).map(a => (
+                              <button
+                                key={a.id}
+                                type="button"
+                                className="suggestion-item"
+                                onMouseDown={e => {
+                                  e.preventDefault();
+                                  applySavedAddress(a);
+                                }}
+                              >
+                                <span>
+                                  {[a.locality, a.village, a.mandal, a.district]
+                                    .filter(Boolean)
+                                    .join(', ') || 'Saved Address'}
+                                </span>
+                                <small>
+                                  {[a.state, a.country, a.pin ? `PIN: ${a.pin}` : '']
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </small>
+                              </button>
+                            ))
+                          ) : (
+                            <div className="suggestion-empty">
+                              No matching saved addresses found.
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </Field>
+                )}
                 <Field label="Address" required wide>
                   <textarea
                     name="address"
@@ -604,10 +1102,13 @@ function App() {
                     placeholder="House number, street and landmark"
                   />
                 </Field>
-                {control('area', 'Area / locality')}
-                {control('city', 'City')}
+                {control('locality', 'Locality')}
+                {control('village', 'Village')}
+                {control('mandal', 'Mandal')}
+                {control('district', 'District')}
                 {control('state', 'State')}
                 {control('country', 'Country')}
+                {control('pin', 'Pin')}
                 <Field label="Remarks / patient background" wide>
                   <textarea
                     name="remarks"
@@ -653,6 +1154,7 @@ function App() {
             <OldRegistration
               initialPatient={oldPatient}
               opDepartments={opDepartments}
+              opDoctorSchedules={opDoctorSchedules}
               onConsultationCreated={() => {
                 refreshCounts();
               }}
@@ -665,9 +1167,18 @@ function App() {
 
           {tab === 'reports' && <Reports opDepartments={opDepartments} />}
 
-          {tab === 'admin' && <AdminModule onOpDepartmentsChanged={loadOpDepartments} />}
+          {tab === 'admin' && (
+            <AdminModule
+              onOpDepartmentsChanged={loadOpDepartments}
+              onAddressesChanged={loadSavedAddresses}
+            />
+          )}
 
           {tab === 'ip' && <IpModule />}
+
+          {tab === 'lab' && <LabModule />}
+
+          {tab === 'billing' && <BillingModule />}
 
           {tab === 'search' && (
             <div className="card search-card">
@@ -714,7 +1225,7 @@ function App() {
                                 <small>{p.mobileNumber || '—'}</small>
                               </td>
                               <td>
-                                {p.age} / {p.gender}
+                                {formatAgeDisplay(p.age, p.ageUnit)} / {p.gender}
                               </td>
                               <td>
                                 {latest?.doctor || p.doctor}
@@ -735,13 +1246,15 @@ function App() {
                               </td>
                               <td>
                                 <div className="row-actions">
-                                  <button
-                                    type="button"
-                                    className="btn outline btn-sm"
-                                    onClick={() => openOldRegistration(p)}
-                                  >
-                                    <UserCheck size={14} /> Old Reg
-                                  </button>
+                                  {canOpReg && (
+                                    <button
+                                      type="button"
+                                      className="btn outline btn-sm"
+                                      onClick={() => openOldRegistration(p)}
+                                    >
+                                      <UserCheck size={14} /> Old Reg
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     className="icon-btn"
@@ -775,13 +1288,14 @@ function App() {
                                         {visits.map(v => (
                                           <tr key={v.id || v.opid}>
                                             <td><b>{v.opid}</b></td>
-                                            <td>{v.registrationDate}</td>
+                                            <td>{formatDateTime(v.registrationDate, v.createdAt)}</td>
                                             <td>{v.patientType}</td>
                                             <td>{v.specialization}</td>
                                             <td>{v.doctor}</td>
                                             <td>{v.unitName}</td>
                                             <td>
-                                              {v.feeType || '—'} / {v.caseType || '—'}
+                                              {v.feeType || '—'} · Net ₹{formatMoney(v.netAmount)}
+                                              <small>{v.caseType || '—'}</small>
                                             </td>
                                             <td>
                                               <button
@@ -814,12 +1328,85 @@ function App() {
           )}
 
           <footer>
-            CarePoint Hospital Management System <span>OP Registration · Development build</span>
+            CarePoint Hospital Management System <span>Logged in as {user.username} ({user.roleCode})</span>
           </footer>
         </div>
       </main>
+
+      {showPwdModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'grid',
+            placeItems: 'center',
+            zIndex: 9999,
+            padding: 16
+          }}
+        >
+          <form className="card" style={{ width: '100%', maxWidth: 400, padding: 24 }} onSubmit={handleChangePassword}>
+            <h2 style={{ marginTop: 0 }}>Change Password</h2>
+            <p style={{ fontSize: 13, color: '#64748b' }}>
+              {user.mustChangePassword
+                ? 'Your password was reset by an administrator. Please set a new password.'
+                : 'Update your staff account password.'}
+            </p>
+            {pwdMsg && <div className="notice" style={{ marginBottom: 12 }}>{pwdMsg}</div>}
+            <div className="field" style={{ marginBottom: 12 }}>
+              <label>Current Password</label>
+              <input
+                type="password"
+                required
+                value={pwdForm.currentPassword}
+                onChange={e => setPwdForm(p => ({ ...p, currentPassword: e.target.value }))}
+              />
+            </div>
+            <div className="field" style={{ marginBottom: 14 }}>
+              <label>New Password (min 6 characters)</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={pwdForm.newPassword}
+                onChange={e => setPwdForm(p => ({ ...p, newPassword: e.target.value }))}
+              />
+            </div>
+            {Array.isArray(user.permissions) && user.permissions.length > 0 && (
+              <div style={{ marginBottom: 14, fontSize: 12 }}>
+                <div style={{ fontWeight: 600, color: '#475569', marginBottom: 6 }}>
+                  Role: {user.roleName || user.roleCode} ({user.permissions.length} permissions)
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxHeight: 90, overflowY: 'auto' }}>
+                  {user.permissions.map(code => (
+                    <span key={code} className="badge source-actual" style={{ fontSize: 10 }}>
+                      {code}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="form-actions">
+              {!user.mustChangePassword && (
+                <button type="button" className="btn light" onClick={() => setShowPwdModal(false)}>
+                  Cancel
+                </button>
+              )}
+              <button type="submit" className="btn primary" disabled={pwdBusy}>
+                {pwdBusy ? 'Updating...' : 'Update Password'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppShell />
+    </AuthProvider>
+  );
+}

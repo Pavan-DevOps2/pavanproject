@@ -5,6 +5,7 @@ import com.hospital.management.dto.BulkGenerationResponse;
 import com.hospital.management.dto.BulkPoolSummaryResponse;
 import com.hospital.management.dto.OpDepartmentResponse;
 import com.hospital.management.dto.ReportItemResponse;
+import com.hospital.management.entity.Address;
 import com.hospital.management.entity.BulkPatientPool;
 import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.OpDepartment;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,8 +37,8 @@ public class BulkRegistrationService {
     private static final int POOL_SIZE = 100;
 
     private static final String DEFAULT_PATIENT_TYPE = "General";
+    private static final String DEFAULT_FEE_TYPE = "Free";
     private static final List<String> UNITS = List.of("Unit 1", "Unit 2", "Unit 3");
-    private static final List<String> FEE_TYPES = List.of("Cash", "Credit", "Insurance", "Free");
     private static final List<String> OLD_CASE_TYPES = List.of("Follow-up", "Review");
 
     private record GenerationSlot(OpDepartment department, boolean isNew, String gender) {}
@@ -280,7 +282,7 @@ public class BulkRegistrationService {
             String doctor = pickDoctor(dept, rng);
             String patientType = DEFAULT_PATIENT_TYPE;
             String unitName = UNITS.get(rng.nextInt(UNITS.size()));
-            String feeType = FEE_TYPES.get(rng.nextInt(FEE_TYPES.size()));
+            String feeType = DEFAULT_FEE_TYPE;
 
             if (slot.isNew()) {
                 BulkPatientPool template = nextUnusedPoolTemplate(
@@ -540,6 +542,9 @@ public class BulkRegistrationService {
         p.setDoctor(doctor);
         p.setUnitName(unitName);
         p.setFeeType(feeType);
+        p.setConsultationFee(BigDecimal.ZERO);
+        p.setCharity(BigDecimal.ZERO);
+        p.setNetAmount(BigDecimal.ZERO);
         p.setCaseType(caseType);
         p.setFatherName(template.getFatherName());
         p.setMotherName(template.getMotherName());
@@ -550,6 +555,20 @@ public class BulkRegistrationService {
         p.setCity(template.getCity());
         p.setState(template.getState());
         p.setCountry(template.getCountry());
+
+        Address addr = new Address();
+        addr.setPmrn(pmrn);
+        addr.setAddressLine(template.getAddress());
+        addr.setLocality(template.getArea());
+        addr.setVillage(template.getArea());
+        addr.setMandal(template.getArea());
+        addr.setDistrict(template.getCity());
+        addr.setState(template.getState());
+        addr.setCountry(template.getCountry());
+        addr.setPin("500001");
+        addr.setMobileNumber(template.getMobileNumber());
+        p.setAddressRecord(addr);
+
         p.setRemarks(template.getRemarks());
         p.setDataSource("SYSTEM");
         return p;
@@ -576,6 +595,9 @@ public class BulkRegistrationService {
         c.setDoctor(doctor);
         c.setUnitName(unitName);
         c.setFeeType(feeType);
+        c.setConsultationFee(BigDecimal.ZERO);
+        c.setCharity(BigDecimal.ZERO);
+        c.setNetAmount(BigDecimal.ZERO);
         c.setCaseType(caseType);
         c.setRegistrationType(registrationType);
         c.setDataSource("SYSTEM");

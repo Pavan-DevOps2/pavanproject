@@ -1,0 +1,87 @@
+package com.hospital.management.entity;
+
+import jakarta.persistence.*;
+import java.math.BigDecimal;
+
+@Entity
+@Table(
+    name = "service_master",
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_service_master_code", columnNames = "code")
+    },
+    indexes = {
+        @Index(name = "idx_service_name", columnList = "name"),
+        @Index(name = "idx_service_active", columnList = "active")
+    }
+)
+public class ServiceMaster extends LabAuditEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, length = 32)
+    private String code;
+
+    @Column(nullable = false, length = 160)
+    private String name;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "category_id", nullable = false, foreignKey = @ForeignKey(name = "fk_service_category"))
+    private ServiceCategory category;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "lab_test_id", foreignKey = @ForeignKey(name = "fk_service_lab_test"))
+    private LabTest labTest;
+
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal opRate = BigDecimal.ZERO;
+
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal ipGeneralRate = BigDecimal.ZERO;
+
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal ipSpecialRate = BigDecimal.ZERO;
+
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal ipIcuRate = BigDecimal.ZERO;
+
+    @Column(nullable = false, precision = 5, scale = 2)
+    private BigDecimal taxPercent = BigDecimal.ZERO;
+
+    @Column(nullable = false)
+    private boolean active = true;
+
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    public String getCode() { return code; }
+    public void setCode(String code) { this.code = code; }
+
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+
+    public ServiceCategory getCategory() { return category; }
+    public void setCategory(ServiceCategory category) { this.category = category; }
+
+    public LabTest getLabTest() { return labTest; }
+    public void setLabTest(LabTest labTest) { this.labTest = labTest; }
+
+    public BigDecimal getOpRate() { return opRate; }
+    public void setOpRate(BigDecimal opRate) { this.opRate = opRate; }
+
+    public BigDecimal getIpGeneralRate() { return ipGeneralRate; }
+    public void setIpGeneralRate(BigDecimal ipGeneralRate) { this.ipGeneralRate = ipGeneralRate; }
+
+    public BigDecimal getIpSpecialRate() { return ipSpecialRate; }
+    public void setIpSpecialRate(BigDecimal ipSpecialRate) { this.ipSpecialRate = ipSpecialRate; }
+
+    public BigDecimal getIpIcuRate() { return ipIcuRate; }
+    public void setIpIcuRate(BigDecimal ipIcuRate) { this.ipIcuRate = ipIcuRate; }
+
+    public BigDecimal getTaxPercent() { return taxPercent; }
+    public void setTaxPercent(BigDecimal taxPercent) { this.taxPercent = taxPercent; }
+
+    public boolean isActive() { return active; }
+    public void setActive(boolean active) { this.active = active; }
+}

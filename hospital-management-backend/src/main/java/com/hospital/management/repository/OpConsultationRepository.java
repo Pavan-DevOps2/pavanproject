@@ -12,6 +12,8 @@ import java.util.Optional;
 public interface OpConsultationRepository extends JpaRepository<OpConsultation, Long> {
     boolean existsByOpid(String opid);
 
+    Optional<OpConsultation> findByOpid(String opid);
+
     long countByPatientId(Long patientId);
 
     List<OpConsultation> findByPatientIdOrderByCreatedAtDescIdDesc(Long patientId);
@@ -44,6 +46,7 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
     @Query("""
         select c from OpConsultation c
         join fetch c.patient p
+        left join fetch p.addressRecord addr
         where (:registrationType is null or c.registrationType = :registrationType)
           and (:dataSource is null or c.dataSource = :dataSource)
           and (:fromDate is null or c.registrationDate >= :fromDate)
@@ -54,6 +57,22 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
           and (:unitName is null or lower(c.unitName) = lower(:unitName))
           and (:feeType is null or lower(coalesce(c.feeType, '')) = lower(:feeType))
           and (:caseType is null or lower(coalesce(c.caseType, '')) = lower(:caseType))
+          and (
+              :address is null
+              or lower(coalesce(p.address, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(p.area, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(p.city, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(p.state, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(p.country, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.addressLine, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.locality, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.village, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.mandal, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.district, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.state, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.country, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.pin, '')) like lower(concat('%', :address, '%'))
+          )
         order by c.createdAt desc, c.id desc
         """)
     List<OpConsultation> findForReport(
@@ -66,6 +85,7 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
         @Param("patientType") String patientType,
         @Param("unitName") String unitName,
         @Param("feeType") String feeType,
-        @Param("caseType") String caseType
+        @Param("caseType") String caseType,
+        @Param("address") String address
     );
 }

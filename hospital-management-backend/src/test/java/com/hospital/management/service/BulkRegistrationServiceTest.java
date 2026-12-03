@@ -134,6 +134,7 @@ class BulkRegistrationServiceTest {
         assertEquals(6, res.generatedPatients().size());
         assertTrue(res.generatedPatients().stream().allMatch(r -> "SYSTEM".equals(r.dataSource())));
         assertTrue(res.generatedPatients().stream().allMatch(r -> "General".equals(r.patientType())));
+        assertTrue(res.generatedPatients().stream().allMatch(r -> "Free".equals(r.feeType())));
 
         Set<String> uniqueNames = new HashSet<>();
         for (ReportItemResponse r : res.generatedPatients()) {

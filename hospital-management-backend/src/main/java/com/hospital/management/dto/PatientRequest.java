@@ -1,6 +1,7 @@
 package com.hospital.management.dto;
 
 import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public record PatientRequest(
@@ -8,7 +9,8 @@ public record PatientRequest(
     @NotBlank(message="First name is required") String firstName,
     String middleName,
     @NotBlank(message="Last name is required") String lastName,
-    @NotNull(message="Age is required") @Min(0) @Max(125) Integer age,
+    @NotNull(message="Age is required") @Min(0) Integer age,
+    @Pattern(regexp="^$|^[YMDymd]$", message="Age unit must be Y, M, or D") String ageUnit,
     String gender,
     LocalDate dateOfBirth,
     @NotBlank(message="Patient type is required") String patientType,
@@ -16,6 +18,8 @@ public record PatientRequest(
     @NotBlank(message="Doctor is required") String doctor,
     @NotBlank(message="Unit is required") String unitName,
     String feeType,
+    @DecimalMin(value="0.00", message="Con. fee cannot be negative") BigDecimal consultationFee,
+    @DecimalMin(value="0.00", message="Charity cannot be negative") BigDecimal charity,
     String caseType,
     String fatherName,
     String motherName,
@@ -23,8 +27,13 @@ public record PatientRequest(
     String religion,
     @NotBlank(message="Address is required") String address,
     String area,
+    String locality,
+    String village,
+    String mandal,
+    String district,
     String city,
     String state,
     String country,
+    @Pattern(regexp="^$|^[0-9]{4,10}$", message="Enter a valid PIN code") String pin,
     String remarks
 ) {}

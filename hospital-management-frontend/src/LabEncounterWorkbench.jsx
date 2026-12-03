@@ -1,0 +1,837 @@
+import React, { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  ClipboardEdit,
+  FileText,
+  FlaskConical,
+  Printer,
+  Search,
+  ShieldCheck,
+  Trash2
+} from 'lucide-react';
+import {
+  collectLabSample,
+  enterLabResults,
+  getLabOrderById,
+  getLabOrders,
+  verifyLabTest
+} from './api';
+import { useAuth } from './AuthContext';
+import PaginationBar from './PaginationBar';
+import { exportLabReportPdf } from './pdfReportUtils';
+import { extractErrorMessage } from './opUtils';
+
+function parseSensitivity(jsonStr) {
+  if (!jsonStr) {
+    return [
+      { antibiotic: 'Amikacin', sensitivity: 'Sensitive (S)' },
+      { antibiotic: 'Ciprofloxacin', sensitivity: 'Resistant (R)' },
+      { antibiotic: 'Nitrofurantoin', sensitivity: 'Sensitive (S)' }
+    ];
+  }
+  try {
+    const parsed = JSON.parse(jsonStr);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
+  const { user, hasPermission } = useAuth();
+  const canVerify = hasPermission('LAB_VERIFY');
+  const isIp = encounterType === 'IP';
+  const actorName = user?.fullName || user?.username || '';
+
+  const [orders, setOrders] = useState([]);
+  const [totalOrders, setTotalOrders] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('');
+  const [billingStatusFilter, setBillingStatusFilter] = useState('BILLED');
+
+  const [activeOrder, setActiveOrder] = useState(null);
+  const [activeOrderTest, setActiveOrderTest] = useState(null);
+  const [resultInputs, setResultInputs] = useState([]);
+  const [enteredBy, setEnteredBy] = useState(actorName || 'Lab Technician');
+  const [descriptiveFindings, setDescriptiveFindings] = useState('');
+  const [descriptiveImpression, setDescriptiveImpression] = useState('');
+  const [cultureOrganism, setCultureOrganism] = useState('');
+  const [cultureColonyCount, setCultureColonyCount] = useState('');
+  const [antibiotics, setAntibiotics] = useState([]);
+  const [pathologistNote, setPathologistNote] = useState('');
+  const [verifiedBy, setVerifiedBy] = useState(actorName || 'Dr. Pathologist');
+
+  useEffect(() => {
+    if (!actorName) return;
+    setEnteredBy(prev => (!prev || prev === 'Lab Technician' ? actorName : prev));
+    setVerifiedBy(prev => (!prev || prev === 'Dr. Pathologist' ? actorName : prev));
+  }, [actorName]);
+
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [isSuccess, setIsSuccess] = useState(false);
+
+  const loadQueue = async (
+    nextPage = page,
+    nextSize = pageSize,
+    nextSearch = search,
+    nextStatus = statusFilter,
+    nextPriority = priorityFilter,
+    nextBillingStatus = billingStatusFilter
+  ) => {
+    setLoading(true);
+    try {
+      const params = {
+        encounterType,
+        page: nextPage - 1,
+        size: nextSize
+      };
+      if (nextBillingStatus) params.billingStatus = nextBillingStatus;
+      if (nextSearch.trim()) params.search = nextSearch.trim();
+      if (nextStatus) params.status = nextStatus;
+      if (nextPriority) params.priority = nextPriority;
+      const { data } = await getLabOrders(params);
+      setOrders(data.content || []);
+      setTotalOrders(data.totalElements || 0);
+    } catch (err) {
+      setIsSuccess(false);
+      setNotice(extractErrorMessage(err, `Failed to load billed ${encounterType} lab queue.`));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    setActiveOrder(null);
+    setActiveOrderTest(null);
+    setSearch('');
+    setStatusFilter('');
+    setPriorityFilter('');
+    setBillingStatusFilter('BILLED');
+    setPage(1);
+    loadQueue(1, pageSize, '', '', '', 'BILLED');
+  }, [encounterType]);
+
+  useEffect(() => {
+    loadQueue();
+  }, [page, pageSize]);
+
+  const openOrderWorkspace = async orderId => {
+    try {
+      const { data } = await getLabOrderById(orderId);
+      setActiveOrder(data);
+      if (data.tests?.length) {
+        selectOrderTestForEntry(data.tests[0]);
+      } else {
+        setActiveOrderTest(null);
+      }
+    } catch (err) {
+      setIsSuccess(false);
+      setNotice(extractErrorMessage(err, 'Failed to open lab order.'));
+    }
+  };
+
+  const selectOrderTestForEntry = ot => {
+    setActiveOrderTest(ot);
+    setResultInputs(
+      (ot.values || []).map(v => ({
+        ...v,
+        resultValue: v.resultValue ?? '',
+        abnormalFlag: v.abnormalFlag || 'NORMAL',
+        remarks: v.remarks ?? ''
+      }))
+    );
+    setDescriptiveFindings(ot.descriptiveFindings || '');
+    setDescriptiveImpression(ot.descriptiveImpression || '');
+    setCultureOrganism(ot.cultureOrganism || '');
+    setCultureColonyCount(ot.cultureColonyCount || '');
+    setAntibiotics(parseSensitivity(ot.sensitivityJson));
+    setPathologistNote(ot.pathologistNote || '');
+  };
+
+  const syncOrderUpdate = updatedOrder => {
+    setActiveOrder(updatedOrder);
+    if (activeOrderTest && activeOrderTest.labOrderId === updatedOrder.id) {
+      const refreshed = updatedOrder.tests?.find(t => t.id === activeOrderTest.id);
+      if (refreshed) selectOrderTestForEntry(refreshed);
+    } else if (updatedOrder.tests?.length) {
+      selectOrderTestForEntry(updatedOrder.tests[0]);
+    }
+    loadQueue();
+  };
+
+  const handleCollect = async (ot, orderToOpen = null) => {
+    setBusy(true);
+    setNotice('');
+    try {
+      const { data } = await collectLabSample(ot.id);
+      setIsSuccess(true);
+      setNotice(`Sample collected for ${ot.testName} (${ot.sampleBarcode}).`);
+      if (orderToOpen) {
+        setActiveOrder(data);
+        const target = data.tests?.find(t => t.id === ot.id) || data.tests?.[0];
+        if (target) selectOrderTestForEntry(target);
+        loadQueue();
+      } else {
+        syncOrderUpdate(data);
+      }
+    } catch (err) {
+      setIsSuccess(false);
+      setNotice(extractErrorMessage(err, 'Failed to mark sample collected.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveResults = async e => {
+    e.preventDefault();
+    if (!activeOrderTest) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      const { data } = await enterLabResults(activeOrderTest.id, {
+        enteredBy,
+        descriptiveFindings,
+        descriptiveImpression,
+        cultureOrganism,
+        cultureColonyCount,
+        sensitivityJson:
+          activeOrderTest.templateType === 'CULTURE' ? JSON.stringify(antibiotics) : null,
+        pathologistNote,
+        values: resultInputs.map(v => ({
+          id: v.id,
+          resultValue: v.resultValue,
+          abnormalFlag: v.abnormalFlag,
+          remarks: v.remarks
+        }))
+      });
+      setIsSuccess(true);
+      setNotice(`Results saved for ${activeOrderTest.testName}. Ready for verification.`);
+      syncOrderUpdate(data);
+    } catch (err) {
+      setIsSuccess(false);
+      setNotice(extractErrorMessage(err, 'Failed to save results.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleVerify = async () => {
+    if (!activeOrderTest || !verifiedBy.trim()) {
+      setIsSuccess(false);
+      setNotice('Enter pathologist / verifier name.');
+      return;
+    }
+    setBusy(true);
+    setNotice('');
+    try {
+      const { data } = await verifyLabTest(activeOrderTest.id, {
+        verifiedBy: verifiedBy.trim(),
+        pathologistNote
+      });
+      setIsSuccess(true);
+      setNotice(`Verified "${activeOrderTest.testName}" cleanly.`);
+      syncOrderUpdate(data);
+    } catch (err) {
+      setIsSuccess(false);
+      setNotice(extractErrorMessage(err, 'Failed to verify test.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const printFinalTestReport = (order, ot, action) => {
+    if (ot.status !== 'VERIFIED') {
+      setIsSuccess(false);
+      setNotice('Only VERIFIED investigations can be printed as final patient reports.');
+      return;
+    }
+    const visitRef = isIp
+      ? `${order.ipid || '-'} (${order.wardName || '-'} / ${order.bedNumber || '-'})`
+      : order.opid || '-';
+
+    exportLabReportPdf({
+      action,
+      filename: `${order.labOrderNo.toLowerCase()}-${ot.testCode.toLowerCase()}.pdf`,
+      template: {
+        templateName: ot.templateName,
+        templateType: ot.templateType,
+        headerNote: ot.headerNote,
+        footerDisclaimer: ot.footerDisclaimer,
+        signatoryTitle: ot.signatoryTitle
+      },
+      test: {
+        testName: ot.testName,
+        departmentName: ot.departmentName,
+        defaultSampleName: ot.sampleName || 'Specimen'
+      },
+      patient: {
+        name: order.patientName,
+        pmrn: order.pmrn,
+        opid: visitRef,
+        ageSex: `${order.age ?? '-'}${order.ageUnit || 'Y'} / ${order.gender || '-'}`,
+        doctorName: order.orderingDoctor || '-',
+        collectedAt: ot.collectedAt?.replace('T', ' ').slice(0, 16) || '-',
+        reportedAt: ot.verifiedAt?.replace('T', ' ').slice(0, 16) || '-'
+      },
+      rows: (ot.values || []).map(v => [
+        v.groupHeader ? `${v.parameterName} (${v.groupHeader})` : v.parameterName,
+        v.resultValue || '-',
+        v.unit || '-',
+        v.referenceRange || '-',
+        v.abnormalFlag || 'NORMAL'
+      ]),
+      narrativeText: [
+        ot.descriptiveFindings ? `Findings:\n${ot.descriptiveFindings}` : '',
+        ot.descriptiveImpression ? `\nImpression:\n${ot.descriptiveImpression}` : '',
+        ot.pathologistNote ? `\nComments:\n${ot.pathologistNote}` : ''
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      cultureInfo:
+        ot.templateType === 'CULTURE'
+          ? {
+              organism: ot.cultureOrganism || 'No growth isolated',
+              colonyCount: ot.cultureColonyCount || '-',
+              antibiotics: parseSensitivity(ot.sensitivityJson).map(a => [
+                a.antibiotic,
+                a.sensitivity
+              ])
+            }
+          : null,
+      verification: {
+        verifiedBy: ot.verifiedBy,
+        status: ot.status
+      },
+      onPopupBlocked: msg => {
+        setIsSuccess(false);
+        setNotice(msg);
+      }
+    });
+  };
+
+  return (
+    <div className="old-reg-stack">
+      <div className="card search-card">
+        <div className="section-title">
+          <div className="section-icon">
+            <FlaskConical size={18} />
+          </div>
+          <div>
+            <h2>
+              {isIp
+                ? `IP Laboratory — Billed Inpatient Sample Queue (${totalOrders})`
+                : `OP Laboratory — Billed Outpatient Sample Queue (${totalOrders})`}
+            </h2>
+            <p>
+              {isIp
+                ? 'Automatically receives all lab investigations billed in IP Billing for bedside sample collection, result entry, verification, and custom PDF printing.'
+                : 'Automatically receives all lab investigations billed in OP Billing for sample collection, result entry, verification, and custom PDF printing.'}
+            </p>
+          </div>
+        </div>
+
+        {notice && <div className={`notice ${isSuccess ? 'success' : ''}`}>{notice}</div>}
+
+        <form
+          className="searchbar"
+          onSubmit={e => {
+            e.preventDefault();
+            setPage(1);
+            loadQueue(1, pageSize, search, statusFilter, priorityFilter);
+          }}
+        >
+          <input
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder={`Search by Order No, Bill Ref, ${isIp ? 'IPID' : 'OPID'}, PMRN, or patient name...`}
+          />
+          <select
+            value={statusFilter}
+            onChange={e => {
+              const next = e.target.value;
+              setStatusFilter(next);
+              setPage(1);
+              loadQueue(1, pageSize, search, next, priorityFilter);
+            }}
+            style={{ maxWidth: 170 }}
+          >
+            <option value="">All Status</option>
+            <option value="ORDERED">ORDERED (Sample Pending)</option>
+            <option value="SAMPLE_COLLECTED">SAMPLE_COLLECTED</option>
+            <option value="IN_PROGRESS">IN_PROGRESS</option>
+            <option value="VERIFIED">VERIFIED</option>
+          </select>
+          <select
+            value={priorityFilter}
+            onChange={e => {
+              const next = e.target.value;
+              setPriorityFilter(next);
+              setPage(1);
+              loadQueue(1, pageSize, search, statusFilter, next);
+            }}
+            style={{ maxWidth: 140 }}
+          >
+            <option value="">All Priority</option>
+            <option value="STAT">STAT</option>
+            <option value="ROUTINE">ROUTINE</option>
+          </select>
+          <select
+            value={billingStatusFilter}
+            onChange={e => {
+              const next = e.target.value;
+              setBillingStatusFilter(next);
+              setPage(1);
+              loadQueue(1, pageSize, search, statusFilter, priorityFilter, next);
+            }}
+            style={{ maxWidth: 165 }}
+          >
+            <option value="BILLED">Billed Queue</option>
+            <option value="FREE">Bulk Free (Auto)</option>
+            <option value="">All Billing Types</option>
+          </select>
+          <button type="submit" className="btn primary" disabled={loading}>
+            <Search size={15} /> {loading ? 'Loading...' : 'Search'}
+          </button>
+        </form>
+
+        {orders.length > 0 ? (
+          <>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Order No / Date</th>
+                    <th>Patient / {isIp ? 'IPID' : 'OPID'}</th>
+                    {isIp && <th>Ward / Bed</th>}
+                    <th>Billed Investigations</th>
+                    <th>Bill Ref / Priority</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map(o => {
+                    const firstPending = (o.tests || []).find(t => t.status === 'PENDING');
+                    return (
+                      <tr key={o.id} className={activeOrder?.id === o.id ? 'highlight-row' : ''}>
+                        <td>
+                          <b>{o.labOrderNo}</b>
+                          <small>{o.orderDateTime?.replace('T', ' ').slice(0, 16)}</small>
+                        </td>
+                        <td>
+                          <b>{o.patientName}</b>
+                          <small>{o.pmrn} · {isIp ? o.ipid : o.opid || '—'}</small>
+                        </td>
+                        {isIp && <td>{o.wardName || '—'} / {o.bedNumber || '—'}</td>}
+                        <td>{(o.tests || []).map(t => t.testName).join(', ')}</td>
+                        <td>
+                          <b>{o.billRefNo || o.billingStatus}</b>
+                          <small>{o.priority}</small>
+                        </td>
+                        <td>
+                          <span className={`badge ${o.status === 'VERIFIED' ? 'reg-new' : ''}`}>
+                            {o.status}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="row-actions">
+                            {firstPending && (
+                              <button
+                                type="button"
+                                className="badge-btn"
+                                disabled={busy}
+                                onClick={() => handleCollect(firstPending, o)}
+                              >
+                                Collect Sample
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn outline btn-sm"
+                              onClick={() => openOrderWorkspace(o.id)}
+                            >
+                              Open / Results
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              totalItems={totalOrders}
+              currentPage={page}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+              pageSizeOptions={[10, 25, 50]}
+            />
+          </>
+        ) : (
+          <div className="empty">
+            No billed {encounterType} lab investigations in the queue yet. Bill a lab test in {encounterType} Billing to see it here.
+          </div>
+        )}
+      </div>
+
+      {activeOrder && (
+        <div className="card form-card">
+          <div className="old-reg-header">
+            <div>
+              <span className="badge">{activeOrder.labOrderNo}</span>{' '}
+              <span className="badge locked-badge">
+                {activeOrder.pmrn} ·{' '}
+                {isIp
+                  ? `${activeOrder.ipid} (${activeOrder.wardName}/${activeOrder.bedNumber})`
+                  : activeOrder.opid || 'OP'}
+              </span>{' '}
+              {activeOrder.billRefNo && (
+                <span className="badge reg-new">{activeOrder.billRefNo}</span>
+              )}
+              <h2 className="selected-patient-name">{activeOrder.patientName}</h2>
+            </div>
+            <button type="button" className="btn light btn-sm" onClick={() => setActiveOrder(null)}>
+              Close Workspace
+            </button>
+          </div>
+
+          <div className="table-wrap" style={{ marginBottom: 18 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Investigation</th>
+                  <th>Sample / Barcode</th>
+                  <th>Template</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(activeOrder.tests || []).map(ot => (
+                  <tr key={ot.id} className={activeOrderTest?.id === ot.id ? 'highlight-row' : ''}>
+                    <td>
+                      <b>{ot.testName}</b>
+                      <small>{ot.testCode} · {ot.departmentName}</small>
+                    </td>
+                    <td>
+                      {ot.sampleName || '—'}
+                      <small>{ot.sampleBarcode}</small>
+                    </td>
+                    <td>
+                      {ot.templateName}
+                      <small>{ot.templateType}</small>
+                    </td>
+                    <td>
+                      <span className={`badge ${ot.status === 'VERIFIED' ? 'reg-new' : ''}`}>
+                        {ot.status}
+                      </span>
+                      {ot.verifiedBy && <small>By {ot.verifiedBy}</small>}
+                    </td>
+                    <td>
+                      <div className="row-actions">
+                        {ot.status === 'PENDING' && (
+                          <button
+                            type="button"
+                            className="badge-btn"
+                            disabled={busy}
+                            onClick={() => handleCollect(ot)}
+                          >
+                            Collect Sample
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="badge-btn"
+                          onClick={() => selectOrderTestForEntry(ot)}
+                        >
+                          <ClipboardEdit size={12} /> {ot.status === 'VERIFIED' ? 'View' : 'Enter Results'}
+                        </button>
+                        <button
+                          type="button"
+                          className="badge-btn"
+                          disabled={ot.status !== 'VERIFIED'}
+                          onClick={() => printFinalTestReport(activeOrder, ot, 'print')}
+                        >
+                          <Printer size={12} /> Print PDF
+                        </button>
+                        <button
+                          type="button"
+                          className="badge-btn"
+                          disabled={ot.status !== 'VERIFIED'}
+                          onClick={() => printFinalTestReport(activeOrder, ot, 'download')}
+                        >
+                          <FileText size={12} /> PDF
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {activeOrderTest && (
+            <form onSubmit={handleSaveResults}>
+              <h3>
+                {activeOrderTest.testName} — {activeOrderTest.templateName} ({activeOrderTest.status})
+              </h3>
+
+              {activeOrderTest.templateType === 'DESCRIPTIVE' ? (
+                <div className="form-grid">
+                  <div className="field wide">
+                    <label>Gross & Microscopic Findings</label>
+                    <textarea
+                      rows={4}
+                      disabled={activeOrderTest.status === 'VERIFIED'}
+                      value={descriptiveFindings}
+                      onChange={e => setDescriptiveFindings(e.target.value)}
+                    />
+                  </div>
+                  <div className="field wide">
+                    <label>Impression / Conclusion</label>
+                    <textarea
+                      rows={3}
+                      disabled={activeOrderTest.status === 'VERIFIED'}
+                      value={descriptiveImpression}
+                      onChange={e => setDescriptiveImpression(e.target.value)}
+                    />
+                  </div>
+                </div>
+              ) : activeOrderTest.templateType === 'CULTURE' ? (
+                <div>
+                  <div className="form-grid">
+                    <div className="field">
+                      <label>Organism Isolated</label>
+                      <input
+                        disabled={activeOrderTest.status === 'VERIFIED'}
+                        value={cultureOrganism}
+                        onChange={e => setCultureOrganism(e.target.value)}
+                        placeholder="e.g. Escherichia coli"
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Colony Count</label>
+                      <input
+                        disabled={activeOrderTest.status === 'VERIFIED'}
+                        value={cultureColonyCount}
+                        onChange={e => setCultureColonyCount(e.target.value)}
+                        placeholder="e.g. > 100,000 CFU/mL"
+                      />
+                    </div>
+                  </div>
+                  <div className="table-wrap" style={{ marginBottom: 16 }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Antibiotic</th>
+                          <th>Sensitivity</th>
+                          <th>Remove</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {antibiotics.map((row, idx) => (
+                          <tr key={idx}>
+                            <td>
+                              <input
+                                disabled={activeOrderTest.status === 'VERIFIED'}
+                                value={row.antibiotic}
+                                onChange={e =>
+                                  setAntibiotics(prev =>
+                                    prev.map((x, i) => (i === idx ? { ...x, antibiotic: e.target.value } : x))
+                                  )
+                                }
+                              />
+                            </td>
+                            <td>
+                              <select
+                                disabled={activeOrderTest.status === 'VERIFIED'}
+                                value={row.sensitivity}
+                                onChange={e =>
+                                  setAntibiotics(prev =>
+                                    prev.map((x, i) => (i === idx ? { ...x, sensitivity: e.target.value } : x))
+                                  )
+                                }
+                              >
+                                <option value="Sensitive (S)">Sensitive (S)</option>
+                                <option value="Intermediate (I)">Intermediate (I)</option>
+                                <option value="Resistant (R)">Resistant (R)</option>
+                              </select>
+                            </td>
+                            <td>
+                              {activeOrderTest.status !== 'VERIFIED' && (
+                                <button
+                                  type="button"
+                                  className="icon-btn"
+                                  onClick={() => setAntibiotics(prev => prev.filter((_, i) => i !== idx))}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {activeOrderTest.status !== 'VERIFIED' && (
+                      <button
+                        type="button"
+                        className="btn light btn-sm"
+                        style={{ marginTop: 8 }}
+                        onClick={() =>
+                          setAntibiotics(prev => [...prev, { antibiotic: '', sensitivity: 'Sensitive (S)' }])
+                        }
+                      >
+                        + Add Antibiotic
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="table-wrap" style={{ marginBottom: 16 }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Parameter</th>
+                        <th>Result</th>
+                        <th>Unit</th>
+                        <th>Age/Sex Reference Range</th>
+                        <th>Flag</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {resultInputs.map((rv, idx) => (
+                        <tr key={rv.id}>
+                          <td>
+                            <b>{rv.parameterName}</b>
+                            {rv.groupHeader && <small>{rv.groupHeader}</small>}
+                          </td>
+                          <td>
+                            {rv.dataType === 'DROPDOWN' && rv.allowedOptions ? (
+                              <select
+                                disabled={activeOrderTest.status === 'VERIFIED'}
+                                value={rv.resultValue}
+                                onChange={e => {
+                                  const val = e.target.value;
+                                  setResultInputs(prev =>
+                                    prev.map((x, i) => (i === idx ? { ...x, resultValue: val } : x))
+                                  );
+                                }}
+                              >
+                                <option value="">Select</option>
+                                {rv.allowedOptions.split(',').map(opt => (
+                                  <option key={opt.trim()} value={opt.trim()}>
+                                    {opt.trim()}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                disabled={activeOrderTest.status === 'VERIFIED'}
+                                value={rv.resultValue}
+                                onChange={e => {
+                                  const val = e.target.value;
+                                  setResultInputs(prev =>
+                                    prev.map((x, i) => (i === idx ? { ...x, resultValue: val } : x))
+                                  );
+                                }}
+                                placeholder="Enter result"
+                                style={{ padding: '6px 8px', border: '1px solid #dce5ed', borderRadius: 6 }}
+                              />
+                            )}
+                          </td>
+                          <td>{rv.unit || '—'}</td>
+                          <td>{rv.referenceRange || '—'}</td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                rv.abnormalFlag && rv.abnormalFlag !== 'NORMAL' ? 'source-system' : 'reg-new'
+                              }`}
+                            >
+                              {rv.abnormalFlag || 'NORMAL'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="form-grid">
+                <div className="field">
+                  <label>Entered By Technician</label>
+                  <input
+                    disabled={activeOrderTest.status === 'VERIFIED'}
+                    value={enteredBy}
+                    onChange={e => setEnteredBy(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label>Verified By Pathologist</label>
+                  <input
+                    disabled={activeOrderTest.status === 'VERIFIED'}
+                    value={verifiedBy}
+                    onChange={e => setVerifiedBy(e.target.value)}
+                  />
+                </div>
+                <div className="field wide">
+                  <label>Pathologist / Clinical Note</label>
+                  <input
+                    disabled={activeOrderTest.status === 'VERIFIED'}
+                    value={pathologistNote}
+                    onChange={e => setPathologistNote(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="form-actions report-actions">
+                {activeOrderTest.status !== 'VERIFIED' && (
+                  <>
+                    <button type="submit" className="btn outline" disabled={busy}>
+                      <CheckCircle2 size={15} /> Save Results
+                    </button>
+                    {canVerify && (
+                      <button
+                        type="button"
+                        className="btn primary"
+                        disabled={busy || activeOrderTest.status === 'PENDING' || activeOrderTest.status === 'COLLECTED'}
+                        onClick={handleVerify}
+                      >
+                        <ShieldCheck size={15} /> Verify & Authorize Report
+                      </button>
+                    )}
+                  </>
+                )}
+                {activeOrderTest.status === 'VERIFIED' && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn outline"
+                      onClick={() => printFinalTestReport(activeOrder, activeOrderTest, 'download')}
+                    >
+                      <FileText size={15} /> Download Patient PDF
+                    </button>
+                    <button
+                      type="button"
+                      className="btn primary"
+                      onClick={() => printFinalTestReport(activeOrder, activeOrderTest, 'print')}
+                    >
+                      <Printer size={15} /> Print Patient PDF
+                    </button>
+                  </>
+                )}
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

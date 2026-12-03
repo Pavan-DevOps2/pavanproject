@@ -1,6 +1,7 @@
 package com.hospital.management.dto;
 
 import com.hospital.management.entity.OpConsultation;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -17,6 +18,9 @@ public record ConsultationResponse(
     String doctor,
     String unitName,
     String feeType,
+    BigDecimal consultationFee,
+    BigDecimal charity,
+    BigDecimal netAmount,
     String caseType,
     LocalDateTime createdAt
 ) {
@@ -39,6 +43,9 @@ public record ConsultationResponse(
             c.getDoctor(),
             c.getUnitName(),
             c.getFeeType(),
+            c.getConsultationFee(),
+            c.getCharity(),
+            c.getNetAmount(),
             c.getCaseType(),
             c.getCreatedAt()
         );

@@ -12,7 +12,7 @@ import {
   Users
 } from 'lucide-react';
 import { generateBulkPatients, getBulkPoolSummary, getOpDepartments } from './api';
-import { extractErrorMessage, formatAgeRange } from './opUtils';
+import { extractErrorMessage, formatAgeDisplay, formatAgeRange, formatDateTime } from './opUtils';
 
 const createCountsForDepts = depts =>
   depts.reduce((acc, dept) => {
@@ -383,6 +383,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
               <thead>
                 <tr>
                   <th>PMRN / OPID</th>
+                  <th>Reg. date & time</th>
                   <th>Reg. type</th>
                   <th>Source</th>
                   <th>Patient name</th>
@@ -401,6 +402,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
                       <b>{r.pmrn}</b>
                       <small>{r.opid}</small>
                     </td>
+                    <td>{formatDateTime(r.registrationDate, r.createdAt)}</td>
                     <td>
                       <span
                         className={`badge ${r.registrationType === 'NEW' ? 'reg-new' : 'reg-old'}`}
@@ -415,7 +417,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
                       <b>{r.patientName}</b>
                     </td>
                     <td>
-                      {r.age} / {r.gender}
+                      {formatAgeDisplay(r.age, r.ageUnit)} / {r.gender}
                       <small>{r.dateOfBirth || '—'}</small>
                     </td>
                     <td>{r.mobileNumber || '—'}</td>

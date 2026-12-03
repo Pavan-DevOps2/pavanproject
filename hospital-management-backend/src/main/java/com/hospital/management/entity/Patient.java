@@ -1,6 +1,7 @@
 package com.hospital.management.entity;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ public class Patient {
     private String middleName;
     @Column(nullable=false) private String lastName;
     @Column(nullable=false) private Integer age;
+    @Column(length=4) private String ageUnit;
     private String gender;
     private LocalDate dateOfBirth;
     @Column(nullable=false) private String patientType;
@@ -29,6 +31,9 @@ public class Patient {
     @Column(nullable=false) private String doctor;
     @Column(nullable=false) private String unitName;
     private String feeType;
+    @Column(precision = 10, scale = 2) private BigDecimal consultationFee;
+    @Column(precision = 10, scale = 2) private BigDecimal charity;
+    @Column(precision = 10, scale = 2) private BigDecimal netAmount;
     private String caseType;
     private String fatherName;
     private String motherName;
@@ -39,9 +44,14 @@ public class Patient {
     private String city;
     private String state;
     private String country;
+    @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
+    @JoinColumn(name = "address_id")
+    private Address addressRecord;
     @Column(length=2000) private String remarks;
     @Column(length=16) private String dataSource;
     private LocalDateTime createdAt;
+    @Column(length = 80) private String createdBy;
+    @Column(length = 80) private String updatedBy;
 
     @OneToMany(mappedBy = "patient", fetch = FetchType.LAZY)
     @OrderBy("createdAt DESC, id DESC")
@@ -50,8 +60,17 @@ public class Patient {
     @PrePersist
     void beforeInsert() {
         if (registrationDate == null) registrationDate = LocalDate.now();
+        if (ageUnit == null || ageUnit.isBlank()) ageUnit = "Y";
         if (dataSource == null) dataSource = "ACTUAL";
         createdAt = LocalDateTime.now();
+        String actor = com.hospital.management.security.SecurityUtils.currentUsernameOrSystem();
+        if (createdBy == null || createdBy.isBlank()) createdBy = actor;
+        if (updatedBy == null || updatedBy.isBlank()) updatedBy = createdBy;
+    }
+
+    @PreUpdate
+    void beforeUpdate() {
+        updatedBy = com.hospital.management.security.SecurityUtils.currentUsernameOrSystem();
     }
 
     public Long getId(){return id;} public void setId(Long v){id=v;}
@@ -63,6 +82,7 @@ public class Patient {
     public String getMiddleName(){return middleName;} public void setMiddleName(String v){middleName=v;}
     public String getLastName(){return lastName;} public void setLastName(String v){lastName=v;}
     public Integer getAge(){return age;} public void setAge(Integer v){age=v;}
+    public String getAgeUnit(){return ageUnit;} public void setAgeUnit(String v){ageUnit=v;}
     public String getGender(){return gender;} public void setGender(String v){gender=v;}
     public LocalDate getDateOfBirth(){return dateOfBirth;} public void setDateOfBirth(LocalDate v){dateOfBirth=v;}
     public String getPatientType(){return patientType;} public void setPatientType(String v){patientType=v;}
@@ -70,6 +90,9 @@ public class Patient {
     public String getDoctor(){return doctor;} public void setDoctor(String v){doctor=v;}
     public String getUnitName(){return unitName;} public void setUnitName(String v){unitName=v;}
     public String getFeeType(){return feeType;} public void setFeeType(String v){feeType=v;}
+    public BigDecimal getConsultationFee(){return consultationFee;} public void setConsultationFee(BigDecimal v){consultationFee=v;}
+    public BigDecimal getCharity(){return charity;} public void setCharity(BigDecimal v){charity=v;}
+    public BigDecimal getNetAmount(){return netAmount;} public void setNetAmount(BigDecimal v){netAmount=v;}
     public String getCaseType(){return caseType;} public void setCaseType(String v){caseType=v;}
     public String getFatherName(){return fatherName;} public void setFatherName(String v){fatherName=v;}
     public String getMotherName(){return motherName;} public void setMotherName(String v){motherName=v;}
@@ -80,6 +103,7 @@ public class Patient {
     public String getCity(){return city;} public void setCity(String v){city=v;}
     public String getState(){return state;} public void setState(String v){state=v;}
     public String getCountry(){return country;} public void setCountry(String v){country=v;}
+    public Address getAddressRecord(){return addressRecord;} public void setAddressRecord(Address v){addressRecord=v;}
     public String getRemarks(){return remarks;} public void setRemarks(String v){remarks=v;}
     public String getDataSource(){return dataSource;} public void setDataSource(String v){dataSource=v;}
     public LocalDateTime getCreatedAt(){return createdAt;} public void setCreatedAt(LocalDateTime v){createdAt=v;}
