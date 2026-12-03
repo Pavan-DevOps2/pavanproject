@@ -64,9 +64,138 @@ export function formatAgeDisplay(age, ageUnit = 'Y') {
 }
 
 export const patientTypes = ['General', 'Private', 'Corporate', 'Insurance', 'Emergency'];
-export const unitOptions = ['Unit 1', 'Unit 2', 'Unit 3'];
+export const unitOptions = [];
 export const feeTypes = ['Cash', 'Credit', 'Insurance', 'Free'];
 export const caseTypes = ['New', 'Review', 'Follow-up'];
+export const WEEK_DAYS = [
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+  'SUNDAY'
+];
+export const ROSTER_DAY_OPTIONS = ['ALL', ...WEEK_DAYS];
+
+export function formatDayLabel(day) {
+  if (!day) return '';
+  const up = String(day).trim().toUpperCase();
+  if (up === 'ALL') return 'All Days';
+  return up.charAt(0) + up.slice(1).toLowerCase();
+}
+
+export function getTodayDayOfWeek() {
+  const map = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+  return map[new Date().getDay()] || 'MONDAY';
+}
+
+export function collectUnitOptions(schedules = [], specialization = '', fallback = []) {
+  const normSpec = (specialization || '').trim().toLowerCase();
+  const activeSchedules = schedules.filter(s => s && s.active !== false && s.unitName);
+
+  const specSet = new Set();
+  if (normSpec) {
+    activeSchedules
+      .filter(s => (s.specialization || '').trim().toLowerCase() === normSpec)
+      .forEach(s => specSet.add(s.unitName.trim()));
+  }
+  if (specSet.size > 0) {
+    (fallback || []).filter(Boolean).forEach(u => specSet.add(u));
+    return Array.from(specSet);
+  }
+
+  const allSet = new Set();
+  activeSchedules.forEach(s => allSet.add(s.unitName.trim()));
+  (fallback || []).filter(Boolean).forEach(u => allSet.add(u));
+  return Array.from(allSet);
+}
+
+export function resolveDepartmentDayRoster({
+  schedules = [],
+  specialization = '',
+  dayOfWeek = getTodayDayOfWeek(),
+  departmentDoctors = [],
+  preferredDoctor = ''
+}) {
+  const normSpec = (specialization || '').trim().toLowerCase();
+  const normDay = (dayOfWeek || getTodayDayOfWeek()).trim().toUpperCase();
+
+  const deptActive = schedules.filter(
+    s => s && s.active !== false && (s.specialization || '').trim().toLowerCase() === normSpec
+  );
+  const exactDay = deptActive.filter(s => (s.dayOfWeek || '').trim().toUpperCase() === normDay);
+  const allDay = deptActive.filter(s => (s.dayOfWeek || '').trim().toUpperCase() === 'ALL');
+  const dayMatches = [...exactDay, ...allDay];
+
+  const scheduledDoctors = Array.from(
+    new Set(dayMatches.map(s => (s.doctorName || '').trim()).filter(Boolean))
+  );
+  const availableDoctors =
+    scheduledDoctors.length > 0
+      ? scheduledDoctors
+      : departmentDoctors.length > 0
+        ? departmentDoctors
+        : specialization
+          ? ['Dr. On Duty']
+          : [];
+
+  let matchedSchedule = null;
+  if (preferredDoctor) {
+    matchedSchedule =
+      dayMatches.find(
+        s => (s.doctorName || '').trim().toLowerCase() === preferredDoctor.trim().toLowerCase()
+      ) || null;
+  }
+  if (!matchedSchedule && dayMatches.length > 0) {
+    matchedSchedule = dayMatches[0];
+  }
+
+  const autoDoctor =
+    preferredDoctor && availableDoctors.includes(preferredDoctor)
+      ? preferredDoctor
+      : dayMatches.length > 0
+        ? dayMatches[0].doctorName
+        : '';
+
+  const availableUnits = collectUnitOptions(schedules, specialization);
+  const autoUnit =
+    matchedSchedule?.unitName || (availableUnits.length === 1 ? availableUnits[0] : '');
+
+  return {
+    dayMatches,
+    scheduledDoctors,
+    availableDoctors,
+    availableUnits,
+    autoDoctor,
+    autoUnit,
+    hasDayRoster: dayMatches.length > 0
+  };
+}
+
+export function getUnitForDoctorOnDay({
+  schedules = [],
+  specialization = '',
+  dayOfWeek = getTodayDayOfWeek(),
+  doctor = ''
+}) {
+  if (!specialization || !doctor) return '';
+  const normSpec = specialization.trim().toLowerCase();
+  const normDoc = doctor.trim().toLowerCase();
+  const normDay = (dayOfWeek || getTodayDayOfWeek()).trim().toUpperCase();
+
+  const candidates = schedules.filter(
+    s =>
+      s &&
+      s.active !== false &&
+      (s.specialization || '').trim().toLowerCase() === normSpec &&
+      (s.doctorName || '').trim().toLowerCase() === normDoc
+  );
+  const exact = candidates.find(s => (s.dayOfWeek || '').trim().toUpperCase() === normDay);
+  if (exact?.unitName) return exact.unitName;
+  const all = candidates.find(s => (s.dayOfWeek || '').trim().toUpperCase() === 'ALL');
+  return all?.unitName || '';
+}
 
 export function getTodayIso() {
   const now = new Date();

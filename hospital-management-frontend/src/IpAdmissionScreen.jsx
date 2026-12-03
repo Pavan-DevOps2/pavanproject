@@ -20,10 +20,18 @@ import {
   getIpBedStatus,
   getIpManagementOverview,
   getOpDepartments,
+  getOpDoctorSchedules,
   lookupOpForIp,
   searchIpAdmissions
 } from './api';
-import { buildDoctorsMap, extractErrorMessage } from './opUtils';
+import {
+  buildDoctorsMap,
+  collectUnitOptions,
+  extractErrorMessage,
+  getTodayDayOfWeek,
+  getUnitForDoctorOnDay,
+  resolveDepartmentDayRoster
+} from './opUtils';
 
 const ADMISSION_TYPES = ['NORMAL', 'EMERGENCY', 'MLC', 'DAYCARE', 'NEWBORN'];
 const IP_FEE_TYPES = ['CASH', 'CREDIT', 'INSURANCE', 'FREE'];
@@ -40,7 +48,7 @@ const blankAdmission = {
   opid: '',
   pmrn: '',
   admitDateTime: nowLocalInput(),
-  unitName: 'Unit 1',
+  unitName: '',
   specialization: 'General Medicine',
   subDepartment: 'General Medicine',
   doctor: '',
@@ -81,6 +89,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
   const [bedData, setBedData] = useState({ wards: [], beds: [] });
   const [departments, setDepartments] = useState([]);
   const [opDepartments, setOpDepartments] = useState([]);
+  const [doctorSchedules, setDoctorSchedules] = useState([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [admittedRecord, setAdmittedRecord] = useState(null);
@@ -100,6 +109,9 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
       .catch(() => {});
     getOpDepartments()
       .then(({ data }) => setOpDepartments(data || []))
+      .catch(() => {});
+    getOpDoctorSchedules()
+      .then(({ data }) => setDoctorSchedules(data || []))
       .catch(() => {});
   };
 
@@ -126,12 +138,31 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
     return Array.from(merged);
   }, [opDepartments, departments]);
 
+  const todayDay = getTodayDayOfWeek();
+  const ipRoster = useMemo(
+    () =>
+      resolveDepartmentDayRoster({
+        schedules: doctorSchedules,
+        specialization: form.specialization,
+        dayOfWeek: todayDay,
+        departmentDoctors: doctorsMap[form.specialization] || [],
+        preferredDoctor: form.doctor
+      }),
+    [doctorSchedules, form.specialization, todayDay, doctorsMap, form.doctor]
+  );
+
   const doctorOptions = useMemo(() => {
+    if (ipRoster.hasDayRoster) return ipRoster.availableDoctors;
     if (doctorsMap[form.specialization]?.length) {
       return doctorsMap[form.specialization];
     }
     return ['Dr. On Duty', ...Array.from(new Set(Object.values(doctorsMap).flat()))];
-  }, [form.specialization, doctorsMap]);
+  }, [ipRoster, form.specialization, doctorsMap]);
+
+  const ipUnitOptions = useMemo(
+    () => collectUnitOptions(doctorSchedules, form.specialization),
+    [doctorSchedules, form.specialization]
+  );
 
   const availableBedsForWard = useMemo(() => {
     const inWard = (bedData.beds || []).filter(
@@ -166,7 +197,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
       ...prev,
       opid: op.opid || '',
       pmrn: op.pmrn || '',
-      unitName: op.unitName || 'Unit 1',
+      unitName: op.unitName || '',
       specialization: op.specialization || 'General Medicine',
       subDepartment: op.specialization || 'General Medicine',
       doctor: op.doctor || '',
@@ -199,10 +230,30 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
         next.bedNumber = '';
       } else if (name === 'specialization') {
         next.subDepartment = value;
-        const docs = doctorsMap[value] || [];
-        if (docs.length && !docs.includes(next.doctor)) {
-          next.doctor = '';
+        const nextRoster = resolveDepartmentDayRoster({
+          schedules: doctorSchedules,
+          specialization: value,
+          dayOfWeek: getTodayDayOfWeek(),
+          departmentDoctors: doctorsMap[value] || []
+        });
+        if (nextRoster.hasDayRoster) {
+          next.doctor = nextRoster.autoDoctor;
+          next.unitName = nextRoster.autoUnit;
+        } else {
+          const docs = doctorsMap[value] || [];
+          if (docs.length && !docs.includes(next.doctor)) {
+            next.doctor = '';
+          }
+          next.unitName = nextRoster.autoUnit;
         }
+      } else if (name === 'doctor') {
+        const matchedUnit = getUnitForDoctorOnDay({
+          schedules: doctorSchedules,
+          specialization: next.specialization,
+          dayOfWeek: getTodayDayOfWeek(),
+          doctor: value
+        });
+        if (matchedUnit) next.unitName = matchedUnit;
       }
       return next;
     });
@@ -653,8 +704,11 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
               <div className="field">
                 <label>Unit</label>
                 <select name="unitName" value={form.unitName} onChange={updateField}>
-                  {['Unit 1', 'Unit 2', 'Unit 3'].map(u => (
-                    <option key={u}>{u}</option>
+                  <option value="">
+                    {ipUnitOptions.length > 0 ? 'Select unit' : 'No units created (add in Administration)'}
+                  </option>
+                  {ipUnitOptions.map(u => (
+                    <option key={u} value={u}>{u}</option>
                   ))}
                 </select>
               </div>

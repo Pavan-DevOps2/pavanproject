@@ -86,6 +86,14 @@ export const getOpDepartments = (includeInactive = false) =>
 export const createOpDepartment = data => api.post('/op/departments', data);
 export const updateOpDepartment = (id, data) => api.put(`/op/departments/${id}`, data);
 export const toggleOpDepartmentStatus = id => api.patch(`/op/departments/${id}/status`);
+export const getOpDoctorSchedules = (params = {}) =>
+  api.get('/op/departments/schedules', { params });
+export const createOpDoctorSchedule = data => api.post('/op/departments/schedules', data);
+export const updateOpDoctorSchedule = (id, data) =>
+  api.put(`/op/departments/schedules/${id}`, data);
+export const toggleOpDoctorScheduleStatus = id =>
+  api.patch(`/op/departments/schedules/${id}/status`);
+export const deleteOpDoctorSchedule = id => api.delete(`/op/departments/schedules/${id}`);
 export const getAddresses = (includeInactive = false, masterOnly = true) =>
   api.get('/addresses', { params: { includeInactive, masterOnly } });
 export const createAddress = data => api.post('/addresses', data);

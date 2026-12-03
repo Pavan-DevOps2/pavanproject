@@ -1,12 +1,32 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Edit3, PlusCircle, Power, RotateCcw } from 'lucide-react';
+import {
+  Building2,
+  CalendarDays,
+  Edit3,
+  PlusCircle,
+  Power,
+  RotateCcw,
+  Trash2,
+  Users
+} from 'lucide-react';
 import {
   createOpDepartment,
+  createOpDoctorSchedule,
+  deleteOpDoctorSchedule,
   getOpDepartments,
+  getOpDoctorSchedules,
   toggleOpDepartmentStatus,
-  updateOpDepartment
+  toggleOpDoctorScheduleStatus,
+  updateOpDepartment,
+  updateOpDoctorSchedule
 } from './api';
-import { extractErrorMessage, formatAgeRange } from './opUtils';
+import {
+  ROSTER_DAY_OPTIONS,
+  WEEK_DAYS,
+  extractErrorMessage,
+  formatAgeRange,
+  formatDayLabel
+} from './opUtils';
 
 const emptyForm = {
   name: '',
@@ -14,6 +34,14 @@ const emptyForm = {
   doctors: '',
   minAge: '',
   maxAge: ''
+};
+
+const emptyRosterForm = {
+  departmentId: '',
+  doctorName: '',
+  unitName: '',
+  dayOfWeek: 'MONDAY',
+  days: ['MONDAY']
 };
 
 export default function OpDepartmentManager({ onChanged }) {
@@ -24,13 +52,40 @@ export default function OpDepartmentManager({ onChanged }) {
   const [notice, setNotice] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
 
+  const [schedules, setSchedules] = useState([]);
+  const [rosterForm, setRosterForm] = useState(emptyRosterForm);
+  const [editingRosterId, setEditingRosterId] = useState(null);
+  const [rosterBusy, setRosterBusy] = useState(false);
+  const [rosterNotice, setRosterNotice] = useState('');
+  const [rosterSuccess, setRosterSuccess] = useState(false);
+  const [rosterFilterDept, setRosterFilterDept] = useState('');
+  const [rosterFilterDay, setRosterFilterDay] = useState('');
+
+  const loadSchedules = () => {
+    getOpDoctorSchedules({ includeInactive: true })
+      .then(({ data }) => setSchedules(data || []))
+      .catch(err => {
+        setRosterSuccess(false);
+        setRosterNotice(extractErrorMessage(err, 'Failed to load doctor unit schedules.'));
+      });
+  };
+
   const loadAll = () => {
     getOpDepartments(true)
-      .then(({ data }) => setDepartments(data || []))
+      .then(({ data }) => {
+        const list = data || [];
+        setDepartments(list);
+        setRosterForm(prev => {
+          if (prev.departmentId) return prev;
+          const firstActive = list.find(d => d.active) || list[0];
+          return firstActive ? { ...prev, departmentId: String(firstActive.id) } : prev;
+        });
+      })
       .catch(err => {
         setIsSuccess(false);
         setNotice(extractErrorMessage(err, 'Failed to load OP departments.'));
       });
+    loadSchedules();
   };
 
   useEffect(() => {
@@ -110,6 +165,123 @@ export default function OpDepartmentManager({ onChanged }) {
       setNotice(extractErrorMessage(err, 'Unable to update OP department status.'));
     }
   };
+
+  const resetRosterForm = () => {
+    const firstActive = departments.find(d => d.active) || departments[0];
+    setRosterForm({
+      ...emptyRosterForm,
+      departmentId: firstActive ? String(firstActive.id) : ''
+    });
+    setEditingRosterId(null);
+  };
+
+  const toggleRosterDay = day => {
+    setRosterForm(prev => {
+      if (day === 'ALL') {
+        const hasAll = prev.days.includes('ALL');
+        return { ...prev, days: hasAll ? ['MONDAY'] : ['ALL'] };
+      }
+      const base = prev.days.filter(d => d !== 'ALL');
+      const exists = base.includes(day);
+      const next = exists ? base.filter(d => d !== day) : [...base, day];
+      return { ...prev, days: next.length > 0 ? next : [day] };
+    });
+  };
+
+  const handleSaveRoster = async e => {
+    e.preventDefault();
+    if (!rosterForm.departmentId || !rosterForm.doctorName.trim() || !rosterForm.unitName.trim()) {
+      setRosterSuccess(false);
+      setRosterNotice('Specialization, Doctor Name, and Unit are required.');
+      return;
+    }
+    setRosterBusy(true);
+    setRosterNotice('');
+    try {
+      if (editingRosterId) {
+        const { data } = await updateOpDoctorSchedule(editingRosterId, {
+          departmentId: Number(rosterForm.departmentId),
+          doctorName: rosterForm.doctorName.trim(),
+          unitName: rosterForm.unitName.trim(),
+          dayOfWeek: rosterForm.dayOfWeek
+        });
+        setRosterSuccess(true);
+        setRosterNotice(
+          `Updated: ${data.specialization} · ${data.doctorName} → ${data.unitName} (${formatDayLabel(data.dayOfWeek)}).`
+        );
+      } else {
+        const { data } = await createOpDoctorSchedule({
+          departmentId: Number(rosterForm.departmentId),
+          doctorName: rosterForm.doctorName.trim(),
+          unitName: rosterForm.unitName.trim(),
+          days: rosterForm.days
+        });
+        const count = Array.isArray(data) ? data.length : 1;
+        setRosterSuccess(true);
+        setRosterNotice(
+          `Saved ${count} schedule entry(ies) for ${rosterForm.doctorName.trim()} → ${rosterForm.unitName.trim()}.`
+        );
+      }
+      resetRosterForm();
+      loadAll();
+      if (onChanged) onChanged();
+    } catch (err) {
+      setRosterSuccess(false);
+      setRosterNotice(extractErrorMessage(err, 'Unable to save doctor unit schedule.'));
+    } finally {
+      setRosterBusy(false);
+    }
+  };
+
+  const handleToggleRosterStatus = async row => {
+    try {
+      const { data } = await toggleOpDoctorScheduleStatus(row.id);
+      setRosterSuccess(true);
+      setRosterNotice(
+        `${data.doctorName} (${data.unitName}, ${formatDayLabel(data.dayOfWeek)}) marked ${data.active ? 'Active' : 'Inactive'}.`
+      );
+      loadSchedules();
+      if (onChanged) onChanged();
+    } catch (err) {
+      setRosterSuccess(false);
+      setRosterNotice(extractErrorMessage(err, 'Unable to toggle schedule status.'));
+    }
+  };
+
+  const handleDeleteRoster = async row => {
+    try {
+      await deleteOpDoctorSchedule(row.id);
+      setRosterSuccess(true);
+      setRosterNotice(
+        `Removed schedule: ${row.specialization} · ${row.doctorName} → ${row.unitName} (${formatDayLabel(row.dayOfWeek)}).`
+      );
+      loadSchedules();
+      if (onChanged) onChanged();
+    } catch (err) {
+      setRosterSuccess(false);
+      setRosterNotice(extractErrorMessage(err, 'Unable to delete schedule entry.'));
+    }
+  };
+
+  const selectedRosterDept = departments.find(d => String(d.id) === String(rosterForm.departmentId));
+  const deptDoctorSuggestions = Array.from(
+    new Set([
+      ...(selectedRosterDept?.doctors || []),
+      ...schedules
+        .filter(s => String(s.departmentId) === String(rosterForm.departmentId))
+        .map(s => s.doctorName)
+    ])
+  ).filter(Boolean);
+
+  const unitSuggestions = Array.from(
+    new Set(schedules.map(s => s.unitName).filter(Boolean))
+  );
+
+  const filteredSchedules = schedules.filter(s => {
+    if (rosterFilterDept && String(s.departmentId) !== String(rosterFilterDept)) return false;
+    if (rosterFilterDay && s.dayOfWeek !== rosterFilterDay) return false;
+    return true;
+  });
 
   return (
     <div className="old-reg-stack">
@@ -262,6 +434,268 @@ export default function OpDepartmentManager({ onChanged }) {
               {departments.length === 0 && (
                 <tr>
                   <td colSpan="7">No OP departments found in OP_department.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="card form-card">
+        <div className="section-title">
+          <div className="section-icon">
+            <Users size={18} />
+          </div>
+          <div>
+            <h2>
+              {editingRosterId
+                ? 'Edit Doctor · Unit · Day Assignment'
+                : 'Doctor Name, Unit & Day Roster'}
+            </h2>
+            <p>
+              Map each doctor to a Specialization, Unit (e.g. Unit-1), and Day (e.g. Monday).
+              OP Registration automatically picks the matching unit and doctor based on the day.
+            </p>
+          </div>
+        </div>
+
+        {rosterNotice && (
+          <div className={`notice ${rosterSuccess ? 'success' : ''}`}>{rosterNotice}</div>
+        )}
+
+        <form onSubmit={handleSaveRoster}>
+          <div className="form-grid">
+            <div className="field">
+              <label>
+                Specialization<b> *</b>
+              </label>
+              <select
+                required
+                value={rosterForm.departmentId}
+                onChange={e =>
+                  setRosterForm(prev => ({ ...prev, departmentId: e.target.value }))
+                }
+              >
+                <option value="">Select specialization</option>
+                {departments.map(d => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}{d.active ? '' : ' (Inactive)'}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label>
+                Doctor Name<b> *</b>
+              </label>
+              <input
+                required
+                list="roster-doctor-suggestions"
+                value={rosterForm.doctorName}
+                onChange={e =>
+                  setRosterForm(prev => ({ ...prev, doctorName: e.target.value }))
+                }
+                placeholder="e.g. Dr. Sangeetha"
+              />
+              <datalist id="roster-doctor-suggestions">
+                {deptDoctorSuggestions.map(doc => (
+                  <option key={doc} value={doc} />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="field">
+              <label>
+                Unit<b> *</b>
+              </label>
+              <input
+                required
+                list="roster-unit-suggestions"
+                value={rosterForm.unitName}
+                onChange={e =>
+                  setRosterForm(prev => ({ ...prev, unitName: e.target.value }))
+                }
+                placeholder="e.g. Unit-1"
+              />
+              <datalist id="roster-unit-suggestions">
+                {unitSuggestions.map(u => (
+                  <option key={u} value={u} />
+                ))}
+              </datalist>
+            </div>
+
+            {editingRosterId ? (
+              <div className="field">
+                <label>
+                  Day<b> *</b>
+                </label>
+                <select
+                  value={rosterForm.dayOfWeek}
+                  onChange={e =>
+                    setRosterForm(prev => ({ ...prev, dayOfWeek: e.target.value }))
+                  }
+                >
+                  {ROSTER_DAY_OPTIONS.map(d => (
+                    <option key={d} value={d}>
+                      {formatDayLabel(d)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="field wide">
+                <label>
+                  Day(s) of Week<b> *</b>
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {WEEK_DAYS.map(day => {
+                    const selected = rosterForm.days.includes(day);
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        className={`btn btn-sm ${selected ? 'primary' : 'light'}`}
+                        onClick={() => toggleRosterDay(day)}
+                      >
+                        <CalendarDays size={13} /> {formatDayLabel(day)}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${rosterForm.days.includes('ALL') ? 'primary' : 'outline'}`}
+                    onClick={() => toggleRosterDay('ALL')}
+                  >
+                    All Days
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="form-actions">
+            {editingRosterId && (
+              <button type="button" className="btn light" onClick={resetRosterForm}>
+                <RotateCcw size={16} /> Cancel edit
+              </button>
+            )}
+            <button type="submit" className="btn primary" disabled={rosterBusy}>
+              <PlusCircle size={16} />{' '}
+              {rosterBusy
+                ? 'Saving...'
+                : editingRosterId
+                  ? 'Update Roster Entry'
+                  : 'Add Doctor · Unit · Day'}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div className="card search-card">
+        <div className="section-title">
+          <div className="section-icon">
+            <CalendarDays size={18} />
+          </div>
+          <div className="section-heading-row">
+            <div>
+              <h2>Configured Doctor Roster ({filteredSchedules.length})</h2>
+              <p>Department, doctor, unit, and day assignments stored in op_doctor_schedule.</p>
+            </div>
+            <div className="row-actions">
+              <select
+                value={rosterFilterDept}
+                onChange={e => setRosterFilterDept(e.target.value)}
+                style={{ maxWidth: 200 }}
+              >
+                <option value="">All Specializations</option>
+                {departments.map(d => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+              <select
+                value={rosterFilterDay}
+                onChange={e => setRosterFilterDay(e.target.value)}
+                style={{ maxWidth: 160 }}
+              >
+                <option value="">All Days</option>
+                {ROSTER_DAY_OPTIONS.map(d => (
+                  <option key={d} value={d}>{formatDayLabel(d)}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Specialization</th>
+                <th>Doctor Name</th>
+                <th>Unit</th>
+                <th>Day</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredSchedules.map((s, idx) => (
+                <tr key={s.id}>
+                  <td>{idx + 1}</td>
+                  <td><b>{s.specialization}</b></td>
+                  <td>{s.doctorName}</td>
+                  <td><span className="badge source-actual">{s.unitName}</span></td>
+                  <td>{formatDayLabel(s.dayOfWeek)}</td>
+                  <td>
+                    <span className={`badge ${s.active ? 'reg-new' : 'locked-badge'}`}>
+                      {s.active ? 'Active' : 'Inactive'}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="btn outline btn-sm"
+                        onClick={() => {
+                          setEditingRosterId(s.id);
+                          setRosterForm({
+                            departmentId: String(s.departmentId),
+                            doctorName: s.doctorName,
+                            unitName: s.unitName,
+                            dayOfWeek: s.dayOfWeek,
+                            days: [s.dayOfWeek]
+                          });
+                          setRosterNotice('');
+                        }}
+                      >
+                        <Edit3 size={14} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="btn light btn-sm"
+                        onClick={() => handleToggleRosterStatus(s)}
+                      >
+                        <Power size={14} /> {s.active ? 'Disable' : 'Enable'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn light btn-sm"
+                        onClick={() => handleDeleteRoster(s)}
+                        title="Delete schedule entry"
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {filteredSchedules.length === 0 && (
+                <tr>
+                  <td colSpan="7">
+                    No doctor-unit-day schedule entries yet. Add one above (e.g. General Medicine · Dr. Sangeetha · Unit-1 · Monday).
+                  </td>
                 </tr>
               )}
             </tbody>

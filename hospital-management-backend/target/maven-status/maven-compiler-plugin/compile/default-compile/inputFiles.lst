@@ -18,6 +18,7 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\LabTestController.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\OpBillingController.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\OpDepartmentController.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\OpDoctorScheduleController.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\PatientController.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\ReportController.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\controller\ServiceMasterController.java
@@ -85,6 +86,8 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\OpBillResponse.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\OpDepartmentRequest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\OpDepartmentResponse.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\OpDoctorScheduleRequest.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\OpDoctorScheduleResponse.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\OpLookupResponse.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\PatientRequest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\PatientResponse.java
@@ -126,6 +129,7 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\entity\OpBillItem.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\entity\OpConsultation.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\entity\OpDepartment.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\entity\OpDoctorSchedule.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\entity\OpPayment.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\entity\Patient.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\entity\ServiceCategory.java
@@ -161,6 +165,7 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\repository\OpBillRepository.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\repository\OpConsultationRepository.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\repository\OpDepartmentRepository.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\repository\OpDoctorScheduleRepository.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\repository\OpPaymentRepository.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\repository\PatientRepository.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\repository\ServiceCategoryRepository.java
@@ -193,6 +198,7 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\LabTestService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\OpBillingService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\OpDepartmentService.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\OpDoctorScheduleService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\PatientService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\ReportService.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\service\ServiceMasterService.java

@@ -22,7 +22,8 @@ import {
   getLabOrderById,
   getLabSampleTypes,
   getLabTests,
-  getOpDepartments
+  getOpDepartments,
+  getOpDoctorSchedules
 } from './api';
 import AddressFilterInput from './AddressFilterInput';
 import PaginationBar from './PaginationBar';
@@ -30,12 +31,12 @@ import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportLabOrderTestPdf, exportTablePdf } from './pdfReportUtils';
 import {
   buildDoctorsMap,
+  collectUnitOptions,
   extractErrorMessage,
   feeTypes,
   formatAgeDisplay,
   getTodayIso,
-  patientTypes,
-  unitOptions
+  patientTypes
 } from './opUtils';
 
 const SOURCE_OPTIONS = [
@@ -169,6 +170,7 @@ export default function LabReportsScreen({ scope = 'OP' }) {
   const [labTests, setLabTests] = useState([]);
   const [sampleTypes, setSampleTypes] = useState([]);
   const [savedAddresses, setSavedAddresses] = useState([]);
+  const [doctorSchedules, setDoctorSchedules] = useState([]);
 
   useEffect(() => {
     Promise.allSettled([
@@ -177,16 +179,23 @@ export default function LabReportsScreen({ scope = 'OP' }) {
       getLabDepartments({ size: 200 }),
       getLabTests({ size: 500 }),
       getLabSampleTypes({ size: 200 }),
-      getAddresses(true, true)
-    ]).then(([opRes, ipRes, deptRes, testRes, sampleRes, addrRes]) => {
+      getAddresses(true, true),
+      getOpDoctorSchedules({ includeInactive: true })
+    ]).then(([opRes, ipRes, deptRes, testRes, sampleRes, addrRes, schedRes]) => {
       if (opRes.status === 'fulfilled') setOpDepts(extractList(opRes.value.data));
       if (ipRes.status === 'fulfilled') setIpMgmt(ipRes.value.data || { departments: [], wards: [] });
       if (deptRes.status === 'fulfilled') setLabDepts(extractList(deptRes.value.data));
       if (testRes.status === 'fulfilled') setLabTests(extractList(testRes.value.data));
       if (sampleRes.status === 'fulfilled') setSampleTypes(extractList(sampleRes.value.data));
       if (addrRes.status === 'fulfilled') setSavedAddresses(extractList(addrRes.value.data));
+      if (schedRes.status === 'fulfilled') setDoctorSchedules(extractList(schedRes.value.data));
     });
   }, []);
+
+  const availableUnits = useMemo(
+    () => collectUnitOptions(doctorSchedules, filters.specialization),
+    [doctorSchedules, filters.specialization]
+  );
 
   const doctorsMap = useMemo(() => buildDoctorsMap(opDepts), [opDepts]);
 
@@ -514,7 +523,7 @@ export default function LabReportsScreen({ scope = 'OP' }) {
               <label>Unit</label>
               <select value={filters.unitName} onChange={e => updateFilter('unitName', e.target.value)}>
                 <option value="">All units</option>
-                {unitOptions.map(u => <option key={u} value={u}>{u}</option>)}
+                {availableUnits.map(u => <option key={u} value={u}>{u}</option>)}
               </select>
             </div>
 

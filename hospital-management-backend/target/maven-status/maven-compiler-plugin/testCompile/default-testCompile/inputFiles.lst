@@ -3,6 +3,7 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\IpAdmissionControllerTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\LabMasterControllersTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\OpDepartmentControllerTest.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\OpDoctorScheduleControllerTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\PatientControllerTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\ReportControllerTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\controller\SecurityRbacWebMvcTest.java
@@ -20,5 +21,6 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\LabOperationsTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\LabReportServiceTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\OpDepartmentServiceTest.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\OpDoctorScheduleServiceTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\PatientServiceTest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\test\java\com\hospital\management\service\ReportServiceTest.java

@@ -12,13 +12,19 @@ import {
   UserCheck,
   Users
 } from 'lucide-react';
-import { fetchRegistrationReport, getAddresses, getOpDepartments } from './api';
+import {
+  fetchRegistrationReport,
+  getAddresses,
+  getOpDepartments,
+  getOpDoctorSchedules
+} from './api';
 import AddressFilterInput from './AddressFilterInput';
 import PaginationBar from './PaginationBar';
 import { exportTablePdf } from './pdfReportUtils';
 import {
   buildDoctorsMap,
   caseTypes,
+  collectUnitOptions,
   extractErrorMessage,
   feeTypes,
   formatAgeDisplay,
@@ -26,8 +32,7 @@ import {
   formatMoney,
   formatRecordAddress,
   getTodayIso,
-  patientTypes,
-  unitOptions
+  patientTypes
 } from './opUtils';
 
 const SOURCE_OPTIONS = [
@@ -79,6 +84,7 @@ const createInitialFilters = () => {
 
 export default function Reports({ opDepartments: propDepts = [] }) {
   const [departments, setDepartments] = useState(propDepts);
+  const [doctorSchedules, setDoctorSchedules] = useState([]);
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [sourceFilter, setSourceFilter] = useState('ALL');
   const [viewMode, setViewMode] = useState('BOTH'); // BOTH | SUMMARY | DETAIL
@@ -105,7 +111,15 @@ export default function Reports({ opDepartments: propDepts = [] }) {
     getAddresses(true, true)
       .then(({ data }) => setSavedAddresses(data || []))
       .catch(() => {});
+    getOpDoctorSchedules({ includeInactive: true })
+      .then(({ data }) => setDoctorSchedules(data || []))
+      .catch(() => {});
   }, []);
+
+  const availableUnits = useMemo(
+    () => collectUnitOptions(doctorSchedules, filters.specialization),
+    [doctorSchedules, filters.specialization]
+  );
 
   const doctorsMap = useMemo(() => buildDoctorsMap(departments), [departments]);
 
@@ -559,7 +573,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
               <label>Unit</label>
               <select name="unitName" value={filters.unitName} onChange={handleFilterChange}>
                 <option value="">All units</option>
-                {unitOptions.map(u => (
+                {availableUnits.map(u => (
                   <option key={u} value={u}>
                     {u}
                   </option>

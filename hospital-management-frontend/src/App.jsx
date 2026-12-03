@@ -25,6 +25,7 @@ import {
   fetchRegistrationReport,
   getAddresses,
   getOpDepartments,
+  getOpDoctorSchedules,
   registerPatient,
   searchPatients
 } from './api';
@@ -53,10 +54,12 @@ import {
   formatPatientName,
   getAgeErrorMessage,
   getLatestConsultation,
+  getTodayDayOfWeek,
   getTodayIso,
+  getUnitForDoctorOnDay,
   patientTypes,
   printOpTicket,
-  unitOptions
+  resolveDepartmentDayRoster
 } from './opUtils';
 
 const blank = {
@@ -70,7 +73,7 @@ const blank = {
   patientType: 'General',
   specialization: '',
   doctor: '',
-  unitName: 'Unit 1',
+  unitName: '',
   feeType: 'Cash',
   consultationFee: '',
   charity: '',
@@ -193,6 +196,7 @@ function AppShell() {
   const [oldPatient, setOldPatient] = useState(null);
   const [expandedPatientId, setExpandedPatientId] = useState(null);
   const [opDepartments, setOpDepartments] = useState([]);
+  const [opDoctorSchedules, setOpDoctorSchedules] = useState([]);
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [addressQuery, setAddressQuery] = useState('');
   const [showAddressSuggestions, setShowAddressSuggestions] = useState(false);
@@ -205,15 +209,37 @@ function AppShell() {
   };
 
   const loadOpDepartments = () => {
-    getOpDepartments()
-      .then(({ data }) => {
-        const list = data || [];
+    const today = getTodayDayOfWeek();
+    Promise.all([getOpDepartments(), getOpDoctorSchedules()])
+      .then(([deptRes, schedRes]) => {
+        const list = deptRes?.data || [];
+        const scheds = schedRes?.data || [];
         setOpDepartments(list);
+        setOpDoctorSchedules(scheds);
+        const deptDoctorsMap = buildDoctorsMap(list);
         setForm(prev => {
-          if (prev.specialization && list.some(d => d.name === prev.specialization)) {
-            return prev;
-          }
-          return { ...prev, specialization: getDefaultSpecialization(list), doctor: '' };
+          const nextSpec =
+            prev.specialization && list.some(d => d.name === prev.specialization)
+              ? prev.specialization
+              : getDefaultSpecialization(list);
+          const roster = resolveDepartmentDayRoster({
+            schedules: scheds,
+            specialization: nextSpec,
+            dayOfWeek: today,
+            departmentDoctors: deptDoctorsMap[nextSpec] || [],
+            preferredDoctor: prev.specialization === nextSpec ? prev.doctor : ''
+          });
+          const nextUnit = roster.hasDayRoster
+            ? roster.autoUnit
+            : roster.availableUnits.includes(prev.unitName)
+              ? prev.unitName
+              : roster.autoUnit;
+          return {
+            ...prev,
+            specialization: nextSpec,
+            doctor: roster.hasDayRoster ? roster.autoDoctor : prev.doctor,
+            unitName: nextUnit
+          };
         });
       })
       .catch(() => {});
@@ -272,19 +298,53 @@ function AppShell() {
     }
   }, [user, canOpReg, canOpSearch, canOpReports, canIp, canBulk, canAdmin, canLab, canBilling]);
 
+  const todayDay = getTodayDayOfWeek();
   const doctorsMap = buildDoctorsMap(opDepartments);
   const selectedDept = findOpDepartment(opDepartments, form.specialization);
   const configuredDoctors = doctorsMap[form.specialization] || [];
-  const availableDoctors = configuredDoctors.length
-    ? configuredDoctors
-    : form.specialization
-      ? ['Dr. On Duty']
-      : [];
+  const roster = resolveDepartmentDayRoster({
+    schedules: opDoctorSchedules,
+    specialization: form.specialization,
+    dayOfWeek: todayDay,
+    departmentDoctors: configuredDoctors,
+    preferredDoctor: form.doctor
+  });
+  const availableDoctors = roster.availableDoctors;
+  const availableUnits = roster.availableUnits;
+
+  const applySpecialization = nextSpec => {
+    const nextRoster = resolveDepartmentDayRoster({
+      schedules: opDoctorSchedules,
+      specialization: nextSpec,
+      dayOfWeek: getTodayDayOfWeek(),
+      departmentDoctors: doctorsMap[nextSpec] || []
+    });
+    setForm(f => ({
+      ...f,
+      specialization: nextSpec,
+      doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
+      unitName: nextRoster.autoUnit
+    }));
+  };
 
   const update = e => {
     const { name, value } = e.target;
     if (name === 'feeType' && value === 'Free') {
       setForm(prev => ({ ...prev, feeType: value, consultationFee: '0', charity: '0' }));
+      return;
+    }
+    if (name === 'doctor') {
+      const matchedUnit = getUnitForDoctorOnDay({
+        schedules: opDoctorSchedules,
+        specialization: form.specialization,
+        dayOfWeek: getTodayDayOfWeek(),
+        doctor: value
+      });
+      setForm(prev => ({
+        ...prev,
+        doctor: value,
+        unitName: matchedUnit || prev.unitName
+      }));
       return;
     }
     setForm(prev => ({ ...prev, [name]: value }));
@@ -306,7 +366,20 @@ function AppShell() {
   };
 
   const clear = () => {
-    setForm({ ...blank, specialization: getDefaultSpecialization(opDepartments) });
+    const today = getTodayDayOfWeek();
+    const defaultSpec = getDefaultSpecialization(opDepartments);
+    const nextRoster = resolveDepartmentDayRoster({
+      schedules: opDoctorSchedules,
+      specialization: defaultSpec,
+      dayOfWeek: today,
+      departmentDoctors: doctorsMap[defaultSpec] || []
+    });
+    setForm({
+      ...blank,
+      specialization: defaultSpec,
+      doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
+      unitName: nextRoster.autoUnit
+    });
     setAddressQuery('');
     setShowAddressSuggestions(false);
     setRegistered(null);
@@ -388,7 +461,20 @@ function AppShell() {
       setRegistered(data);
       refreshCounts();
       setNotice('Patient registered successfully.');
-      setForm({ ...blank, specialization: getDefaultSpecialization(opDepartments) });
+      const today = getTodayDayOfWeek();
+      const defaultSpec = getDefaultSpecialization(opDepartments);
+      const nextRoster = resolveDepartmentDayRoster({
+        schedules: opDoctorSchedules,
+        specialization: defaultSpec,
+        dayOfWeek: today,
+        departmentDoctors: doctorsMap[defaultSpec] || []
+      });
+      setForm({
+        ...blank,
+        specialization: defaultSpec,
+        doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
+        unitName: nextRoster.autoUnit
+      });
       setAddressQuery('');
       setShowAddressSuggestions(false);
     } catch (err) {
@@ -498,20 +584,12 @@ function AppShell() {
         </div>
         <div className="nav-caption">MAIN MENU</div>
         {canOpReg && (
-          <>
-            <button
-              className={`nav-item ${tab === 'register' || tab === 'search' ? 'active' : ''}`}
-              onClick={() => setTab('register')}
-            >
-              <UserPlus size={18} /> OP Registration
-            </button>
-            <button
-              className={`nav-item ${tab === 'old' ? 'active' : ''}`}
-              onClick={() => openOldRegistration(null)}
-            >
-              <UserCheck size={18} /> Old Registration
-            </button>
-          </>
+          <button
+            className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' ? 'active' : ''}`}
+            onClick={() => setTab('register')}
+          >
+            <UserPlus size={18} /> OP Registration
+          </button>
         )}
         {!canOpReg && canOpSearch && (
           <button
@@ -866,9 +944,7 @@ function AppShell() {
                   <select
                     name="specialization"
                     value={form.specialization}
-                    onChange={e =>
-                      setForm(f => ({ ...f, specialization: e.target.value, doctor: '' }))
-                    }
+                    onChange={e => applySpecialization(e.target.value)}
                   >
                     {opDepartments.length === 0 && <option value="">Loading specializations...</option>}
                     {opDepartments.map(dept => (
@@ -878,17 +954,30 @@ function AppShell() {
                     ))}
                   </select>
                 </Field>
-                <Field label="Doctor" required={configuredDoctors.length > 0}>
+                <Field label="Doctor" required={configuredDoctors.length > 0 || roster.hasDayRoster}>
                   <select name="doctor" value={form.doctor} onChange={update}>
                     <option value="">
-                      {configuredDoctors.length > 0 ? 'Select doctor' : 'Optional (Dr. On Duty)'}
+                      {configuredDoctors.length > 0 || roster.hasDayRoster
+                        ? 'Select doctor'
+                        : 'Optional (Dr. On Duty)'}
                     </option>
                     {availableDoctors.map(x => (
                       <option key={x}>{x}</option>
                     ))}
                   </select>
                 </Field>
-                {control('unitName', 'Unit', unitOptions)}
+                <Field label="Unit" required>
+                  <select name="unitName" value={form.unitName} onChange={update}>
+                    <option value="">
+                      {availableUnits.length > 0
+                        ? 'Select unit'
+                        : 'No units created (add in Administration)'}
+                    </option>
+                    {availableUnits.map(u => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </Field>
                 {control('feeType', 'Fee type', feeTypes)}
                 {control('caseType', 'Case type', caseTypes)}
                 <Field label="Con. Fee">
@@ -1044,6 +1133,7 @@ function AppShell() {
             <OldRegistration
               initialPatient={oldPatient}
               opDepartments={opDepartments}
+              opDoctorSchedules={opDoctorSchedules}
               onConsultationCreated={() => {
                 refreshCounts();
               }}
