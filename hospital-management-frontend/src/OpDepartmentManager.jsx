@@ -25,7 +25,8 @@ import {
   WEEK_DAYS,
   extractErrorMessage,
   formatAgeRange,
-  formatDayLabel
+  formatDayLabel,
+  formatMoney
 } from './opUtils';
 
 const emptyForm = {
@@ -41,7 +42,8 @@ const emptyRosterForm = {
   doctorName: '',
   unitName: '',
   dayOfWeek: 'MONDAY',
-  days: ['MONDAY']
+  days: ['MONDAY'],
+  consultationFee: ''
 };
 
 export default function OpDepartmentManager({ onChanged }) {
@@ -195,6 +197,13 @@ export default function OpDepartmentManager({ onChanged }) {
       setRosterNotice('Specialization, Doctor Name, and Unit are required.');
       return;
     }
+    if (rosterForm.consultationFee !== '' && Number(rosterForm.consultationFee) < 0) {
+      setRosterSuccess(false);
+      setRosterNotice('Con. Fee cannot be negative.');
+      return;
+    }
+    const feeVal =
+      rosterForm.consultationFee !== '' ? Number(rosterForm.consultationFee) : null;
     setRosterBusy(true);
     setRosterNotice('');
     try {
@@ -203,7 +212,8 @@ export default function OpDepartmentManager({ onChanged }) {
           departmentId: Number(rosterForm.departmentId),
           doctorName: rosterForm.doctorName.trim(),
           unitName: rosterForm.unitName.trim(),
-          dayOfWeek: rosterForm.dayOfWeek
+          dayOfWeek: rosterForm.dayOfWeek,
+          consultationFee: feeVal
         });
         setRosterSuccess(true);
         setRosterNotice(
@@ -214,7 +224,8 @@ export default function OpDepartmentManager({ onChanged }) {
           departmentId: Number(rosterForm.departmentId),
           doctorName: rosterForm.doctorName.trim(),
           unitName: rosterForm.unitName.trim(),
-          days: rosterForm.days
+          days: rosterForm.days,
+          consultationFee: feeVal
         });
         const count = Array.isArray(data) ? data.length : 1;
         setRosterSuccess(true);
@@ -525,6 +536,20 @@ export default function OpDepartmentManager({ onChanged }) {
               </datalist>
             </div>
 
+            <div className="field">
+              <label>Con. Fee (₹)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={rosterForm.consultationFee}
+                onChange={e =>
+                  setRosterForm(prev => ({ ...prev, consultationFee: e.target.value }))
+                }
+                placeholder="e.g. 300.00"
+              />
+            </div>
+
             {editingRosterId ? (
               <div className="field">
                 <label>
@@ -636,6 +661,7 @@ export default function OpDepartmentManager({ onChanged }) {
                 <th>Doctor Name</th>
                 <th>Unit</th>
                 <th>Day</th>
+                <th>Con. Fee</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
@@ -648,6 +674,7 @@ export default function OpDepartmentManager({ onChanged }) {
                   <td>{s.doctorName}</td>
                   <td><span className="badge source-actual">{s.unitName}</span></td>
                   <td>{formatDayLabel(s.dayOfWeek)}</td>
+                  <td>{s.consultationFee != null ? `₹${formatMoney(s.consultationFee)}` : '—'}</td>
                   <td>
                     <span className={`badge ${s.active ? 'reg-new' : 'locked-badge'}`}>
                       {s.active ? 'Active' : 'Inactive'}
@@ -665,7 +692,8 @@ export default function OpDepartmentManager({ onChanged }) {
                             doctorName: s.doctorName,
                             unitName: s.unitName,
                             dayOfWeek: s.dayOfWeek,
-                            days: [s.dayOfWeek]
+                            days: [s.dayOfWeek],
+                            consultationFee: s.consultationFee ?? ''
                           });
                           setRosterNotice('');
                         }}
@@ -693,7 +721,7 @@ export default function OpDepartmentManager({ onChanged }) {
               ))}
               {filteredSchedules.length === 0 && (
                 <tr>
-                  <td colSpan="7">
+                  <td colSpan="8">
                     No doctor-unit-day schedule entries yet. Add one above (e.g. General Medicine · Dr. Sangeetha · Unit-1 · Monday).
                   </td>
                 </tr>

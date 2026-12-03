@@ -54,9 +54,9 @@ import {
   formatPatientName,
   getAgeErrorMessage,
   getLatestConsultation,
+  getScheduleMatchForDoctorOnDay,
   getTodayDayOfWeek,
   getTodayIso,
-  getUnitForDoctorOnDay,
   patientTypes,
   printOpTicket,
   resolveDepartmentDayRoster
@@ -234,11 +234,18 @@ function AppShell() {
             : roster.availableUnits.includes(prev.unitName)
               ? prev.unitName
               : roster.autoUnit;
+          const nextFee =
+            prev.feeType === 'Free'
+              ? '0'
+              : prev.consultationFee !== ''
+                ? prev.consultationFee
+                : roster.autoFee;
           return {
             ...prev,
             specialization: nextSpec,
             doctor: roster.hasDayRoster ? roster.autoDoctor : prev.doctor,
-            unitName: nextUnit
+            unitName: nextUnit,
+            consultationFee: nextFee
           };
         });
       })
@@ -323,7 +330,13 @@ function AppShell() {
       ...f,
       specialization: nextSpec,
       doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
-      unitName: nextRoster.autoUnit
+      unitName: nextRoster.autoUnit,
+      consultationFee:
+        f.feeType === 'Free'
+          ? '0'
+          : nextRoster.autoFee !== ''
+            ? nextRoster.autoFee
+            : f.consultationFee
     }));
   };
 
@@ -334,7 +347,7 @@ function AppShell() {
       return;
     }
     if (name === 'doctor') {
-      const matchedUnit = getUnitForDoctorOnDay({
+      const matched = getScheduleMatchForDoctorOnDay({
         schedules: opDoctorSchedules,
         specialization: form.specialization,
         dayOfWeek: getTodayDayOfWeek(),
@@ -343,7 +356,13 @@ function AppShell() {
       setForm(prev => ({
         ...prev,
         doctor: value,
-        unitName: matchedUnit || prev.unitName
+        unitName: matched?.unitName || prev.unitName,
+        consultationFee:
+          prev.feeType === 'Free'
+            ? '0'
+            : matched?.consultationFee != null
+              ? String(matched.consultationFee)
+              : prev.consultationFee
       }));
       return;
     }
@@ -378,7 +397,8 @@ function AppShell() {
       ...blank,
       specialization: defaultSpec,
       doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
-      unitName: nextRoster.autoUnit
+      unitName: nextRoster.autoUnit,
+      consultationFee: nextRoster.autoFee
     });
     setAddressQuery('');
     setShowAddressSuggestions(false);
@@ -473,7 +493,8 @@ function AppShell() {
         ...blank,
         specialization: defaultSpec,
         doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
-        unitName: nextRoster.autoUnit
+        unitName: nextRoster.autoUnit,
+        consultationFee: nextRoster.autoFee
       });
       setAddressQuery('');
       setShowAddressSuggestions(false);

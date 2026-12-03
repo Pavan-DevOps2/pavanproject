@@ -89,6 +89,7 @@ public class OpDoctorScheduleService {
             s.setDoctorName(doctorName);
             s.setUnitName(unitName);
             s.setDayOfWeek(day);
+            s.setConsultationFee(request.consultationFee());
             s.setActive(active);
             toSave.add(s);
         }
@@ -133,6 +134,7 @@ public class OpDoctorScheduleService {
         existing.setDoctorName(doctorName);
         existing.setUnitName(unitName);
         existing.setDayOfWeek(day);
+        existing.setConsultationFee(request.consultationFee());
         if (request.active() != null) {
             existing.setActive(request.active());
         }

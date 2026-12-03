@@ -1,6 +1,7 @@
 package com.hospital.management.entity;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 
 @Entity
 @Table(
@@ -34,6 +35,9 @@ public class OpDoctorSchedule extends LabAuditEntity {
     @Column(name = "day_of_week", nullable = false, length = 20)
     private String dayOfWeek;
 
+    @Column(name = "consultation_fee", precision = 12, scale = 2)
+    private BigDecimal consultationFee;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -51,6 +55,9 @@ public class OpDoctorSchedule extends LabAuditEntity {
 
     public String getDayOfWeek() { return dayOfWeek; }
     public void setDayOfWeek(String dayOfWeek) { this.dayOfWeek = dayOfWeek; }
+
+    public BigDecimal getConsultationFee() { return consultationFee; }
+    public void setConsultationFee(BigDecimal consultationFee) { this.consultationFee = consultationFee; }
 
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }

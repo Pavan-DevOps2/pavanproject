@@ -341,25 +341,43 @@ export default function UserManagementScreen() {
                   onChange={e => setUserForm(prev => ({ ...prev, mobileNumber: e.target.value }))}
                 />
               </div>
-              <div className="field" style={{ justifyContent: 'flex-end' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', marginBottom: 6 }}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(userForm.active)}
-                    onChange={e => setUserForm(prev => ({ ...prev, active: e.target.checked }))}
-                  />
-                  <span>Account Active</span>
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(userForm.mustChangePassword)}
-                    onChange={e =>
-                      setUserForm(prev => ({ ...prev, mustChangePassword: e.target.checked }))
-                    }
-                  />
-                  <span>Force password change on login</span>
-                </label>
+              <div className="field wide">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap', paddingTop: 4 }}>
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      cursor: 'pointer',
+                      marginBottom: 0
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(userForm.active)}
+                      onChange={e => setUserForm(prev => ({ ...prev, active: e.target.checked }))}
+                    />
+                    <span>Account Active</span>
+                  </label>
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      cursor: 'pointer',
+                      marginBottom: 0
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(userForm.mustChangePassword)}
+                      onChange={e =>
+                        setUserForm(prev => ({ ...prev, mustChangePassword: e.target.checked }))
+                      }
+                    />
+                    <span>Force password change on login</span>
+                  </label>
+                </div>
               </div>
             </div>
 

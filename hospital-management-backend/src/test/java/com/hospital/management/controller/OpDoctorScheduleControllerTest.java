@@ -18,6 +18,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -79,7 +80,10 @@ class OpDoctorScheduleControllerTest {
         String adminToken = issueToken(1L, "admin", "ADMIN_MASTER");
 
         List<OpDoctorScheduleResponse> rows = List.of(
-            new OpDoctorScheduleResponse(1L, 1L, "General Medicine", "GENMED", "Dr. Sangeetha", "Unit-1", "MONDAY", true)
+            new OpDoctorScheduleResponse(
+                1L, 1L, "General Medicine", "GENMED", "Dr. Sangeetha", "Unit-1", "MONDAY",
+                new BigDecimal("400.00"), true
+            )
         );
         when(service.list(null, "General Medicine", "MONDAY", false)).thenReturn(rows);
         when(service.create(any(OpDoctorScheduleRequest.class))).thenReturn(rows);
@@ -88,21 +92,23 @@ class OpDoctorScheduleControllerTest {
                 .header("Authorization", "Bearer " + opToken))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].doctorName").value("Dr. Sangeetha"))
-            .andExpect(jsonPath("$[0].unitName").value("Unit-1"));
+            .andExpect(jsonPath("$[0].unitName").value("Unit-1"))
+            .andExpect(jsonPath("$[0].consultationFee").value(400.0));
 
         // OP_DESK cannot create schedule -> 403
         mockMvc.perform(post("/api/op/departments/schedules")
                 .header("Authorization", "Bearer " + opToken)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"departmentId\":1,\"doctorName\":\"Dr. Sangeetha\",\"unitName\":\"Unit-1\",\"dayOfWeek\":\"MONDAY\"}"))
+                .content("{\"departmentId\":1,\"doctorName\":\"Dr. Sangeetha\",\"unitName\":\"Unit-1\",\"dayOfWeek\":\"MONDAY\",\"consultationFee\":400}"))
             .andExpect(status().isForbidden());
 
         // ADMIN_MASTER creates schedule -> 201
         mockMvc.perform(post("/api/op/departments/schedules")
                 .header("Authorization", "Bearer " + adminToken)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"departmentId\":1,\"doctorName\":\"Dr. Sangeetha\",\"unitName\":\"Unit-1\",\"dayOfWeek\":\"MONDAY\"}"))
+                .content("{\"departmentId\":1,\"doctorName\":\"Dr. Sangeetha\",\"unitName\":\"Unit-1\",\"dayOfWeek\":\"MONDAY\",\"consultationFee\":400}"))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$[0].unitName").value("Unit-1"));
+            .andExpect(jsonPath("$[0].unitName").value("Unit-1"))
+            .andExpect(jsonPath("$[0].consultationFee").value(400.0));
     }
 }

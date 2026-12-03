@@ -1,6 +1,7 @@
 package com.hospital.management.dto;
 
 import com.hospital.management.entity.OpDoctorSchedule;
+import java.math.BigDecimal;
 
 public record OpDoctorScheduleResponse(
     Long id,
@@ -10,6 +11,7 @@ public record OpDoctorScheduleResponse(
     String doctorName,
     String unitName,
     String dayOfWeek,
+    BigDecimal consultationFee,
     boolean active
 ) {
     public static OpDoctorScheduleResponse from(OpDoctorSchedule s) {
@@ -21,6 +23,7 @@ public record OpDoctorScheduleResponse(
             s.getDoctorName(),
             s.getUnitName(),
             s.getDayOfWeek(),
+            s.getConsultationFee(),
             s.isActive()
         );
     }

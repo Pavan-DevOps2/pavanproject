@@ -14,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -57,7 +58,7 @@ class OpDoctorScheduleServiceTest {
         });
 
         List<OpDoctorScheduleResponse> created = service.create(new OpDoctorScheduleRequest(
-            1L, "Dr. Sangeetha", "Unit-1", "monday", null, true
+            1L, "Dr. Sangeetha", "Unit-1", "monday", null, new BigDecimal("350.00"), true
         ));
 
         assertEquals(1, created.size());
@@ -65,6 +66,7 @@ class OpDoctorScheduleServiceTest {
         assertEquals("Dr. Sangeetha", created.get(0).doctorName());
         assertEquals("Unit-1", created.get(0).unitName());
         assertEquals("MONDAY", created.get(0).dayOfWeek());
+        assertEquals(new BigDecimal("350.00"), created.get(0).consultationFee());
         assertTrue(dept.getDoctors().contains("Dr. Sangeetha"));
         verify(departmentRepository).save(dept);
     }
@@ -108,7 +110,7 @@ class OpDoctorScheduleServiceTest {
         when(departmentRepository.findById(1L)).thenReturn(Optional.of(dept));
 
         ResponseStatusException badDay = assertThrows(ResponseStatusException.class, () ->
-            service.create(new OpDoctorScheduleRequest(1L, "Dr. Sangeetha", "Unit-1", "FUNDAY", null, true))
+            service.create(new OpDoctorScheduleRequest(1L, "Dr. Sangeetha", "Unit-1", "FUNDAY", null, null, true))
         );
         assertEquals(HttpStatus.BAD_REQUEST, badDay.getStatusCode());
 
@@ -117,7 +119,7 @@ class OpDoctorScheduleServiceTest {
         )).thenReturn(true);
 
         ResponseStatusException dup = assertThrows(ResponseStatusException.class, () ->
-            service.create(new OpDoctorScheduleRequest(1L, "Dr. Sangeetha", "Unit-1", "MONDAY", null, true))
+            service.create(new OpDoctorScheduleRequest(1L, "Dr. Sangeetha", "Unit-1", "MONDAY", null, null, true))
         );
         assertEquals(HttpStatus.CONFLICT, dup.getStatusCode());
     }

@@ -161,6 +161,8 @@ export function resolveDepartmentDayRoster({
   const availableUnits = collectUnitOptions(schedules, specialization);
   const autoUnit =
     matchedSchedule?.unitName || (availableUnits.length === 1 ? availableUnits[0] : '');
+  const autoFee =
+    matchedSchedule?.consultationFee != null ? String(matchedSchedule.consultationFee) : '';
 
   return {
     dayMatches,
@@ -169,17 +171,18 @@ export function resolveDepartmentDayRoster({
     availableUnits,
     autoDoctor,
     autoUnit,
+    autoFee,
     hasDayRoster: dayMatches.length > 0
   };
 }
 
-export function getUnitForDoctorOnDay({
+export function getScheduleMatchForDoctorOnDay({
   schedules = [],
   specialization = '',
   dayOfWeek = getTodayDayOfWeek(),
   doctor = ''
 }) {
-  if (!specialization || !doctor) return '';
+  if (!specialization || !doctor) return null;
   const normSpec = specialization.trim().toLowerCase();
   const normDoc = doctor.trim().toLowerCase();
   const normDay = (dayOfWeek || getTodayDayOfWeek()).trim().toUpperCase();
@@ -191,10 +194,15 @@ export function getUnitForDoctorOnDay({
       (s.specialization || '').trim().toLowerCase() === normSpec &&
       (s.doctorName || '').trim().toLowerCase() === normDoc
   );
-  const exact = candidates.find(s => (s.dayOfWeek || '').trim().toUpperCase() === normDay);
-  if (exact?.unitName) return exact.unitName;
-  const all = candidates.find(s => (s.dayOfWeek || '').trim().toUpperCase() === 'ALL');
-  return all?.unitName || '';
+  return (
+    candidates.find(s => (s.dayOfWeek || '').trim().toUpperCase() === normDay) ||
+    candidates.find(s => (s.dayOfWeek || '').trim().toUpperCase() === 'ALL') ||
+    null
+  );
+}
+
+export function getUnitForDoctorOnDay(args) {
+  return getScheduleMatchForDoctorOnDay(args)?.unitName || '';
 }
 
 export function getTodayIso() {
