@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/lab/sample-types")
-@CrossOrigin(origins = "http://localhost:5173")
 public class LabSampleTypeController {
     private final LabSampleTypeService service;
 

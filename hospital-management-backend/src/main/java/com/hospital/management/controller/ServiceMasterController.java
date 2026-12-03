@@ -15,7 +15,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/billing/services")
-@CrossOrigin(origins = "http://localhost:5173")
 public class ServiceMasterController {
     private final ServiceMasterService service;
 

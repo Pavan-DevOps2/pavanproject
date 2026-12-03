@@ -17,7 +17,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/ip/management")
-@CrossOrigin(origins = "http://localhost:5173")
 public class IpManagementController {
     private final IpManagementService managementService;
 

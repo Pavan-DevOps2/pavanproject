@@ -149,9 +149,12 @@ class SecurityRbacWebMvcTest {
         when(authService.login(any(LoginRequest.class), any(), any()))
             .thenReturn(new LoginResponse("sample-jwt", doctorDto));
         mockMvc.perform(post("/api/auth/login")
+                .header("Origin", "https://carepoint-demo.trycloudflare.com")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"doctor\",\"password\":\"Doctor@123\"}"))
             .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                .string("Access-Control-Allow-Origin", "https://carepoint-demo.trycloudflare.com"))
             .andExpect(jsonPath("$.token").value("sample-jwt"));
 
         mockMvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());

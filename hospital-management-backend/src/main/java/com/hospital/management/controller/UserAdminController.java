@@ -17,7 +17,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin")
-@CrossOrigin(origins = "http://localhost:5173")
 @PreAuthorize("hasAuthority('ADMIN_USERS')")
 public class UserAdminController {
     private final UserAdminService service;

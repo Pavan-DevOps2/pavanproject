@@ -16,7 +16,6 @@ import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/bulk-investigations")
-@CrossOrigin(origins = "http://localhost:5173")
 @PreAuthorize("hasAuthority('BULK_OPERATIONS')")
 public class BulkInvestigationController {
     private final BulkInvestigationService service;

@@ -21,7 +21,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/ip")
-@CrossOrigin(origins = "http://localhost:5173")
 public class IpAdmissionController {
     private final IpAdmissionService ipService;
     private final IpReportService ipReportService;

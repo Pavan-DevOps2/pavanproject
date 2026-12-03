@@ -15,7 +15,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/lab")
-@CrossOrigin(origins = "http://localhost:5173")
 public class LabTestController {
     private final LabTestService service;
 

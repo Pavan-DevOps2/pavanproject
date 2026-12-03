@@ -15,7 +15,6 @@ import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/billing/op/bills")
-@CrossOrigin(origins = "http://localhost:5173")
 public class OpBillingController {
     private final OpBillingService service;
 

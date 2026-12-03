@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/bulk-patients")
-@CrossOrigin(origins = "http://localhost:5173")
 @PreAuthorize("hasAuthority('BULK_OPERATIONS')")
 public class BulkRegistrationController {
     private final BulkRegistrationService service;

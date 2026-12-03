@@ -10,7 +10,6 @@ import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/reports")
-@CrossOrigin(origins = "http://localhost:5173")
 @PreAuthorize("hasAuthority('OP_REPORTS')")
 public class ReportController {
     private final ReportService reportService;

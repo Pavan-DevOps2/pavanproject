@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/billing/ip")
-@CrossOrigin(origins = "http://localhost:5173")
 public class IpBillingController {
     private final IpBillingService service;
 

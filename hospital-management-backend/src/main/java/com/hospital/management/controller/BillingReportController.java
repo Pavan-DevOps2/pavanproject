@@ -11,7 +11,6 @@ import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/reports/billing")
-@CrossOrigin(origins = "http://localhost:5173")
 @PreAuthorize("hasAuthority('BILLING_REPORTS')")
 public class BillingReportController {
     private final BillingReportService service;
