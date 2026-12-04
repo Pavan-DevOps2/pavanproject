@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -188,6 +188,8 @@ function AppShell() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [registered, setRegistered] = useState(null);
+  const opFormRef = useRef(null);
+  const opSaveShortcutRef = useRef(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [totalPatients, setTotalPatients] = useState(0);
@@ -200,6 +202,8 @@ function AppShell() {
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [addressQuery, setAddressQuery] = useState('');
   const [showAddressSuggestions, setShowAddressSuggestions] = useState(false);
+  const [addressActiveIndex, setAddressActiveIndex] = useState(0);
+  const addressListRef = useRef(null);
   const [now, setNow] = useState(() => new Date());
 
   const loadSavedAddresses = () => {
@@ -415,6 +419,15 @@ function AppShell() {
       .toLowerCase();
     return haystack.includes(q);
   });
+  const visibleAddressSuggestions = filteredAddressSuggestions.slice(0, 12);
+
+  useEffect(() => {
+    if (!showAddressSuggestions || !addressListRef.current) return;
+    const el = addressListRef.current.children?.[addressActiveIndex];
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  }, [addressActiveIndex, showAddressSuggestions]);
 
   const applySavedAddress = chosen => {
     setForm(prev => ({
@@ -432,11 +445,11 @@ function AppShell() {
         .filter(Boolean)
         .join(', ')
     );
+    setAddressActiveIndex(0);
     setShowAddressSuggestions(false);
   };
 
-  const submit = async e => {
-    e.preventDefault();
+  const saveRegistration = async (andPrint = false) => {
     if (!form.specialization) {
       setRegistered(null);
       setNotice('No active OP specialization found in OP_department.');
@@ -481,13 +494,17 @@ function AppShell() {
       setRegistered(data);
       refreshCounts();
       setNotice('Patient registered successfully.');
+      if (andPrint) {
+        printOpTicket(data, null, setNotice);
+      }
       const today = getTodayDayOfWeek();
       const defaultSpec = getDefaultSpecialization(opDepartments);
       const nextRoster = resolveDepartmentDayRoster({
         schedules: opDoctorSchedules,
         specialization: defaultSpec,
         dayOfWeek: today,
-        departmentDoctors: doctorsMap[defaultSpec] || []
+        departmentDoctors: doctorsMap[defaultSpec] || [],
+        preferredFeeType: blank.feeType
       });
       setForm({
         ...blank,
@@ -508,6 +525,40 @@ function AppShell() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const triggerRegistrationSave = (andPrint = false) => {
+    if (busy) return;
+    if (opFormRef.current && !opFormRef.current.reportValidity()) return;
+    saveRegistration(andPrint);
+  };
+
+  opSaveShortcutRef.current = triggerRegistrationSave;
+
+  useEffect(() => {
+    if (!user || tab !== 'register') return;
+    const onKeyDown = e => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const key = e.key.toLowerCase();
+        if (key === 's') {
+          e.preventDefault();
+          opSaveShortcutRef.current?.(false);
+        } else if (key === 'p') {
+          e.preventDefault();
+          opSaveShortcutRef.current?.(true);
+        }
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        opSaveShortcutRef.current?.(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [user, tab]);
+
+  const submit = e => {
+    e.preventDefault();
+    triggerRegistrationSave(false);
   };
 
   const search = async e => {
@@ -599,7 +650,7 @@ function AppShell() {
             <HeartPulse size={23} />
           </div>
           <div>
-            <strong>CarePoint</strong>
+            <strong>HMS</strong>
             <small>HOSPITAL SYSTEM</small>
           </div>
         </div>
@@ -856,7 +907,7 @@ function AppShell() {
           )}
 
           {tab === 'register' && (
-            <form className="card form-card" onSubmit={submit}>
+            <form ref={opFormRef} className="card form-card" onSubmit={submit}>
               <div className="section-title">
                 <div className="section-icon">
                   <Users size={18} />
@@ -1049,23 +1100,67 @@ function AppShell() {
                     <div className="autocomplete-wrap">
                       <input
                         type="text"
+                        role="combobox"
+                        aria-expanded={showAddressSuggestions}
+                        aria-autocomplete="list"
                         value={addressQuery}
-                        onFocus={() => setShowAddressSuggestions(true)}
+                        onFocus={() => {
+                          setAddressActiveIndex(0);
+                          setShowAddressSuggestions(true);
+                        }}
                         onBlur={() => setTimeout(() => setShowAddressSuggestions(false), 150)}
                         onChange={e => {
                           setAddressQuery(e.target.value);
+                          setAddressActiveIndex(0);
                           setShowAddressSuggestions(true);
                         }}
-                        placeholder="Search by locality, village, mandal, district, or pin..."
+                        onKeyDown={e => {
+                          if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            if (!showAddressSuggestions) {
+                              setShowAddressSuggestions(true);
+                              setAddressActiveIndex(0);
+                            } else if (visibleAddressSuggestions.length > 0) {
+                              setAddressActiveIndex(i => (i + 1) % visibleAddressSuggestions.length);
+                            }
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            if (!showAddressSuggestions) {
+                              setShowAddressSuggestions(true);
+                              setAddressActiveIndex(Math.max(0, visibleAddressSuggestions.length - 1));
+                            } else if (visibleAddressSuggestions.length > 0) {
+                              setAddressActiveIndex(
+                                i =>
+                                  (i - 1 + visibleAddressSuggestions.length) %
+                                  visibleAddressSuggestions.length
+                              );
+                            }
+                          } else if (
+                            e.key === 'Enter' &&
+                            showAddressSuggestions &&
+                            visibleAddressSuggestions.length > 0
+                          ) {
+                            e.preventDefault();
+                            const chosen =
+                              visibleAddressSuggestions[addressActiveIndex] ||
+                              visibleAddressSuggestions[0];
+                            if (chosen) applySavedAddress(chosen);
+                          } else if (e.key === 'Escape' && showAddressSuggestions) {
+                            e.preventDefault();
+                            setShowAddressSuggestions(false);
+                          }
+                        }}
+                        placeholder="Search by locality, village, mandal, district, or pin (↑/↓ & Enter to select)..."
                       />
                       {showAddressSuggestions && (
-                        <div className="suggestions-list">
-                          {filteredAddressSuggestions.length > 0 ? (
-                            filteredAddressSuggestions.slice(0, 12).map(a => (
+                        <div className="suggestions-list" ref={addressListRef}>
+                          {visibleAddressSuggestions.length > 0 ? (
+                            visibleAddressSuggestions.map((a, idx) => (
                               <button
                                 key={a.id}
                                 type="button"
-                                className="suggestion-item"
+                                className={`suggestion-item ${idx === addressActiveIndex ? 'active' : ''}`}
+                                onMouseEnter={() => setAddressActiveIndex(idx)}
                                 onMouseDown={e => {
                                   e.preventDefault();
                                   applySavedAddress(a);
@@ -1121,12 +1216,38 @@ function AppShell() {
               </div>
 
               <div className="form-actions">
-                <button type="button" className="btn light" onClick={clear}>
-                  <RotateCcw size={16} /> Clear form
-                </button>
-                <button disabled={busy} className="btn primary">
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="btn outline"
+                  accessKey="s"
+                  title="Shortcut: Alt + S"
+                >
                   <Save size={16} />
-                  {busy ? 'Saving...' : 'Save registration'}
+                  <span>
+                    {busy ? 'Saving...' : (
+                      <>
+                        <u style={{ textUnderlineOffset: 3 }}>S</u>ave
+                      </>
+                    )}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="btn primary"
+                  accessKey="p"
+                  title="Shortcut: Alt + P"
+                  onClick={() => triggerRegistrationSave(true)}
+                >
+                  <Printer size={16} />
+                  <span>
+                    {busy ? 'Saving...' : (
+                      <>
+                        Save &amp; <u style={{ textUnderlineOffset: 3 }}>P</u>rint
+                      </>
+                    )}
+                  </span>
                 </button>
               </div>
 
@@ -1328,7 +1449,7 @@ function AppShell() {
           )}
 
           <footer>
-            CarePoint Hospital Management System <span>Logged in as {user.username} ({user.roleCode})</span>
+            Hospital Management System <span>Logged in as {user.username} ({user.roleCode})</span>
           </footer>
         </div>
       </main>

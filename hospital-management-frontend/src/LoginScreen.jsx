@@ -62,10 +62,7 @@ export default function LoginScreen() {
             <HeartPulse size={24} />
           </div>
           <div>
-            <h1 style={{ fontSize: 20, margin: 0, color: '#0f172a' }}>CarePoint HMS</h1>
-            <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
-              Role-Based Hospital Management Portal
-            </p>
+            <h1 style={{ fontSize: 20, margin: 0, color: '#0f172a' }}>Hospital Management System</h1>
           </div>
         </div>
 
