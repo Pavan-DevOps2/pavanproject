@@ -35,5 +35,7 @@ public record PatientRequest(
     String state,
     String country,
     @Pattern(regexp="^$|^[0-9]{4,10}$", message="Enter a valid PIN code") String pin,
-    String remarks
+    String remarks,
+    @Pattern(regexp="^$|^[0-9]{12}$", message="Aadhar ID must be 12 digits") String aadharNumber,
+    @Pattern(regexp="^$|^[a-zA-Z0-9._@-]{4,32}$", message="Enter a valid ABHA ID") String abhaId
 ) {}

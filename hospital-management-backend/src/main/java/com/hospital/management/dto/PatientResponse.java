@@ -44,6 +44,8 @@ public record PatientResponse(
     String country,
     String pin,
     String remarks,
+    String aadharNumber,
+    String abhaId,
     String dataSource,
     LocalDateTime createdAt,
     List<ConsultationResponse> consultations
@@ -96,6 +98,8 @@ public record PatientResponse(
             country,
             pin,
             p.getRemarks(),
+            p.getAadharNumber(),
+            p.getAbhaId(),
             p.getDataSource() != null ? p.getDataSource() : "ACTUAL",
             p.getCreatedAt(),
             consultations

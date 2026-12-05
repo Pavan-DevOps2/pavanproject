@@ -171,6 +171,8 @@ public class PatientService {
         p.setCountry(country);
         p.setAddressRecord(addressRecord);
         p.setRemarks(trimToNull(r.remarks()));
+        p.setAadharNumber(trimToNull(r.aadharNumber()));
+        p.setAbhaId(trimToNull(r.abhaId()));
         p.setDataSource("ACTUAL");
         Patient savedPatient = repository.save(p);
 

@@ -49,6 +49,8 @@ import {
   formatAgeDisplay,
   formatAgeRange,
   formatDateTime,
+  formatDobDdMmYy,
+  formatDobInputMask,
   formatLiveDateTime,
   formatMoney,
   formatPatientName,
@@ -57,6 +59,7 @@ import {
   getScheduleMatchForDoctorOnDay,
   getTodayDayOfWeek,
   getTodayIso,
+  parseDobDdMmYyToIso,
   patientTypes,
   printOpTicket,
   resolveDepartmentDayRoster
@@ -89,7 +92,11 @@ const blank = {
   state: 'Telangana',
   country: 'India',
   pin: '',
-  remarks: ''
+  remarks: '',
+  hasAadhar: false,
+  aadharNumber: '',
+  hasAbha: false,
+  abhaId: ''
 };
 
 function getDefaultSpecialization(opDepartments = []) {
@@ -204,6 +211,7 @@ function AppShell() {
   const [showAddressSuggestions, setShowAddressSuggestions] = useState(false);
   const [addressActiveIndex, setAddressActiveIndex] = useState(0);
   const addressListRef = useRef(null);
+  const [selectedSavedAddress, setSelectedSavedAddress] = useState(null);
   const [now, setNow] = useState(() => new Date());
 
   const loadSavedAddresses = () => {
@@ -374,15 +382,35 @@ function AppShell() {
   };
 
   const handleDobChange = e => {
-    const dob = e.target.value;
+    const dob = formatDobInputMask(e.target.value, form.dateOfBirth);
     if (!dob) {
       setForm(prev => ({ ...prev, dateOfBirth: '' }));
       return;
     }
-    const { age, ageUnit } = calculateAgeFromDob(dob);
+    const iso = parseDobDdMmYyToIso(dob);
+    if (iso) {
+      const { age, ageUnit } = calculateAgeFromDob(iso);
+      setForm(prev => ({
+        ...prev,
+        dateOfBirth: dob,
+        age,
+        ageUnit
+      }));
+    } else {
+      setForm(prev => ({ ...prev, dateOfBirth: dob }));
+    }
+  };
+
+  const handleDobPickerChange = e => {
+    const iso = e.target.value;
+    if (!iso) {
+      setForm(prev => ({ ...prev, dateOfBirth: '' }));
+      return;
+    }
+    const { age, ageUnit } = calculateAgeFromDob(iso);
     setForm(prev => ({
       ...prev,
-      dateOfBirth: dob,
+      dateOfBirth: formatDobDdMmYy(iso),
       age,
       ageUnit
     }));
@@ -406,6 +434,7 @@ function AppShell() {
     });
     setAddressQuery('');
     setShowAddressSuggestions(false);
+    setSelectedSavedAddress(null);
     setRegistered(null);
     setNotice('Form cleared.');
   };
@@ -430,8 +459,23 @@ function AppShell() {
   }, [addressActiveIndex, showAddressSuggestions]);
 
   const applySavedAddress = chosen => {
+    const formattedAddress =
+      [
+        chosen.locality,
+        chosen.village,
+        chosen.mandal,
+        chosen.district,
+        chosen.state,
+        chosen.country,
+        chosen.pin
+      ]
+        .filter(Boolean)
+        .join(', ') ||
+      chosen.addressLine ||
+      'Saved Address';
     setForm(prev => ({
       ...prev,
+      address: formattedAddress,
       locality: chosen.locality || '',
       village: chosen.village || '',
       mandal: chosen.mandal || '',
@@ -446,6 +490,7 @@ function AppShell() {
         .join(', ')
     );
     setAddressActiveIndex(0);
+    setSelectedSavedAddress(chosen);
     setShowAddressSuggestions(false);
   };
 
@@ -453,6 +498,32 @@ function AppShell() {
     if (!form.specialization) {
       setRegistered(null);
       setNotice('No active OP specialization found in OP_department.');
+      return;
+    }
+    if (!selectedSavedAddress) {
+      setRegistered(null);
+      setNotice('Please search and select a saved address.');
+      return;
+    }
+    let dobIso = null;
+    if (form.dateOfBirth && form.dateOfBirth.trim()) {
+      dobIso = parseDobDdMmYyToIso(form.dateOfBirth);
+      if (!dobIso) {
+        setRegistered(null);
+        setNotice('Enter Date of birth in dd/mm/yy format.');
+        return;
+      }
+    }
+    const cleanAadhar = form.hasAadhar ? form.aadharNumber.replace(/\D/g, '') : '';
+    if (form.hasAadhar && cleanAadhar.length !== 12) {
+      setRegistered(null);
+      setNotice('Please enter a valid 12-digit Aadhar ID.');
+      return;
+    }
+    const cleanAbha = form.hasAbha ? form.abhaId.trim() : '';
+    if (form.hasAbha && !/^[a-zA-Z0-9._@-]{4,32}$/.test(cleanAbha)) {
+      setRegistered(null);
+      setNotice('Please enter a valid ABHA ID (4-32 characters).');
       return;
     }
     const ageErr = getAgeErrorMessage(selectedDept, form.age, form.ageUnit);
@@ -486,7 +557,9 @@ function AppShell() {
         doctor: form.doctor || (configuredDoctors.length === 0 ? 'Dr. On Duty' : ''),
         age: Number(form.age),
         ageUnit: form.ageUnit || 'Y',
-        dateOfBirth: form.dateOfBirth || null,
+        dateOfBirth: dobIso,
+        aadharNumber: form.hasAadhar ? cleanAadhar : null,
+        abhaId: form.hasAbha ? cleanAbha : null,
         consultationFee: feeNum,
         charity: charityNum
       };
@@ -515,6 +588,7 @@ function AppShell() {
       });
       setAddressQuery('');
       setShowAddressSuggestions(false);
+      setSelectedSavedAddress(null);
     } catch (err) {
       setNotice(
         extractErrorMessage(
@@ -587,8 +661,7 @@ function AppShell() {
         'patientType',
         'specialization',
         'doctor',
-        'unitName',
-        'address'
+        'unitName'
       ].includes(name)}
     >
       {opts ? (
@@ -917,7 +990,7 @@ function AppShell() {
                   <p>Unique registration numbers are generated after saving.</p>
                 </div>
               </div>
-              <div className="id-row">
+              <div className="id-row id-row-5">
                 <div>
                   <small>PMRN NUMBER</small>
                   <strong>Generated on save</strong>
@@ -930,6 +1003,72 @@ function AppShell() {
                   <small>REGISTRATION DATE & TIME</small>
                   <strong>{formatLiveDateTime(now)}</strong>
                 </div>
+                <div className="id-toggle-field">
+                  <small>AADHAR ID</small>
+                  <div className="id-yes-no">
+                    <button
+                      type="button"
+                      className={`id-choice-btn ${!form.hasAadhar ? 'active' : ''}`}
+                      onClick={() => setForm(prev => ({ ...prev, hasAadhar: false, aadharNumber: '' }))}
+                    >
+                      No
+                    </button>
+                    <button
+                      type="button"
+                      className={`id-choice-btn ${form.hasAadhar ? 'active' : ''}`}
+                      onClick={() => setForm(prev => ({ ...prev, hasAadhar: true }))}
+                    >
+                      Yes
+                    </button>
+                  </div>
+                  {form.hasAadhar && (
+                    <input
+                      type="text"
+                      name="aadharNumber"
+                      className="id-entry-input"
+                      inputMode="numeric"
+                      maxLength={12}
+                      placeholder="12-digit Aadhar ID"
+                      value={form.aadharNumber}
+                      onChange={e =>
+                        setForm(prev => ({
+                          ...prev,
+                          aadharNumber: e.target.value.replace(/\D/g, '').slice(0, 12)
+                        }))
+                      }
+                    />
+                  )}
+                </div>
+                <div className="id-toggle-field">
+                  <small>ABHA ID</small>
+                  <div className="id-yes-no">
+                    <button
+                      type="button"
+                      className={`id-choice-btn ${!form.hasAbha ? 'active' : ''}`}
+                      onClick={() => setForm(prev => ({ ...prev, hasAbha: false, abhaId: '' }))}
+                    >
+                      No
+                    </button>
+                    <button
+                      type="button"
+                      className={`id-choice-btn ${form.hasAbha ? 'active' : ''}`}
+                      onClick={() => setForm(prev => ({ ...prev, hasAbha: true }))}
+                    >
+                      Yes
+                    </button>
+                  </div>
+                  {form.hasAbha && (
+                    <input
+                      type="text"
+                      name="abhaId"
+                      className="id-entry-input"
+                      maxLength={32}
+                      placeholder="Enter ABHA ID"
+                      value={form.abhaId}
+                      onChange={update}
+                    />
+                  )}
+                </div>
               </div>
 
               <div className="section-title">
@@ -941,18 +1080,31 @@ function AppShell() {
                   <p>Enter patient details as shown on the identity document.</p>
                 </div>
               </div>
-              <div className="form-grid">
+              <div className="personal-first-row">
                 {control('title', 'Title', ['Mr', 'Mrs', 'Ms', 'Master', 'Baby', 'Dr'])}
                 {control('firstName', 'First name')}
                 {control('lastName', 'Last name')}
-                <Field label="Date of birth">
-                  <input
-                    type="date"
-                    name="dateOfBirth"
-                    max={getTodayIso()}
-                    value={form.dateOfBirth}
-                    onChange={handleDobChange}
-                  />
+                <Field label="Date of birth (dd/mm/yy)">
+                  <div className="dob-input-wrap">
+                    <input
+                      type="text"
+                      name="dateOfBirth"
+                      inputMode="numeric"
+                      maxLength={8}
+                      placeholder="dd/mm/yy"
+                      value={form.dateOfBirth}
+                      onChange={handleDobChange}
+                    />
+                    <input
+                      type="date"
+                      max={getTodayIso()}
+                      value={parseDobDdMmYyToIso(form.dateOfBirth) || ''}
+                      onChange={handleDobPickerChange}
+                      aria-label="Pick date of birth"
+                      title="Pick date from calendar"
+                      className="dob-native-picker"
+                    />
+                  </div>
                 </Field>
                 <Field
                   label={
@@ -989,8 +1141,11 @@ function AppShell() {
                   </div>
                 </Field>
                 {control('gender', 'Gender', ['Male', 'Female', 'Other'])}
+              </div>
+              <div className="four-col-grid">
                 {control('fatherName', "Father's name / Husband name")}
                 {control('mobileNumber', 'Mobile Number')}
+                {control('patientType', 'Patient type', patientTypes)}
                 {control('religion', 'Religion', [
                   '',
                   'Hindu',
@@ -1010,8 +1165,7 @@ function AppShell() {
                   <p>Select the outpatient service and assigned doctor.</p>
                 </div>
               </div>
-              <div className="form-grid">
-                {control('patientType', 'Patient type', patientTypes)}
+              <div className="four-col-grid consult-first-row">
                 <Field label="Specialization" required>
                   <select
                     name="specialization"
@@ -1051,6 +1205,8 @@ function AppShell() {
                   </select>
                 </Field>
                 {control('feeType', 'Fee type', feeTypes)}
+              </div>
+              <div className="four-col-grid">
                 {control('caseType', 'Case type', caseTypes)}
                 <Field label="Con. Fee">
                   <input
@@ -1095,107 +1251,103 @@ function AppShell() {
                 </div>
               </div>
               <div className="form-grid">
-                {savedAddresses.length > 0 && (
-                  <Field label="Select saved address (search for suggestions)" wide>
-                    <div className="autocomplete-wrap">
-                      <input
-                        type="text"
-                        role="combobox"
-                        aria-expanded={showAddressSuggestions}
-                        aria-autocomplete="list"
-                        value={addressQuery}
-                        onFocus={() => {
-                          setAddressActiveIndex(0);
-                          setShowAddressSuggestions(true);
-                        }}
-                        onBlur={() => setTimeout(() => setShowAddressSuggestions(false), 150)}
-                        onChange={e => {
-                          setAddressQuery(e.target.value);
-                          setAddressActiveIndex(0);
-                          setShowAddressSuggestions(true);
-                        }}
-                        onKeyDown={e => {
-                          if (e.key === 'ArrowDown') {
-                            e.preventDefault();
-                            if (!showAddressSuggestions) {
-                              setShowAddressSuggestions(true);
-                              setAddressActiveIndex(0);
-                            } else if (visibleAddressSuggestions.length > 0) {
-                              setAddressActiveIndex(i => (i + 1) % visibleAddressSuggestions.length);
-                            }
-                          } else if (e.key === 'ArrowUp') {
-                            e.preventDefault();
-                            if (!showAddressSuggestions) {
-                              setShowAddressSuggestions(true);
-                              setAddressActiveIndex(Math.max(0, visibleAddressSuggestions.length - 1));
-                            } else if (visibleAddressSuggestions.length > 0) {
-                              setAddressActiveIndex(
-                                i =>
-                                  (i - 1 + visibleAddressSuggestions.length) %
-                                  visibleAddressSuggestions.length
-                              );
-                            }
-                          } else if (
-                            e.key === 'Enter' &&
-                            showAddressSuggestions &&
-                            visibleAddressSuggestions.length > 0
-                          ) {
-                            e.preventDefault();
-                            const chosen =
-                              visibleAddressSuggestions[addressActiveIndex] ||
-                              visibleAddressSuggestions[0];
-                            if (chosen) applySavedAddress(chosen);
-                          } else if (e.key === 'Escape' && showAddressSuggestions) {
-                            e.preventDefault();
-                            setShowAddressSuggestions(false);
+                <Field label="Select saved address (search & select)" required wide>
+                  <div className="autocomplete-wrap">
+                    <input
+                      type="text"
+                      required
+                      role="combobox"
+                      aria-expanded={showAddressSuggestions}
+                      aria-autocomplete="list"
+                      value={addressQuery}
+                      onFocus={() => {
+                        setAddressActiveIndex(0);
+                        setShowAddressSuggestions(true);
+                      }}
+                      onBlur={() => setTimeout(() => setShowAddressSuggestions(false), 150)}
+                      onChange={e => {
+                        setAddressQuery(e.target.value);
+                        setSelectedSavedAddress(null);
+                        setForm(prev => ({ ...prev, address: '' }));
+                        setAddressActiveIndex(0);
+                        setShowAddressSuggestions(true);
+                      }}
+                      onKeyDown={e => {
+                        if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          if (!showAddressSuggestions) {
+                            setShowAddressSuggestions(true);
+                            setAddressActiveIndex(0);
+                          } else if (visibleAddressSuggestions.length > 0) {
+                            setAddressActiveIndex(i => (i + 1) % visibleAddressSuggestions.length);
                           }
-                        }}
-                        placeholder="Search by locality, village, mandal, district, or pin (↑/↓ & Enter to select)..."
-                      />
-                      {showAddressSuggestions && (
-                        <div className="suggestions-list" ref={addressListRef}>
-                          {visibleAddressSuggestions.length > 0 ? (
-                            visibleAddressSuggestions.map((a, idx) => (
-                              <button
-                                key={a.id}
-                                type="button"
-                                className={`suggestion-item ${idx === addressActiveIndex ? 'active' : ''}`}
-                                onMouseEnter={() => setAddressActiveIndex(idx)}
-                                onMouseDown={e => {
-                                  e.preventDefault();
-                                  applySavedAddress(a);
-                                }}
-                              >
-                                <span>
-                                  {[a.locality, a.village, a.mandal, a.district]
-                                    .filter(Boolean)
-                                    .join(', ') || 'Saved Address'}
-                                </span>
-                                <small>
-                                  {[a.state, a.country, a.pin ? `PIN: ${a.pin}` : '']
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                                </small>
-                              </button>
-                            ))
-                          ) : (
-                            <div className="suggestion-empty">
-                              No matching saved addresses found.
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </Field>
-                )}
-                <Field label="Address" required wide>
-                  <textarea
-                    name="address"
-                    rows="2"
-                    value={form.address}
-                    onChange={update}
-                    placeholder="House number, street and landmark"
-                  />
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          if (!showAddressSuggestions) {
+                            setShowAddressSuggestions(true);
+                            setAddressActiveIndex(Math.max(0, visibleAddressSuggestions.length - 1));
+                          } else if (visibleAddressSuggestions.length > 0) {
+                            setAddressActiveIndex(
+                              i =>
+                                (i - 1 + visibleAddressSuggestions.length) %
+                                visibleAddressSuggestions.length
+                            );
+                          }
+                        } else if (
+                          e.key === 'Enter' &&
+                          showAddressSuggestions &&
+                          visibleAddressSuggestions.length > 0
+                        ) {
+                          e.preventDefault();
+                          const chosen =
+                            visibleAddressSuggestions[addressActiveIndex] ||
+                            visibleAddressSuggestions[0];
+                          if (chosen) applySavedAddress(chosen);
+                        } else if (e.key === 'Escape' && showAddressSuggestions) {
+                          e.preventDefault();
+                          setShowAddressSuggestions(false);
+                        }
+                      }}
+                      placeholder={
+                        savedAddresses.length > 0
+                          ? 'Search & select by locality, village, mandal, district, or pin (↑/↓ & Enter to select)...'
+                          : 'No saved addresses available (create one in Administration -> Address Master)'
+                      }
+                    />
+                    {showAddressSuggestions && (
+                      <div className="suggestions-list" ref={addressListRef}>
+                        {visibleAddressSuggestions.length > 0 ? (
+                          visibleAddressSuggestions.map((a, idx) => (
+                            <button
+                              key={a.id}
+                              type="button"
+                              className={`suggestion-item ${idx === addressActiveIndex ? 'active' : ''}`}
+                              onMouseEnter={() => setAddressActiveIndex(idx)}
+                              onMouseDown={e => {
+                                e.preventDefault();
+                                applySavedAddress(a);
+                              }}
+                            >
+                              <span>
+                                {[a.locality, a.village, a.mandal, a.district]
+                                  .filter(Boolean)
+                                  .join(', ') || 'Saved Address'}
+                              </span>
+                              <small>
+                                {[a.state, a.country, a.pin ? `PIN: ${a.pin}` : '']
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </small>
+                            </button>
+                          ))
+                        ) : (
+                          <div className="suggestion-empty">
+                            No matching saved addresses found. Add addresses in Administration.
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </Field>
                 {control('locality', 'Locality')}
                 {control('village', 'Village')}

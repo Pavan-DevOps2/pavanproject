@@ -12,7 +12,13 @@ import {
   Users
 } from 'lucide-react';
 import { generateBulkPatients, getBulkPoolSummary, getOpDepartments } from './api';
-import { extractErrorMessage, formatAgeDisplay, formatAgeRange, formatDateTime } from './opUtils';
+import {
+  extractErrorMessage,
+  formatAgeDisplay,
+  formatAgeRange,
+  formatDateTime,
+  formatDobDdMmYy
+} from './opUtils';
 
 const createCountsForDepts = depts =>
   depts.reduce((acc, dept) => {
@@ -348,7 +354,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
                     <td>
                       {p.age} / {p.gender}
                     </td>
-                    <td>{p.dateOfBirth || '—'}</td>
+                    <td>{formatDobDdMmYy(p.dateOfBirth) || '—'}</td>
                     <td>{p.mobileNumber || '—'}</td>
                     <td>{p.address}</td>
                     <td>
@@ -418,7 +424,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
                     </td>
                     <td>
                       {formatAgeDisplay(r.age, r.ageUnit)} / {r.gender}
-                      <small>{r.dateOfBirth || '—'}</small>
+                      <small>{formatDobDdMmYy(r.dateOfBirth) || '—'}</small>
                     </td>
                     <td>{r.mobileNumber || '—'}</td>
                     <td>

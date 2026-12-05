@@ -42,6 +42,8 @@ public record ReportItemResponse(
     String state,
     String country,
     String pin,
+    String aadharNumber,
+    String abhaId,
     LocalDateTime createdAt
 ) {
     public static ReportItemResponse from(OpConsultation c) {
@@ -102,6 +104,8 @@ public record ReportItemResponse(
             state,
             country,
             pin,
+            p.getAadharNumber(),
+            p.getAbhaId(),
             c.getCreatedAt()
         );
     }

@@ -30,6 +30,7 @@ import {
   formatAgeDisplay,
   formatAgeRange,
   formatDateTime,
+  formatDobDdMmYy,
   formatLiveDateTime,
   formatPatientName,
   getAgeErrorMessage,
@@ -471,7 +472,13 @@ export default function OldRegistration({
           <ReadOnlyField label="Last name" value={selectedPatient.lastName} />
           <ReadOnlyField label="Age" value={formatAgeDisplay(selectedPatient.age, selectedPatient.ageUnit)} />
           <ReadOnlyField label="Gender" value={selectedPatient.gender} />
-          <ReadOnlyField label="Date of birth" value={selectedPatient.dateOfBirth} />
+          <ReadOnlyField label="Date of birth (dd/mm/yy)" value={formatDobDdMmYy(selectedPatient.dateOfBirth)} />
+          {selectedPatient.aadharNumber && (
+            <ReadOnlyField label="Aadhar ID" value={selectedPatient.aadharNumber} />
+          )}
+          {selectedPatient.abhaId && (
+            <ReadOnlyField label="ABHA ID" value={selectedPatient.abhaId} />
+          )}
           <ReadOnlyField label="Father's name / Husband name" value={selectedPatient.fatherName} />
           <ReadOnlyField label="Mobile Number" value={selectedPatient.mobileNumber} />
           <ReadOnlyField label="Religion" value={selectedPatient.religion} />

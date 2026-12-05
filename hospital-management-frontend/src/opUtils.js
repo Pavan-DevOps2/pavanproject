@@ -235,11 +235,72 @@ export function formatLiveDateTime(dateObj = new Date()) {
   })}`;
 }
 
+export function parseDobDdMmYyToIso(dobStr) {
+  if (!dobStr) return null;
+  const trimmed = String(dobStr).trim();
+  if (!trimmed) return null;
+
+  let year;
+  let month;
+  let day;
+
+  const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(trimmed);
+  const dmyMatch = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2}|\d{4})$/.exec(trimmed);
+
+  if (isoMatch) {
+    year = Number(isoMatch[1]);
+    month = Number(isoMatch[2]);
+    day = Number(isoMatch[3]);
+  } else if (dmyMatch) {
+    day = Number(dmyMatch[1]);
+    month = Number(dmyMatch[2]);
+    const rawYear = Number(dmyMatch[3]);
+    if (dmyMatch[3].length === 4) {
+      year = rawYear;
+    } else {
+      const currentYY = new Date().getFullYear() % 100;
+      year = rawYear <= currentYY ? 2000 + rawYear : 1900 + rawYear;
+    }
+  } else {
+    return null;
+  }
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const candidate = new Date(year, month - 1, day);
+  if (
+    candidate.getFullYear() !== year ||
+    candidate.getMonth() !== month - 1 ||
+    candidate.getDate() !== day
+  ) {
+    return null;
+  }
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+export function formatDobDdMmYy(dobValue) {
+  if (!dobValue) return '';
+  const iso = parseDobDdMmYyToIso(dobValue);
+  if (!iso) return String(dobValue);
+  const [yyyy, mm, dd] = iso.split('-');
+  return `${dd}/${mm}/${yyyy.slice(-2)}`;
+}
+
+export function formatDobInputMask(nextRaw, prevRaw = '') {
+  if (typeof nextRaw !== 'string') return '';
+  if (nextRaw.length < prevRaw.length) {
+    return nextRaw.replace(/[^0-9/]/g, '').slice(0, 8);
+  }
+  const digits = nextRaw.replace(/\D/g, '').slice(0, 6);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
 export function calculateAgeFromDob(dobStr) {
   if (!dobStr) return { age: '', ageUnit: 'Y' };
-  const parts = dobStr.split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return { age: '', ageUnit: 'Y' };
-  const [year, month, day] = parts;
+  const iso = parseDobDdMmYyToIso(dobStr);
+  if (!iso) return { age: '', ageUnit: 'Y' };
+  const [year, month, day] = iso.split('-').map(Number);
   const dob = new Date(year, month - 1, day);
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -313,10 +374,15 @@ export function extractErrorMessage(err, fallback) {
   return fallback;
 }
 
-export function printOpTicket(patient, consultation = null, onPopupBlocked = null) {
+export function printOpTicket(
+  patient,
+  consultation = null,
+  onPopupBlocked = null,
+  explicitTemplate = null
+) {
   if (!patient) return;
   const visit = consultation || getLatestConsultation(patient);
-  const w = window.open('', '_blank', 'width=800,height=700');
+  const w = window.open('', '_blank', 'width=860,height=800');
   if (!w) {
     if (onPopupBlocked) onPopupBlocked('Allow pop-ups to print the OP ticket.');
     return;
@@ -332,6 +398,9 @@ export function printOpTicket(patient, consultation = null, onPopupBlocked = nul
       )
     ],
     ['Patient Name', formatPatientName(patient)],
+    ...(patient.dateOfBirth ? [['Date of Birth', formatDobDdMmYy(patient.dateOfBirth)]] : []),
+    ...(patient.aadharNumber ? [['Aadhar ID', patient.aadharNumber]] : []),
+    ...(patient.abhaId ? [['ABHA ID', patient.abhaId]] : []),
     ['Age / Gender', `${formatAgeDisplay(patient.age, patient.ageUnit)} / ${patient.gender || ''}`],
     ['Patient Type', visit?.patientType || patient.patientType],
     ['Specialization', visit?.specialization || patient.specialization],
