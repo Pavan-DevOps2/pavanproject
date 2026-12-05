@@ -223,4 +223,28 @@ class IpAdmissionServiceTest {
         assertEquals("MLC-2026-01", results.get(0).mlcNumber());
         assertEquals("9876543210", results.get(0).mobileNumber());
     }
+
+    @Test
+    void supportsCleaningAndMaintenanceBedStatuses() {
+        WardBed bed = new WardBed();
+        bed.setId(9L);
+        bed.setWardName("SURGICAL WARD");
+        bed.setBedNumber("SURG-05");
+        bed.setBedType("GENERAL BED");
+        bed.setStatus("TO_BE_AVAILABLE");
+
+        when(wardBedRepository.findById(9L)).thenReturn(Optional.of(bed));
+        when(wardBedRepository.save(any(WardBed.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var cleaning = service.updateBedStatus(9L, "cleaning");
+        assertEquals("CLEANING", cleaning.status());
+
+        var maintenance = service.updateBedStatus(9L, "MAINTENANCE");
+        assertEquals("MAINTENANCE", maintenance.status());
+
+        var available = service.updateBedStatus(9L, "AVAILABLE");
+        assertEquals("AVAILABLE", available.status());
+
+        assertThrows(ResponseStatusException.class, () -> service.updateBedStatus(9L, "INVALID_STATUS"));
+    }
 }

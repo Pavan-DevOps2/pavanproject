@@ -110,6 +110,11 @@ export default function SuggestionSelectInput({
           ) : (
             <div className="suggestion-empty">{emptyText}</div>
           )}
+          {filtered.length > visible.length && (
+            <div className="suggestion-empty" style={{ borderTop: '1px solid #f1f5f9', fontSize: 11 }}>
+              Showing {visible.length} of {filtered.length} patients — type to narrow results
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.hospital.management.controller.SecurityRbacWebMvcTest
 -------------------------------------------------------------------------------
-Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.786 s -- in com.hospital.management.controller.SecurityRbacWebMvcTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.913 s -- in com.hospital.management.controller.SecurityRbacWebMvcTest

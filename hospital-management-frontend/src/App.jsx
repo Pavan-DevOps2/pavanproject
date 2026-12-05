@@ -17,6 +17,7 @@ import {
   Save,
   Search,
   Settings,
+  Stethoscope,
   UserCheck,
   UserPlus,
   Users,
@@ -38,6 +39,7 @@ import BillingModule from './BillingModule';
 import BulkModule from './BulkModule';
 import IpModule from './IpModule';
 import LabModule from './LabModule';
+import NursingModule from './NursingModule';
 import LoginScreen from './LoginScreen';
 import OldRegistration from './OldRegistration';
 import Reports from './Reports';
@@ -170,6 +172,11 @@ const pageMeta = {
     crumb: 'OP & IP Billing',
     title: 'Hospital Billing & Service Tariffs',
     subtitle: 'Manage OP billing, IP inpatient charges & advances, final discharge bills, and service tariff rates.'
+  },
+  nursing: {
+    crumb: 'Nursing Station',
+    title: 'Nursing Station & Inpatient Care',
+    subtitle: 'Manage ward nurse dashboard, care plans & tasks, medication MAR, vitals monitoring, and shift handovers.'
   }
 };
 
@@ -187,7 +194,15 @@ function AppShell() {
   const canOpReg = hasPermission('OP_REG');
   const canOpSearch = hasAnyPermission('OP_REG', 'OP_VIEW');
   const canOpReports = hasPermission('OP_REPORTS');
-  const canIp = hasAnyPermission('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS');
+  const canIp = hasAnyPermission(
+    'IP_ADMIT',
+    'IP_VIEW',
+    'IP_DISCHARGE_SUMMARY',
+    'IP_ROUNDS',
+    'IP_DIET_SERVICES',
+    'IP_REPORTS'
+  );
+  const canNursing = hasAnyPermission('NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS');
   const canBulk = hasPermission('BULK_OPERATIONS');
   const canAdmin = hasAnyPermission('ADMIN_MASTER', 'ADMIN_USERS');
   const canLab = hasAnyPermission('LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_MASTERS', 'LAB_REPORTS');
@@ -311,7 +326,8 @@ function AppShell() {
       bulk: canBulk,
       admin: canAdmin,
       lab: canLab,
-      billing: canBilling
+      billing: canBilling,
+      nursing: canNursing
     };
     if (!allowedTabs[tab]) {
       const next =
@@ -319,6 +335,7 @@ function AppShell() {
         (canOpSearch && 'search') ||
         (canOpReports && 'reports') ||
         (canIp && 'ip') ||
+        (canNursing && 'nursing') ||
         (canBilling && 'billing') ||
         (canLab && 'lab') ||
         (canBulk && 'bulk') ||
@@ -326,7 +343,7 @@ function AppShell() {
         'register';
       setTab(next);
     }
-  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canBulk, canAdmin, canLab, canBilling]);
+  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canNursing, canBulk, canAdmin, canLab, canBilling]);
 
   const todayDay = getTodayDayOfWeek();
   const doctorsMap = buildDoctorsMap(opDepartments);
@@ -950,6 +967,14 @@ function AppShell() {
             <Users size={18} /> IP Registration
           </button>
         )}
+        {canNursing && (
+          <button
+            className={`nav-item ${tab === 'nursing' ? 'active' : ''}`}
+            onClick={() => setTab('nursing')}
+          >
+            <Stethoscope size={18} /> Nursing Station
+          </button>
+        )}
         {canBulk && (
           <button
             className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
@@ -1035,7 +1060,9 @@ function AppShell() {
                       ? 'Laboratory'
                       : tab === 'billing'
                         ? 'Billing'
-                        : 'OP Registration'}
+                        : tab === 'nursing'
+                          ? 'Nursing Station'
+                          : 'OP Registration'}
             </span>
             <span className="slash"> / </span>
             <b>{meta.crumb}</b>
@@ -1077,7 +1104,9 @@ function AppShell() {
                         ? 'LABORATORY DEPARTMENT'
                         : tab === 'billing'
                           ? 'HOSPITAL BILLING'
-                          : 'OUTPATIENT DEPARTMENT'}
+                          : tab === 'nursing'
+                            ? 'NURSING MANAGEMENT'
+                            : 'OUTPATIENT DEPARTMENT'}
               </div>
               <h1>{meta.title}</h1>
               <p>{meta.subtitle}</p>
@@ -1099,6 +1128,8 @@ function AppShell() {
                 <Activity size={25} />
               ) : tab === 'billing' ? (
                 <Receipt size={25} />
+              ) : tab === 'nursing' ? (
+                <Stethoscope size={25} />
               ) : (
                 <UserPlus size={25} />
               )}
@@ -1684,6 +1715,8 @@ function AppShell() {
           )}
 
           {tab === 'ip' && <IpModule />}
+
+          {tab === 'nursing' && <NursingModule />}
 
           {tab === 'lab' && <LabModule />}
 

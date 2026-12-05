@@ -45,7 +45,7 @@ public class IpAdmissionController {
     }
 
     @GetMapping("/admissions")
-    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'IP_DISCHARGE_SUMMARY', 'IP_ROUNDS', 'IP_DIET_SERVICES', 'NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public List<IpAdmissionResponse> searchAdmissions(
         @RequestParam(defaultValue = "") String query,
         @RequestParam(defaultValue = "ALL") String status
@@ -54,7 +54,7 @@ public class IpAdmissionController {
     }
 
     @GetMapping("/admissions/{ipid}")
-    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'IP_DISCHARGE_SUMMARY', 'IP_ROUNDS', 'IP_DIET_SERVICES', 'NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public IpAdmissionResponse getByIpid(@PathVariable String ipid) {
         return ipService.getByIpid(ipid);
     }
@@ -69,8 +69,12 @@ public class IpAdmissionController {
     @PreAuthorize("hasAuthority('IP_ADMIT')")
     public IpAdmissionResponse discharge(
         @PathVariable String ipid,
-        @RequestParam(defaultValue = "false") boolean toBeAvailable
+        @RequestParam(defaultValue = "false") boolean toBeAvailable,
+        @RequestParam(required = false) String nextBedStatus
     ) {
+        if (nextBedStatus != null && !nextBedStatus.isBlank()) {
+            return ipService.discharge(ipid, nextBedStatus);
+        }
         return ipService.discharge(ipid, toBeAvailable);
     }
 
@@ -88,7 +92,7 @@ public class IpAdmissionController {
     }
 
     @GetMapping("/beds")
-    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'IP_DISCHARGE_SUMMARY', 'IP_ROUNDS', 'IP_DIET_SERVICES', 'NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public BedStatusResponse bedStatus(
         @RequestParam(required = false) String wardName,
         @RequestParam(required = false) String status,
