@@ -1,9 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
-  Database,
-  Eye,
-  EyeOff,
   Layers,
   RotateCcw,
   Sparkles,
@@ -17,7 +14,7 @@ import {
   formatAgeDisplay,
   formatAgeRange,
   formatDateTime,
-  formatDobDdMmYy
+  formatIsoToDdMmYyyy
 } from './opUtils';
 
 const createCountsForDepts = depts =>
@@ -30,12 +27,9 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
   const [departments, setDepartments] = useState(propDepts);
   const [counts, setCounts] = useState(() => createCountsForDepts(propDepts));
   const [poolInfo, setPoolInfo] = useState({
-    poolCount: 0,
     systemPatientCount: 0,
-    actualPatientCount: 0,
-    poolPatients: []
+    actualPatientCount: 0
   });
-  const [showPool, setShowPool] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [result, setResult] = useState(null);
@@ -111,7 +105,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
       const { data } = await generateBulkPatients(payload);
       setResult(data);
       setNotice(
-        `Generated ${data.totalGenerated} system patients (${data.totalNewGenerated} New, ${data.totalOldGenerated} Old · ${data.totalMaleGenerated} Male, ${data.totalFemaleGenerated} Female) from the 100-patient DB pool.`
+        `Generated ${data.totalGenerated} system patients (${data.totalNewGenerated} New, ${data.totalOldGenerated} Old · ${data.totalMaleGenerated} Male, ${data.totalFemaleGenerated} Female).`
       );
       loadPool();
       if (onGenerated) onGenerated(data);
@@ -124,16 +118,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
 
   return (
     <div className="old-reg-stack">
-      <div className="report-stats">
-        <div className="stat">
-          <div className="stat-icon blue">
-            <Database />
-          </div>
-          <div>
-            <small>DB patient pool</small>
-            <strong>{poolInfo.poolCount} patients</strong>
-          </div>
-        </div>
+      <div className="stats">
         <div className="stat">
           <div className="stat-icon teal">
             <Sparkles />
@@ -168,22 +153,11 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
           <div className="section-icon">
             <Layers size={18} />
           </div>
-          <div className="section-heading-row">
-            <div>
-              <h2>Bulk Patient Registration (By Specialization)</h2>
-              <p>
-                Enter Male and Female patient counts for New and Old registrations per specialization.
-                Patients are picked randomly from the {poolInfo.poolCount}-patient database pool.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="btn outline btn-sm"
-              onClick={() => setShowPool(v => !v)}
-            >
-              {showPool ? <EyeOff size={14} /> : <Eye size={14} />}
-              {showPool ? 'Hide DB Pool' : `View DB Pool (${poolInfo.poolCount})`}
-            </button>
+          <div>
+            <h2>Bulk Patient Registration (By Specialization)</h2>
+            <p>
+              Enter Male and Female patient counts for New and Old registrations per specialization.
+            </p>
           </div>
         </div>
 
@@ -318,56 +292,6 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
         </form>
       </div>
 
-      {showPool && (
-        <div className="card search-card">
-          <div className="section-title">
-            <div className="section-icon">
-              <Database size={18} />
-            </div>
-            <div>
-              <h2>DB Patient Pool ({poolInfo.poolPatients?.length || 0} Patients)</h2>
-              <p>Random master list of 100 patients stored in `bulk_patient_pool`.</p>
-            </div>
-          </div>
-          <div className="table-wrap pool-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Patient name</th>
-                  <th>Age / Gender</th>
-                  <th>Date of birth</th>
-                  <th>Mobile</th>
-                  <th>Address</th>
-                  <th>City / State</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(poolInfo.poolPatients || []).map(p => (
-                  <tr key={p.id}>
-                    <td>{p.id}</td>
-                    <td>
-                      <b>
-                        {[p.title, p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ')}
-                      </b>
-                    </td>
-                    <td>
-                      {p.age} / {p.gender}
-                    </td>
-                    <td>{formatDobDdMmYy(p.dateOfBirth) || '—'}</td>
-                    <td>{p.mobileNumber || '—'}</td>
-                    <td>{p.address}</td>
-                    <td>
-                      {p.city}, {p.state}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
       {result && (
         <div className="card search-card">
           <div className="section-title">
@@ -424,7 +348,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
                     </td>
                     <td>
                       {formatAgeDisplay(r.age, r.ageUnit)} / {r.gender}
-                      <small>{formatDobDdMmYy(r.dateOfBirth) || '—'}</small>
+                      <small>{formatIsoToDdMmYyyy(r.dateOfBirth) || '—'}</small>
                     </td>
                     <td>{r.mobileNumber || '—'}</td>
                     <td>

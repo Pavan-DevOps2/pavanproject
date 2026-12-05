@@ -285,20 +285,59 @@ export function formatDobDdMmYy(dobValue) {
   return `${dd}/${mm}/${yyyy.slice(-2)}`;
 }
 
-export function formatDobInputMask(nextRaw, prevRaw = '') {
+export function formatDateInputMask(nextRaw, prevRaw = '', yearDigits = 2) {
   if (typeof nextRaw !== 'string') return '';
+  const maxChars = 6 + yearDigits;
   if (nextRaw.length < prevRaw.length) {
-    return nextRaw.replace(/[^0-9/]/g, '').slice(0, 8);
+    return nextRaw.replace(/[^0-9/]/g, '').slice(0, maxChars);
   }
-  const digits = nextRaw.replace(/\D/g, '').slice(0, 6);
+  const digits = nextRaw.replace(/\D/g, '').slice(0, 4 + yearDigits);
   if (digits.length <= 2) return digits;
   if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
   return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
 }
 
+export function formatDobInputMask(nextRaw, prevRaw = '') {
+  return formatDateInputMask(nextRaw, prevRaw, 2);
+}
+
+export function parseDdMmYyyyToIso(raw) {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+
+  const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(trimmed);
+  const dmyMatch = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(trimmed);
+  if (!isoMatch && !dmyMatch) return null;
+
+  const year = Number(isoMatch ? isoMatch[1] : dmyMatch[3]);
+  const month = Number(isoMatch ? isoMatch[2] : dmyMatch[2]);
+  const day = Number(isoMatch ? isoMatch[3] : dmyMatch[1]);
+  if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const candidate = new Date(year, month - 1, day);
+  if (
+    candidate.getFullYear() !== year ||
+    candidate.getMonth() !== month - 1 ||
+    candidate.getDate() !== day
+  ) {
+    return null;
+  }
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+export function formatIsoToDdMmYyyy(val) {
+  if (!val) return '';
+  const iso = parseDdMmYyyyToIso(val);
+  if (!iso) return String(val);
+  const [yyyy, mm, dd] = iso.split('-');
+  return `${dd}/${mm}/${yyyy}`;
+}
+
 export function calculateAgeFromDob(dobStr) {
   if (!dobStr) return { age: '', ageUnit: 'Y' };
-  const iso = parseDobDdMmYyToIso(dobStr);
+  const iso = parseDdMmYyyyToIso(dobStr);
   if (!iso) return { age: '', ageUnit: 'Y' };
   const [year, month, day] = iso.split('-').map(Number);
   const dob = new Date(year, month - 1, day);
@@ -398,9 +437,10 @@ export function printOpTicket(
       )
     ],
     ['Patient Name', formatPatientName(patient)],
-    ...(patient.dateOfBirth ? [['Date of Birth', formatDobDdMmYy(patient.dateOfBirth)]] : []),
+    ...(patient.dateOfBirth ? [['Date of Birth', formatIsoToDdMmYyyy(patient.dateOfBirth)]] : []),
     ...(patient.aadharNumber ? [['Aadhar ID', patient.aadharNumber]] : []),
     ...(patient.abhaId ? [['ABHA ID', patient.abhaId]] : []),
+    ...(patient.mlc ? [['MLC', patient.mlcNumber ? `Yes (${patient.mlcNumber})` : 'Yes']] : []),
     ['Age / Gender', `${formatAgeDisplay(patient.age, patient.ageUnit)} / ${patient.gender || ''}`],
     ['Patient Type', visit?.patientType || patient.patientType],
     ['Specialization', visit?.specialization || patient.specialization],
@@ -450,4 +490,13 @@ export function formatRecordAddress(record) {
     .map(v => (v == null ? '' : String(v).trim()))
     .filter(Boolean);
   return parts.length > 0 ? Array.from(new Set(parts)).join(', ') : '—';
+}
+
+export function sanitizeMobileInput(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  return digits.replace(/^[0-5]+/, '').slice(0, 10);
+}
+
+export function isValidIndianMobile(value) {
+  return /^[6-9][0-9]{9}$/.test(String(value || '').trim());
 }

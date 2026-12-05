@@ -27,6 +27,7 @@ import {
   getOpDoctorSchedules
 } from './api';
 import AddressFilterInput from './AddressFilterInput';
+import DateInput from './DateInput';
 import PaginationBar from './PaginationBar';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportTablePdf } from './pdfReportUtils';
@@ -35,6 +36,7 @@ import {
   collectUnitOptions,
   extractErrorMessage,
   feeTypes,
+  formatIsoToDdMmYyyy,
   formatMoney,
   getTodayIso,
   patientTypes
@@ -441,7 +443,11 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
   const buildFilterSummaryText = () => {
     const parts = [];
     if (sourceFilter && sourceFilter !== 'ALL') parts.push(`Source: ${sourceFilter}`);
-    if (filters.fromDate || filters.toDate) parts.push(`Date: ${filters.fromDate || 'Start'} to ${filters.toDate || 'Today'}`);
+    if (filters.fromDate || filters.toDate) {
+      parts.push(
+        `Date: ${formatIsoToDdMmYyyy(filters.fromDate) || 'Start'} to ${formatIsoToDdMmYyyy(filters.toDate) || 'Today'}`
+      );
+    }
     if (filters.specialization) parts.push(`Specialization: ${filters.specialization}`);
     if (filters.doctor) parts.push(`Doctor: ${filters.doctor}`);
     if (filters.patientType) parts.push(`Patient Type: ${filters.patientType}`);
@@ -774,12 +780,12 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
 
           <div className="form-grid report-filter-grid">
             <div className="field">
-              <label>From date</label>
-              <input type="date" value={filters.fromDate} onChange={e => updateFilter('fromDate', e.target.value)} />
+              <label>Date From</label>
+              <DateInput value={filters.fromDate} onChange={val => updateFilter('fromDate', val)} />
             </div>
             <div className="field">
-              <label>To date</label>
-              <input type="date" value={filters.toDate} onChange={e => updateFilter('toDate', e.target.value)} />
+              <label>Date To</label>
+              <DateInput value={filters.toDate} onChange={val => updateFilter('toDate', val)} />
             </div>
 
             <div className="field">

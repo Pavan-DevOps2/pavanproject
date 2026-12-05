@@ -128,7 +128,8 @@ public class IpAdmissionService {
         admission.setDoctor(r.doctor().trim());
         admission.setPatientType(r.patientType().trim());
         admission.setAdmissionType(r.admissionType().trim());
-        admission.setFeeType(trimOrFallback(r.feeType(), opVisit.getFeeType()));
+        String resolvedFeeType = trimOrFallback(r.feeType(), opVisit.getFeeType());
+        admission.setFeeType(resolvedFeeType != null ? resolvedFeeType : "CASH");
         admission.setBedType(bed.getBedType());
         admission.setWardName(bed.getWardName());
         admission.setBedNumber(bed.getBedNumber());
@@ -139,7 +140,14 @@ public class IpAdmissionService {
         admission.setNationality(trimOrFallback(r.nationality(), "Indian"));
         admission.setHeightCm(trimToNull(r.heightCm()));
         admission.setWeightKg(trimToNull(r.weightKg()));
-        admission.setMaritalStatus(trimToNull(r.maritalStatus()));
+        admission.setMaritalStatus(trimOrFallback(r.maritalStatus(), patient.getMaritalStatus()));
+        admission.setAadharNumber(trimOrFallback(r.aadharNumber(), patient.getAadharNumber()));
+        admission.setAbhaId(trimOrFallback(r.abhaId(), patient.getAbhaId()));
+        boolean isMlc = r.mlc() != null
+            ? Boolean.TRUE.equals(r.mlc())
+            : ("MLC".equalsIgnoreCase(r.admissionType()) || Boolean.TRUE.equals(patient.getMlc()));
+        admission.setMlc(isMlc);
+        admission.setMlcNumber(isMlc ? trimOrFallback(r.mlcNumber(), patient.getMlcNumber()) : null);
 
         admission.setMobileNumber(trimOrFallback(r.mobileNumber(), patient.getMobileNumber()));
         admission.setEmergencyContact(trimToNull(r.emergencyContact()));

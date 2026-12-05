@@ -1,6 +1,7 @@
 package com.hospital.management.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import java.time.LocalDateTime;
 
 public record IpAdmissionRequest(
@@ -24,6 +25,8 @@ public record IpAdmissionRequest(
     String heightCm,
     String weightKg,
     String maritalStatus,
+    @NotBlank(message = "Mobile number is required")
+    @Pattern(regexp = "^$|^[0-9+() -]{7,20}$", message = "Enter a valid mobile number")
     String mobileNumber,
     String emergencyContact,
     String address,
@@ -31,5 +34,9 @@ public record IpAdmissionRequest(
     String city,
     String state,
     String country,
-    String remarks
+    String remarks,
+    @Pattern(regexp = "^$|^[0-9]{12}$", message = "Aadhar ID must be 12 digits") String aadharNumber,
+    @Pattern(regexp = "^$|^[a-zA-Z0-9._@-]{4,32}$", message = "Enter a valid ABHA ID") String abhaId,
+    Boolean mlc,
+    String mlcNumber
 ) {}

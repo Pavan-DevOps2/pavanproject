@@ -2,9 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, FileText, Printer, RotateCcw } from 'lucide-react';
 import { fetchIpReport, getAddresses } from './api';
 import AddressFilterInput from './AddressFilterInput';
+import DateInput from './DateInput';
 import PaginationBar from './PaginationBar';
 import { exportTablePdf } from './pdfReportUtils';
-import { extractErrorMessage, formatRecordAddress, getTodayIso } from './opUtils';
+import {
+  extractErrorMessage,
+  formatIsoToDdMmYyyy,
+  formatRecordAddress,
+  getTodayIso
+} from './opUtils';
 
 const CLASSIFICATIONS = [
   { value: 'DEPT_WISE', label: 'Dept Wise' },
@@ -196,7 +202,9 @@ export default function IpReportsScreen() {
     const label = CLASSIFICATIONS.find(c => c.value === classification)?.label || classification;
     const filterParts = [];
     if (fromDate || toDate) {
-      filterParts.push(`Admit Date: ${fromDate || 'Start'} to ${toDate || 'Today'}`);
+      filterParts.push(
+        `Admit Date: ${formatIsoToDdMmYyyy(fromDate) || 'Start'} to ${formatIsoToDdMmYyyy(toDate) || 'Today'}`
+      );
     }
     if (!checkAll && selectedDepts.length > 0) {
       filterParts.push(`Departments: ${selectedDepts.join(', ')}`);
@@ -309,11 +317,11 @@ export default function IpReportsScreen() {
           <div className="form-grid">
             <div className="field">
               <label>Admission Date From</label>
-              <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} />
+              <DateInput value={fromDate} onChange={setFromDate} />
             </div>
             <div className="field">
               <label>Admission Date To</label>
-              <input type="date" value={toDate} onChange={e => setToDate(e.target.value)} />
+              <DateInput value={toDate} onChange={setToDate} />
             </div>
             <div className="field">
               <label>Report Classification</label>

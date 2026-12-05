@@ -19,6 +19,7 @@ import {
   getOpDoctorSchedules
 } from './api';
 import AddressFilterInput from './AddressFilterInput';
+import DateInput from './DateInput';
 import PaginationBar from './PaginationBar';
 import { exportTablePdf } from './pdfReportUtils';
 import {
@@ -29,6 +30,7 @@ import {
   feeTypes,
   formatAgeDisplay,
   formatDateTime,
+  formatIsoToDdMmYyyy,
   formatMoney,
   formatRecordAddress,
   getTodayIso,
@@ -332,7 +334,9 @@ export default function Reports({ opDepartments: propDepts = [] }) {
 
     const activeFilterParts = [];
     if (filters.fromDate || filters.toDate) {
-      activeFilterParts.push(`Date: ${filters.fromDate || 'Start'} to ${filters.toDate || 'Today'}`);
+      activeFilterParts.push(
+        `Date: ${formatIsoToDdMmYyyy(filters.fromDate) || 'Start'} to ${formatIsoToDdMmYyyy(filters.toDate) || 'Today'}`
+      );
     }
     if (filters.regType && filters.regType !== 'ALL') activeFilterParts.push(`Type: ${filters.regType}`);
     if (filters.specialization) activeFilterParts.push(`Specialization: ${filters.specialization}`);
@@ -511,18 +515,16 @@ export default function Reports({ opDepartments: propDepts = [] }) {
 
           <div className="form-grid report-filter-grid">
             <div className="field">
-              <label>From date</label>
-              <input
-                type="date"
+              <label>Date From</label>
+              <DateInput
                 name="fromDate"
                 value={filters.fromDate}
                 onChange={handleFilterChange}
               />
             </div>
             <div className="field">
-              <label>To date</label>
-              <input
-                type="date"
+              <label>Date To</label>
+              <DateInput
                 name="toDate"
                 value={filters.toDate}
                 onChange={handleFilterChange}

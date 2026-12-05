@@ -74,6 +74,7 @@ export const getAdminPermissions = () => api.get('/admin/permissions');
 export const getLoginAudits = (params = {}) => api.get('/admin/login-audits', { params });
 
 export const registerPatient = data => api.post('/patients', data);
+export const updatePatient = (id, data) => api.put(`/patients/${id}`, data);
 export const searchPatients = query => api.get('/patients/search', { params: { query } });
 export const getPatients = () => api.get('/patients');
 export const getPatientById = id => api.get(`/patients/${id}`);

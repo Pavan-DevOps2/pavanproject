@@ -1,0 +1,39 @@
+package com.hospital.management.dto;
+
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import java.time.LocalDate;
+
+public record PatientUpdateRequest(
+    String title,
+    @NotBlank(message = "First name is required") String firstName,
+    String middleName,
+    @NotBlank(message = "Last name is required") String lastName,
+    @NotNull(message = "Age is required") @Min(0) Integer age,
+    @Pattern(regexp = "^$|^[YMDymd]$", message = "Age unit must be Y, M, or D") String ageUnit,
+    String gender,
+    LocalDate dateOfBirth,
+    @NotBlank(message = "Patient type is required") String patientType,
+    String fatherName,
+    String motherName,
+    @Pattern(regexp = "^$|^[6-9][0-9]{9}$", message = "Mobile number must be 10 digits starting from 6") String mobileNumber,
+    String religion,
+    @NotBlank(message = "Address is required") String address,
+    String area,
+    String locality,
+    String village,
+    String mandal,
+    String district,
+    String city,
+    String state,
+    String country,
+    @Pattern(regexp = "^$|^[0-9]{4,10}$", message = "Enter a valid PIN code") String pin,
+    String remarks,
+    @Pattern(regexp = "^$|^[0-9]{12}$", message = "Aadhar ID must be 12 digits") String aadharNumber,
+    @Pattern(regexp = "^$|^[a-zA-Z0-9._@-]{4,32}$", message = "Enter a valid ABHA ID") String abhaId,
+    String maritalStatus,
+    Boolean mlc,
+    String mlcNumber
+) {}

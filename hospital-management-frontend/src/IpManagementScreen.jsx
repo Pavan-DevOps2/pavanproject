@@ -6,15 +6,12 @@ import {
   Layers,
   PlusCircle,
   Power,
-  RotateCcw,
-  Trash2
+  RotateCcw
 } from 'lucide-react';
 import {
   createIpBed,
   createIpDepartment,
   createIpWard,
-  deleteIpBed,
-  deleteIpWard,
   getIpManagementOverview,
   toggleIpBedStatus,
   toggleIpDepartmentStatus,
@@ -246,7 +243,7 @@ export default function IpManagementScreen() {
       wardName: ward.wardName || '',
       floor: ward.floor || ''
     });
-    setCustomModes(m => ({ ...m, wardName: false, floor: false }));
+    setCustomModes(m => ({ ...m, wardName: false, floor: true }));
     setNotice('');
   };
 
@@ -312,32 +309,6 @@ export default function IpManagementScreen() {
     } catch (err) {
       setIsSuccess(false);
       setNotice(extractErrorMessage(err, 'Unable to update bed status.'));
-    }
-  };
-
-  const handleDeleteWard = async ward => {
-    try {
-      await deleteIpWard(ward.id);
-      if (editingWardId === ward.id) resetWardEdit();
-      setIsSuccess(true);
-      setNotice(`Ward "${ward.wardName}" removed.`);
-      loadOverview();
-    } catch (err) {
-      setIsSuccess(false);
-      setNotice(extractErrorMessage(err, 'Unable to delete ward.'));
-    }
-  };
-
-  const handleDeleteBed = async bed => {
-    try {
-      await deleteIpBed(bed.id);
-      if (editingBedId === bed.id) resetBedEdit();
-      setIsSuccess(true);
-      setNotice(`Bed "${bed.bedNumber}" removed.`);
-      loadOverview();
-    } catch (err) {
-      setIsSuccess(false);
-      setNotice(extractErrorMessage(err, 'Unable to delete bed.'));
     }
   };
 
@@ -412,32 +383,44 @@ export default function IpManagementScreen() {
         {section === 'department' && (
           <form onSubmit={handleSaveDepartment}>
             <div className="form-grid">
-              <CascadeField
-                label="Department Name"
-                required
-                newActionLabel="+ New Department"
-                value={deptForm.name}
-                options={departmentOptions}
-                isCustom={customModes.deptName}
-                placeholder="e.g. Neurology"
-                onEnterCustomMode={() => {
-                  setEditingDeptId(null);
-                  setCustomModes(m => ({ ...m, deptName: true }));
-                  setDeptForm({ name: '', code: '' });
-                }}
-                onExitCustomMode={() => {
-                  setEditingDeptId(null);
-                  setCustomModes(m => ({ ...m, deptName: false }));
-                  setDeptForm({ name: '', code: '' });
-                }}
-                onSelectExisting={val => {
-                  setCustomModes(m => ({ ...m, deptName: false }));
-                  const match = (overview.departments || []).find(d => d.name === val);
-                  if (match) startEditDepartment(match);
-                  else setDeptForm(f => ({ ...f, name: val }));
-                }}
-                onCustomChange={val => setDeptForm(f => ({ ...f, name: val }))}
-              />
+              {editingDeptId ? (
+                <div className="field">
+                  <label>Department Name<b> *</b></label>
+                  <input
+                    required
+                    value={deptForm.name}
+                    onChange={e => setDeptForm(f => ({ ...f, name: e.target.value }))}
+                    placeholder="e.g. Neurology"
+                  />
+                </div>
+              ) : (
+                <CascadeField
+                  label="Department Name"
+                  required
+                  newActionLabel="+ New Department"
+                  value={deptForm.name}
+                  options={departmentOptions}
+                  isCustom={customModes.deptName}
+                  placeholder="e.g. Neurology"
+                  onEnterCustomMode={() => {
+                    setEditingDeptId(null);
+                    setCustomModes(m => ({ ...m, deptName: true }));
+                    setDeptForm({ name: '', code: '' });
+                  }}
+                  onExitCustomMode={() => {
+                    setEditingDeptId(null);
+                    setCustomModes(m => ({ ...m, deptName: false }));
+                    setDeptForm({ name: '', code: '' });
+                  }}
+                  onSelectExisting={val => {
+                    setCustomModes(m => ({ ...m, deptName: false }));
+                    const match = (overview.departments || []).find(d => d.name === val);
+                    if (match) startEditDepartment(match);
+                    else setDeptForm(f => ({ ...f, name: val }));
+                  }}
+                  onCustomChange={val => setDeptForm(f => ({ ...f, name: val }))}
+                />
+              )}
               <div className="field">
                 <label>Department Code</label>
                 <input
@@ -476,41 +459,55 @@ export default function IpManagementScreen() {
                   required
                 >
                   <option value="">Select Department</option>
-                  {activeDepartments.map(d => (
-                    <option key={d.id} value={d.name}>
-                      {d.name}
-                    </option>
-                  ))}
+                  {(overview.departments || [])
+                    .filter(d => d.active || d.name === wardForm.departmentName)
+                    .map(d => (
+                      <option key={d.id} value={d.name}>
+                        {d.name}
+                      </option>
+                    ))}
                 </select>
               </div>
-              <CascadeField
-                label="Ward Name"
-                required
-                newActionLabel="+ New Ward"
-                value={wardForm.wardName}
-                options={wardOptionsForDept}
-                isCustom={customModes.wardName}
-                placeholder="e.g. NEURO-WARD-1"
-                onEnterCustomMode={() => {
-                  setEditingWardId(null);
-                  setCustomModes(m => ({ ...m, wardName: true }));
-                  setWardForm(f => ({ ...f, wardName: '' }));
-                }}
-                onExitCustomMode={() => {
-                  setEditingWardId(null);
-                  setCustomModes(m => ({ ...m, wardName: false }));
-                  setWardForm(f => ({ ...f, wardName: '' }));
-                }}
-                onSelectExisting={val => {
-                  setCustomModes(m => ({ ...m, wardName: false }));
-                  const match = (overview.wards || []).find(
-                    w => w.wardName === val && (!wardForm.departmentName || w.departmentName === wardForm.departmentName)
-                  );
-                  if (match) startEditWard(match);
-                  else setWardForm(f => ({ ...f, wardName: val }));
-                }}
-                onCustomChange={val => setWardForm(f => ({ ...f, wardName: val }))}
-              />
+              {editingWardId ? (
+                <div className="field">
+                  <label>Ward Name<b> *</b></label>
+                  <input
+                    required
+                    value={wardForm.wardName}
+                    onChange={e => setWardForm(f => ({ ...f, wardName: e.target.value }))}
+                    placeholder="e.g. NEURO-WARD-1"
+                  />
+                </div>
+              ) : (
+                <CascadeField
+                  label="Ward Name"
+                  required
+                  newActionLabel="+ New Ward"
+                  value={wardForm.wardName}
+                  options={wardOptionsForDept}
+                  isCustom={customModes.wardName}
+                  placeholder="e.g. NEURO-WARD-1"
+                  onEnterCustomMode={() => {
+                    setEditingWardId(null);
+                    setCustomModes(m => ({ ...m, wardName: true }));
+                    setWardForm(f => ({ ...f, wardName: '' }));
+                  }}
+                  onExitCustomMode={() => {
+                    setEditingWardId(null);
+                    setCustomModes(m => ({ ...m, wardName: false }));
+                    setWardForm(f => ({ ...f, wardName: '' }));
+                  }}
+                  onSelectExisting={val => {
+                    setCustomModes(m => ({ ...m, wardName: false }));
+                    const match = (overview.wards || []).find(
+                      w => w.wardName === val && (!wardForm.departmentName || w.departmentName === wardForm.departmentName)
+                    );
+                    if (match) startEditWard(match);
+                    else setWardForm(f => ({ ...f, wardName: val }));
+                  }}
+                  onCustomChange={val => setWardForm(f => ({ ...f, wardName: val }))}
+                />
+              )}
               <CascadeField
                 label="Floor"
                 newActionLabel="+ New Floor"
@@ -567,34 +564,46 @@ export default function IpManagementScreen() {
                     ))}
                 </select>
               </div>
-              <CascadeField
-                label="Bed Number"
-                required
-                newActionLabel="+ New Bed"
-                value={bedForm.bedNumber}
-                options={bedOptionsForWard}
-                isCustom={customModes.bedNumber}
-                placeholder="e.g. NW1-01"
-                onEnterCustomMode={() => {
-                  setEditingBedId(null);
-                  setCustomModes(m => ({ ...m, bedNumber: true }));
-                  setBedForm(f => ({ ...f, bedNumber: '' }));
-                }}
-                onExitCustomMode={() => {
-                  setEditingBedId(null);
-                  setCustomModes(m => ({ ...m, bedNumber: false }));
-                  setBedForm(f => ({ ...f, bedNumber: '' }));
-                }}
-                onSelectExisting={val => {
-                  setCustomModes(m => ({ ...m, bedNumber: false }));
-                  const match = (overview.beds || []).find(
-                    b => b.bedNumber === val && (!bedForm.wardName || b.wardName === bedForm.wardName)
-                  );
-                  if (match) startEditBed(match);
-                  else setBedForm(f => ({ ...f, bedNumber: val }));
-                }}
-                onCustomChange={val => setBedForm(f => ({ ...f, bedNumber: val }))}
-              />
+              {editingBedId ? (
+                <div className="field">
+                  <label>Bed Number<b> *</b></label>
+                  <input
+                    required
+                    value={bedForm.bedNumber}
+                    onChange={e => setBedForm(f => ({ ...f, bedNumber: e.target.value }))}
+                    placeholder="e.g. NW1-01"
+                  />
+                </div>
+              ) : (
+                <CascadeField
+                  label="Bed Number"
+                  required
+                  newActionLabel="+ New Bed"
+                  value={bedForm.bedNumber}
+                  options={bedOptionsForWard}
+                  isCustom={customModes.bedNumber}
+                  placeholder="e.g. NW1-01"
+                  onEnterCustomMode={() => {
+                    setEditingBedId(null);
+                    setCustomModes(m => ({ ...m, bedNumber: true }));
+                    setBedForm(f => ({ ...f, bedNumber: '' }));
+                  }}
+                  onExitCustomMode={() => {
+                    setEditingBedId(null);
+                    setCustomModes(m => ({ ...m, bedNumber: false }));
+                    setBedForm(f => ({ ...f, bedNumber: '' }));
+                  }}
+                  onSelectExisting={val => {
+                    setCustomModes(m => ({ ...m, bedNumber: false }));
+                    const match = (overview.beds || []).find(
+                      b => b.bedNumber === val && (!bedForm.wardName || b.wardName === bedForm.wardName)
+                    );
+                    if (match) startEditBed(match);
+                    else setBedForm(f => ({ ...f, bedNumber: val }));
+                  }}
+                  onCustomChange={val => setBedForm(f => ({ ...f, bedNumber: val }))}
+                />
+              )}
               <div className="field">
                 <label>Bed Type<b> *</b></label>
                 <select
@@ -746,14 +755,6 @@ export default function IpManagementScreen() {
                           >
                             <Power size={14} /> {w.active ? 'Disable' : 'Enable'}
                           </button>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            onClick={() => handleDeleteWard(w)}
-                            title="Delete ward"
-                          >
-                            <Trash2 size={15} />
-                          </button>
                         </div>
                       </td>
                     </tr>
@@ -841,14 +842,6 @@ export default function IpManagementScreen() {
                               disabled={isOccupied}
                             >
                               <Power size={14} /> {isDisabled ? 'Enable' : 'Disable'}
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              onClick={() => handleDeleteBed(b)}
-                              title="Delete bed"
-                            >
-                              <Trash2 size={15} />
                             </button>
                           </div>
                         </td>

@@ -17,6 +17,7 @@ import {
   getBulkInvestigationSummary,
   getRecentBulkInvestigations
 } from './api';
+import DateInput from './DateInput';
 import PaginationBar from './PaginationBar';
 import { exportLabOrderTestPdf } from './pdfReportUtils';
 import { extractErrorMessage, formatAgeDisplay, getTodayIso } from './opUtils';
@@ -305,12 +306,12 @@ export default function BulkInvestigationScreen({ scope = 'OP', opDepartments = 
         >
           <div className="form-grid report-filter-grid">
             <div className="field">
-              <label>From date</label>
-              <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} />
+              <label>Date From</label>
+              <DateInput value={fromDate} onChange={setFromDate} />
             </div>
             <div className="field">
-              <label>To date</label>
-              <input type="date" value={toDate} onChange={e => setToDate(e.target.value)} />
+              <label>Date To</label>
+              <DateInput value={toDate} onChange={setToDate} />
             </div>
             <div className="field">
               <label>Specialization</label>

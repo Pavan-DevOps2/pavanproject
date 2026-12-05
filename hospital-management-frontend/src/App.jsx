@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronUp,
+  Edit3,
   HeartPulse,
   KeyRound,
   Layers,
@@ -18,7 +19,8 @@ import {
   Settings,
   UserCheck,
   UserPlus,
-  Users
+  Users,
+  X
 } from 'lucide-react';
 import {
   changeMyPassword,
@@ -27,7 +29,8 @@ import {
   getOpDepartments,
   getOpDoctorSchedules,
   registerPatient,
-  searchPatients
+  searchPatients,
+  updatePatient
 } from './api';
 import { AuthProvider, useAuth } from './AuthContext';
 import AdminModule from './AdminModule';
@@ -48,9 +51,9 @@ import {
   findOpDepartment,
   formatAgeDisplay,
   formatAgeRange,
+  formatDateInputMask,
   formatDateTime,
-  formatDobDdMmYy,
-  formatDobInputMask,
+  formatIsoToDdMmYyyy,
   formatLiveDateTime,
   formatMoney,
   formatPatientName,
@@ -59,10 +62,12 @@ import {
   getScheduleMatchForDoctorOnDay,
   getTodayDayOfWeek,
   getTodayIso,
-  parseDobDdMmYyToIso,
+  isValidIndianMobile,
+  parseDdMmYyyyToIso,
   patientTypes,
   printOpTicket,
-  resolveDepartmentDayRoster
+  resolveDepartmentDayRoster,
+  sanitizeMobileInput
 } from './opUtils';
 
 const blank = {
@@ -84,6 +89,7 @@ const blank = {
   fatherName: '',
   mobileNumber: '',
   religion: '',
+  maritalStatus: '',
   address: '',
   locality: '',
   village: '',
@@ -95,7 +101,9 @@ const blank = {
   remarks: '',
   aadharNumber: '',
   hasAbha: false,
-  abhaId: ''
+  abhaId: '',
+  mlc: false,
+  mlcNumber: ''
 };
 
 function getDefaultSpecialization(opDepartments = []) {
@@ -146,7 +154,7 @@ const pageMeta = {
   bulk: {
     crumb: 'Bulk OP & IP',
     title: 'Bulk Patient Registration',
-    subtitle: 'Generate bulk OP registrations from the DB pool and admit eligible Bulk OP patients into IP wards.'
+    subtitle: 'Generate bulk OP registrations and admit eligible Bulk OP patients into IP wards.'
   },
   ip: {
     crumb: 'Admissions Module',
@@ -203,6 +211,10 @@ function AppShell() {
   const [tab, setTab] = useState('register');
   const [oldPatient, setOldPatient] = useState(null);
   const [expandedPatientId, setExpandedPatientId] = useState(null);
+  const [editingPatient, setEditingPatient] = useState(null);
+  const [editForm, setEditForm] = useState(null);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editNotice, setEditNotice] = useState('');
   const [opDepartments, setOpDepartments] = useState([]);
   const [opDoctorSchedules, setOpDoctorSchedules] = useState([]);
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -381,12 +393,12 @@ function AppShell() {
   };
 
   const handleDobChange = e => {
-    const dob = formatDobInputMask(e.target.value, form.dateOfBirth);
+    const dob = formatDateInputMask(e.target.value, form.dateOfBirth, 4);
     if (!dob) {
       setForm(prev => ({ ...prev, dateOfBirth: '' }));
       return;
     }
-    const iso = parseDobDdMmYyToIso(dob);
+    const iso = parseDdMmYyyyToIso(dob);
     if (iso) {
       const { age, ageUnit } = calculateAgeFromDob(iso);
       setForm(prev => ({
@@ -409,7 +421,7 @@ function AppShell() {
     const { age, ageUnit } = calculateAgeFromDob(iso);
     setForm(prev => ({
       ...prev,
-      dateOfBirth: formatDobDdMmYy(iso),
+      dateOfBirth: formatIsoToDdMmYyyy(iso),
       age,
       ageUnit
     }));
@@ -506,12 +518,18 @@ function AppShell() {
     }
     let dobIso = null;
     if (form.dateOfBirth && form.dateOfBirth.trim()) {
-      dobIso = parseDobDdMmYyToIso(form.dateOfBirth);
+      dobIso = parseDdMmYyyyToIso(form.dateOfBirth);
       if (!dobIso) {
         setRegistered(null);
-        setNotice('Enter Date of birth in dd/mm/yy format.');
+        setNotice('Enter Date of birth in dd/mm/yyyy format.');
         return;
       }
+    }
+    const cleanMobile = (form.mobileNumber || '').trim();
+    if (cleanMobile && !isValidIndianMobile(cleanMobile)) {
+      setRegistered(null);
+      setNotice('Mobile Number must be 10 digits starting from 6.');
+      return;
     }
     const cleanAadhar = (form.aadharNumber || '').replace(/\D/g, '');
     if (cleanAadhar && cleanAadhar.length !== 12) {
@@ -523,6 +541,12 @@ function AppShell() {
     if (form.hasAbha && !/^[a-zA-Z0-9._@-]{4,32}$/.test(cleanAbha)) {
       setRegistered(null);
       setNotice('Please enter a valid ABHA ID (4-32 characters).');
+      return;
+    }
+    const cleanMlcNumber = form.mlc ? form.mlcNumber.trim() : '';
+    if (form.mlc && !cleanMlcNumber) {
+      setRegistered(null);
+      setNotice('Please enter MLC number or details.');
       return;
     }
     const ageErr = getAgeErrorMessage(selectedDept, form.age, form.ageUnit);
@@ -557,8 +581,12 @@ function AppShell() {
         age: Number(form.age),
         ageUnit: form.ageUnit || 'Y',
         dateOfBirth: dobIso,
+        mobileNumber: cleanMobile || null,
         aadharNumber: cleanAadhar || null,
         abhaId: form.hasAbha ? cleanAbha : null,
+        maritalStatus: form.maritalStatus || null,
+        mlc: !!form.mlc,
+        mlcNumber: form.mlc ? cleanMlcNumber : null,
         consultationFee: feeNum,
         charity: charityNum
       };
@@ -636,12 +664,175 @@ function AppShell() {
 
   const search = async e => {
     e.preventDefault();
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setResults([]);
+      setExpandedPatientId(null);
+      setEditingPatient(null);
+      setEditForm(null);
+      setEditNotice('');
+      setNotice('');
+      return;
+    }
     setNotice('');
+    setEditingPatient(null);
+    setEditForm(null);
+    setEditNotice('');
     try {
-      const { data } = await searchPatients(query);
+      const { data } = await searchPatients(trimmed);
       setResults(data);
     } catch {
       setNotice('Search failed. Check backend connection.');
+    }
+  };
+
+  const startEditSearchPatient = p => {
+    setEditingPatient(p);
+    setEditNotice('');
+    setNotice('');
+    setEditForm({
+      title: p.title || 'Mr',
+      firstName: p.firstName || '',
+      lastName: p.lastName || '',
+      age: p.age ?? '',
+      ageUnit: p.ageUnit || 'Y',
+      gender: p.gender || 'Male',
+      dateOfBirth: p.dateOfBirth ? formatIsoToDdMmYyyy(p.dateOfBirth) : '',
+      patientType: p.patientType || 'General',
+      fatherName: p.fatherName || '',
+      maritalStatus: p.maritalStatus || '',
+      religion: p.religion || '',
+      mobileNumber: p.mobileNumber || '',
+      aadharNumber: p.aadharNumber || '',
+      hasAbha: !!p.abhaId,
+      abhaId: p.abhaId || '',
+      mlc: !!p.mlc,
+      mlcNumber: p.mlcNumber || '',
+      address: p.address || '',
+      locality: p.locality || p.area || '',
+      village: p.village || '',
+      mandal: p.mandal || '',
+      district: p.district || p.city || '',
+      state: p.state || '',
+      country: p.country || 'India',
+      pin: p.pin || '',
+      remarks: p.remarks || ''
+    });
+  };
+
+  const handleEditFieldChange = (name, value) => {
+    setEditForm(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleEditDobChange = e => {
+    const dob = formatDateInputMask(e.target.value, editForm?.dateOfBirth || '', 4);
+    if (!dob) {
+      setEditForm(prev => ({ ...prev, dateOfBirth: '' }));
+      return;
+    }
+    const iso = parseDdMmYyyyToIso(dob);
+    if (iso) {
+      const { age, ageUnit } = calculateAgeFromDob(iso);
+      setEditForm(prev => ({ ...prev, dateOfBirth: dob, age, ageUnit }));
+    } else {
+      setEditForm(prev => ({ ...prev, dateOfBirth: dob }));
+    }
+  };
+
+  const handleEditDobPickerChange = e => {
+    const iso = e.target.value;
+    if (!iso) {
+      setEditForm(prev => ({ ...prev, dateOfBirth: '' }));
+      return;
+    }
+    const { age, ageUnit } = calculateAgeFromDob(iso);
+    setEditForm(prev => ({
+      ...prev,
+      dateOfBirth: formatIsoToDdMmYyyy(iso),
+      age,
+      ageUnit
+    }));
+  };
+
+  const handleSaveEditedPatient = async e => {
+    e.preventDefault();
+    if (!editingPatient || !editForm) return;
+    let dobIso = null;
+    if (editForm.dateOfBirth && editForm.dateOfBirth.trim()) {
+      dobIso = parseDdMmYyyyToIso(editForm.dateOfBirth);
+      if (!dobIso) {
+        setEditNotice('Enter Date of birth in dd/mm/yyyy format.');
+        return;
+      }
+    }
+    const cleanMobile = (editForm.mobileNumber || '').trim();
+    if (cleanMobile && !isValidIndianMobile(cleanMobile)) {
+      setEditNotice('Mobile Number must be 10 digits starting from 6.');
+      return;
+    }
+    const cleanAadhar = (editForm.aadharNumber || '').replace(/\D/g, '');
+    if (cleanAadhar && cleanAadhar.length !== 12) {
+      setEditNotice('Please enter a valid 12-digit Aadhar ID.');
+      return;
+    }
+    const cleanAbha = editForm.hasAbha ? editForm.abhaId.trim() : '';
+    if (editForm.hasAbha && !/^[a-zA-Z0-9._@-]{4,32}$/.test(cleanAbha)) {
+      setEditNotice('Please enter a valid ABHA ID (4-32 characters).');
+      return;
+    }
+    const cleanMlc = editForm.mlc ? editForm.mlcNumber.trim() : '';
+    if (editForm.mlc && !cleanMlc) {
+      setEditNotice('Please enter MLC number or details.');
+      return;
+    }
+    if (!editForm.address.trim()) {
+      setEditNotice('Address is required.');
+      return;
+    }
+    setEditBusy(true);
+    setEditNotice('');
+    try {
+      const payload = {
+        title: editForm.title,
+        firstName: editForm.firstName.trim(),
+        middleName: null,
+        lastName: editForm.lastName.trim(),
+        age: Number(editForm.age),
+        ageUnit: editForm.ageUnit || 'Y',
+        gender: editForm.gender,
+        dateOfBirth: dobIso,
+        patientType: editForm.patientType,
+        fatherName: editForm.fatherName.trim() || null,
+        motherName: null,
+        mobileNumber: cleanMobile || null,
+        religion: editForm.religion || null,
+        address: editForm.address.trim(),
+        area: editForm.locality.trim() || null,
+        locality: editForm.locality.trim() || null,
+        village: editForm.village.trim() || null,
+        mandal: editForm.mandal.trim() || null,
+        district: editForm.district.trim() || null,
+        city: editForm.district.trim() || null,
+        state: editForm.state.trim() || null,
+        country: editForm.country.trim() || null,
+        pin: editForm.pin.trim() || null,
+        remarks: editForm.remarks.trim() || null,
+        aadharNumber: cleanAadhar || null,
+        abhaId: editForm.hasAbha ? cleanAbha : null,
+        maritalStatus: editForm.maritalStatus || null,
+        mlc: !!editForm.mlc,
+        mlcNumber: editForm.mlc ? cleanMlc : null
+      };
+      const { data } = await updatePatient(editingPatient.id, payload);
+      setResults(prev => prev.map(item => (item.id === data.id ? data : item)));
+      setEditingPatient(null);
+      setEditForm(null);
+      setRegistered(data);
+      setNotice(`Updated patient ${data.pmrn} (${formatPatientName(data)}).`);
+    } catch (err) {
+      setEditNotice(extractErrorMessage(err, 'Unable to update patient details.'));
+    } finally {
+      setEditBusy(false);
     }
   };
 
@@ -1024,16 +1215,17 @@ function AppShell() {
                       name="dateOfBirth"
                       className="dob-text-input"
                       inputMode="numeric"
-                      maxLength={8}
-                      placeholder="dd/mm/yy"
+                      maxLength={10}
+                      placeholder="dd/mm/yyyy"
                       value={form.dateOfBirth}
                       onChange={handleDobChange}
                     />
                     <CalendarDays size={14} className="dob-cal-icon" aria-hidden="true" />
                     <input
                       type="date"
+                      tabIndex={-1}
                       max={getTodayIso()}
-                      value={parseDobDdMmYyToIso(form.dateOfBirth) || ''}
+                      value={parseDdMmYyyyToIso(form.dateOfBirth) || ''}
                       onChange={handleDobPickerChange}
                       onClick={e => {
                         if (typeof e.currentTarget.showPicker === 'function') {
@@ -1084,10 +1276,16 @@ function AppShell() {
                 </Field>
                 {control('gender', 'Gender', ['Male', 'Female', 'Other'])}
               </div>
-              <div className="four-col-grid">
+              <div className="four-col-grid consult-first-row">
                 {control('fatherName', "Father's name / Husband name")}
-                {control('mobileNumber', 'Mobile Number')}
                 {control('patientType', 'Patient type', patientTypes)}
+                {control('maritalStatus', 'Marital Status', [
+                  '',
+                  'Single',
+                  'Married',
+                  'Widowed',
+                  'Divorced'
+                ])}
                 {control('religion', 'Religion', [
                   '',
                   'Hindu',
@@ -1096,6 +1294,26 @@ function AppShell() {
                   'Other',
                   'Prefer not to say'
                 ])}
+              </div>
+              <div className="four-col-grid">
+                <Field label="Mobile Number">
+                  <input
+                    type="text"
+                    name="mobileNumber"
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="[6-9][0-9]{9}"
+                    title="10-digit mobile number starting from 6"
+                    placeholder="Enter 10-digit Mobile number"
+                    value={form.mobileNumber}
+                    onChange={e =>
+                      setForm(prev => ({
+                        ...prev,
+                        mobileNumber: sanitizeMobileInput(e.target.value)
+                      }))
+                    }
+                  />
+                </Field>
                 <Field label="Aadhar ID">
                   <input
                     type="text"
@@ -1137,6 +1355,36 @@ function AppShell() {
                         maxLength={32}
                         placeholder="Enter ABHA ID"
                         value={form.abhaId}
+                        onChange={update}
+                      />
+                    )}
+                  </div>
+                </Field>
+                <Field label="MLC">
+                  <div className="abha-field-wrap">
+                    <div className="id-yes-no">
+                      <button
+                        type="button"
+                        className={`id-choice-btn ${!form.mlc ? 'active' : ''}`}
+                        onClick={() => setForm(prev => ({ ...prev, mlc: false, mlcNumber: '' }))}
+                      >
+                        No
+                      </button>
+                      <button
+                        type="button"
+                        className={`id-choice-btn ${form.mlc ? 'active' : ''}`}
+                        onClick={() => setForm(prev => ({ ...prev, mlc: true }))}
+                      >
+                        Yes
+                      </button>
+                    </div>
+                    {form.mlc && (
+                      <input
+                        type="text"
+                        name="mlcNumber"
+                        maxLength={80}
+                        placeholder="Enter MLC No."
+                        value={form.mlcNumber}
                         onChange={update}
                       />
                     )}
@@ -1456,6 +1704,342 @@ function AppShell() {
                 </button>
               </form>
 
+              {editingPatient && editForm && (
+                <form
+                  onSubmit={handleSaveEditedPatient}
+                  className="card"
+                  style={{ padding: 20, marginBottom: 18, border: '1.5px solid #0d9488', background: '#f8fafc' }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: 14
+                    }}
+                  >
+                    <div>
+                      <h3 style={{ margin: 0 }}>
+                        Edit Patient Details — PMRN: {editingPatient.pmrn}
+                      </h3>
+                      <small style={{ color: '#64748b' }}>
+                        Update demographic, contact, ID, or address information for this patient.
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => {
+                        setEditingPatient(null);
+                        setEditForm(null);
+                        setEditNotice('');
+                      }}
+                      title="Cancel editing"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
+                  {editNotice && <div className="notice">{editNotice}</div>}
+
+                  <div className="personal-first-row">
+                    <Field label="Title">
+                      <select
+                        value={editForm.title}
+                        onChange={e => handleEditFieldChange('title', e.target.value)}
+                      >
+                        {['Mr', 'Mrs', 'Ms', 'Master', 'Baby', 'Dr'].map(t => (
+                          <option key={t}>{t}</option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="First name" required>
+                      <input
+                        required
+                        value={editForm.firstName}
+                        onChange={e => handleEditFieldChange('firstName', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Last name" required>
+                      <input
+                        required
+                        value={editForm.lastName}
+                        onChange={e => handleEditFieldChange('lastName', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Date of birth">
+                      <div className="dob-input-wrap">
+                        <input
+                          type="text"
+                          className="dob-text-input"
+                          inputMode="numeric"
+                          maxLength={10}
+                          placeholder="dd/mm/yyyy"
+                          value={editForm.dateOfBirth}
+                          onChange={handleEditDobChange}
+                        />
+                        <CalendarDays size={14} className="dob-cal-icon" aria-hidden="true" />
+                        <input
+                          type="date"
+                          tabIndex={-1}
+                          max={getTodayIso()}
+                          value={parseDdMmYyyyToIso(editForm.dateOfBirth) || ''}
+                          onChange={handleEditDobPickerChange}
+                          aria-label="Pick date of birth"
+                          className="dob-native-overlay"
+                        />
+                      </div>
+                    </Field>
+                    <Field label="Age" required>
+                      <div className="age-input-group">
+                        <input
+                          type="number"
+                          required
+                          min="0"
+                          max={editForm.ageUnit === 'M' ? 1500 : editForm.ageUnit === 'D' ? 45000 : 125}
+                          value={editForm.age}
+                          onChange={e => handleEditFieldChange('age', e.target.value)}
+                        />
+                        <select
+                          value={editForm.ageUnit}
+                          onChange={e => handleEditFieldChange('ageUnit', e.target.value)}
+                        >
+                          <option value="Y">Y</option>
+                          <option value="M">M</option>
+                          <option value="D">D</option>
+                        </select>
+                      </div>
+                    </Field>
+                    <Field label="Gender">
+                      <select
+                        value={editForm.gender}
+                        onChange={e => handleEditFieldChange('gender', e.target.value)}
+                      >
+                        {['Male', 'Female', 'Other'].map(g => (
+                          <option key={g}>{g}</option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+
+                  <div className="four-col-grid consult-first-row">
+                    <Field label="Father's name / Husband name">
+                      <input
+                        value={editForm.fatherName}
+                        onChange={e => handleEditFieldChange('fatherName', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Patient type" required>
+                      <select
+                        required
+                        value={editForm.patientType}
+                        onChange={e => handleEditFieldChange('patientType', e.target.value)}
+                      >
+                        {patientTypes.map(pt => (
+                          <option key={pt}>{pt}</option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Marital Status">
+                      <select
+                        value={editForm.maritalStatus}
+                        onChange={e => handleEditFieldChange('maritalStatus', e.target.value)}
+                      >
+                        {['', 'Single', 'Married', 'Widowed', 'Divorced'].map(m => (
+                          <option key={m} value={m}>
+                            {m || 'Select'}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Religion">
+                      <select
+                        value={editForm.religion}
+                        onChange={e => handleEditFieldChange('religion', e.target.value)}
+                      >
+                        {['', 'Hindu', 'Muslim', 'Christian', 'Other', 'Prefer not to say'].map(r => (
+                          <option key={r} value={r}>
+                            {r || 'Select'}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+
+                  <div className="four-col-grid consult-first-row">
+                    <Field label="Mobile Number">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={10}
+                        pattern="[6-9][0-9]{9}"
+                        title="10-digit mobile number starting from 6"
+                        placeholder="Enter 10-digit Mobile number"
+                        value={editForm.mobileNumber}
+                        onChange={e =>
+                          handleEditFieldChange(
+                            'mobileNumber',
+                            sanitizeMobileInput(e.target.value)
+                          )
+                        }
+                      />
+                    </Field>
+                    <Field label="Aadhar ID">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={12}
+                        placeholder="12-digit Aadhar ID"
+                        value={editForm.aadharNumber}
+                        onChange={e =>
+                          handleEditFieldChange(
+                            'aadharNumber',
+                            e.target.value.replace(/\D/g, '').slice(0, 12)
+                          )
+                        }
+                      />
+                    </Field>
+                    <Field label="ABHA ID">
+                      <div className="abha-field-wrap">
+                        <div className="id-yes-no">
+                          <button
+                            type="button"
+                            className={`id-choice-btn ${!editForm.hasAbha ? 'active' : ''}`}
+                            onClick={() =>
+                              setEditForm(prev => ({ ...prev, hasAbha: false, abhaId: '' }))
+                            }
+                          >
+                            No
+                          </button>
+                          <button
+                            type="button"
+                            className={`id-choice-btn ${editForm.hasAbha ? 'active' : ''}`}
+                            onClick={() => setEditForm(prev => ({ ...prev, hasAbha: true }))}
+                          >
+                            Yes
+                          </button>
+                        </div>
+                        {editForm.hasAbha && (
+                          <input
+                            type="text"
+                            maxLength={32}
+                            placeholder="Enter ABHA ID"
+                            value={editForm.abhaId}
+                            onChange={e => handleEditFieldChange('abhaId', e.target.value)}
+                          />
+                        )}
+                      </div>
+                    </Field>
+                    <Field label="MLC">
+                      <div className="abha-field-wrap">
+                        <div className="id-yes-no">
+                          <button
+                            type="button"
+                            className={`id-choice-btn ${!editForm.mlc ? 'active' : ''}`}
+                            onClick={() =>
+                              setEditForm(prev => ({ ...prev, mlc: false, mlcNumber: '' }))
+                            }
+                          >
+                            No
+                          </button>
+                          <button
+                            type="button"
+                            className={`id-choice-btn ${editForm.mlc ? 'active' : ''}`}
+                            onClick={() => setEditForm(prev => ({ ...prev, mlc: true }))}
+                          >
+                            Yes
+                          </button>
+                        </div>
+                        {editForm.mlc && (
+                          <input
+                            type="text"
+                            maxLength={80}
+                            placeholder="Enter MLC No."
+                            value={editForm.mlcNumber}
+                            onChange={e => handleEditFieldChange('mlcNumber', e.target.value)}
+                          />
+                        )}
+                      </div>
+                    </Field>
+                  </div>
+
+                  <div className="form-grid" style={{ marginBottom: 16 }}>
+                    <Field label="Address" required wide>
+                      <input
+                        required
+                        value={editForm.address}
+                        onChange={e => handleEditFieldChange('address', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Locality">
+                      <input
+                        value={editForm.locality}
+                        onChange={e => handleEditFieldChange('locality', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Village">
+                      <input
+                        value={editForm.village}
+                        onChange={e => handleEditFieldChange('village', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Mandal">
+                      <input
+                        value={editForm.mandal}
+                        onChange={e => handleEditFieldChange('mandal', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="District">
+                      <input
+                        value={editForm.district}
+                        onChange={e => handleEditFieldChange('district', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="State">
+                      <input
+                        value={editForm.state}
+                        onChange={e => handleEditFieldChange('state', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Country">
+                      <input
+                        value={editForm.country}
+                        onChange={e => handleEditFieldChange('country', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Pin">
+                      <input
+                        value={editForm.pin}
+                        onChange={e => handleEditFieldChange('pin', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Remarks" wide>
+                      <input
+                        value={editForm.remarks}
+                        onChange={e => handleEditFieldChange('remarks', e.target.value)}
+                      />
+                    </Field>
+                  </div>
+
+                  <div className="form-actions">
+                    <button
+                      type="button"
+                      className="btn light"
+                      onClick={() => {
+                        setEditingPatient(null);
+                        setEditForm(null);
+                        setEditNotice('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button type="submit" className="btn primary" disabled={editBusy}>
+                      <Save size={15} /> {editBusy ? 'Saving...' : 'Save Changes'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
               {results.length > 0 ? (
                 <div className="table-wrap">
                   <table>
@@ -1507,6 +2091,15 @@ function AppShell() {
                               </td>
                               <td>
                                 <div className="row-actions">
+                                  {canOpReg && (
+                                    <button
+                                      type="button"
+                                      className="btn light btn-sm"
+                                      onClick={() => startEditSearchPatient(p)}
+                                    >
+                                      <Edit3 size={14} /> Edit
+                                    </button>
+                                  )}
                                   {canOpReg && (
                                     <button
                                       type="button"

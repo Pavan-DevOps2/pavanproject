@@ -528,51 +528,83 @@ export default function OpDepartmentManager({ onChanged }) {
               </select>
             </div>
 
-            <CascadeField
-              label="Doctor Name"
-              required
-              newActionLabel="+ New Doctor"
-              value={rosterForm.doctorName}
-              options={deptDoctorSuggestions}
-              isCustom={rosterCustom.doctorName}
-              placeholder="e.g. Dr. Sangeetha"
-              onEnterCustomMode={() => {
-                setRosterCustom(p => ({ ...p, doctorName: true }));
-                setRosterForm(prev => ({ ...prev, doctorName: '' }));
-              }}
-              onExitCustomMode={() => {
-                setRosterCustom(p => ({ ...p, doctorName: false }));
-                setRosterForm(prev => ({ ...prev, doctorName: '' }));
-              }}
-              onSelectExisting={val => {
-                setRosterCustom(p => ({ ...p, doctorName: false }));
-                setRosterForm(prev => ({ ...prev, doctorName: val }));
-              }}
-              onCustomChange={val => setRosterForm(prev => ({ ...prev, doctorName: val }))}
-            />
+            {editingRosterId ? (
+              <div className="field">
+                <label>
+                  Doctor Name<b> *</b>
+                </label>
+                <input
+                  required
+                  value={rosterForm.doctorName}
+                  onChange={e =>
+                    setRosterForm(prev => ({ ...prev, doctorName: e.target.value }))
+                  }
+                  placeholder="e.g. Dr. Sangeetha"
+                />
+              </div>
+            ) : (
+              <CascadeField
+                label="Doctor Name"
+                required
+                newActionLabel="+ New Doctor"
+                value={rosterForm.doctorName}
+                options={deptDoctorSuggestions}
+                isCustom={rosterCustom.doctorName}
+                placeholder="e.g. Dr. Sangeetha"
+                onEnterCustomMode={() => {
+                  setRosterCustom(p => ({ ...p, doctorName: true }));
+                  setRosterForm(prev => ({ ...prev, doctorName: '' }));
+                }}
+                onExitCustomMode={() => {
+                  setRosterCustom(p => ({ ...p, doctorName: false }));
+                  setRosterForm(prev => ({ ...prev, doctorName: '' }));
+                }}
+                onSelectExisting={val => {
+                  setRosterCustom(p => ({ ...p, doctorName: false }));
+                  setRosterForm(prev => ({ ...prev, doctorName: val }));
+                }}
+                onCustomChange={val => setRosterForm(prev => ({ ...prev, doctorName: val }))}
+              />
+            )}
 
-            <CascadeField
-              label="Unit"
-              required
-              newActionLabel="+ New Unit"
-              value={rosterForm.unitName}
-              options={unitSuggestions}
-              isCustom={rosterCustom.unitName}
-              placeholder="e.g. Unit-1"
-              onEnterCustomMode={() => {
-                setRosterCustom(p => ({ ...p, unitName: true }));
-                setRosterForm(prev => ({ ...prev, unitName: '' }));
-              }}
-              onExitCustomMode={() => {
-                setRosterCustom(p => ({ ...p, unitName: false }));
-                setRosterForm(prev => ({ ...prev, unitName: '' }));
-              }}
-              onSelectExisting={val => {
-                setRosterCustom(p => ({ ...p, unitName: false }));
-                setRosterForm(prev => ({ ...prev, unitName: val }));
-              }}
-              onCustomChange={val => setRosterForm(prev => ({ ...prev, unitName: val }))}
-            />
+            {editingRosterId ? (
+              <div className="field">
+                <label>
+                  Unit<b> *</b>
+                </label>
+                <input
+                  required
+                  value={rosterForm.unitName}
+                  onChange={e =>
+                    setRosterForm(prev => ({ ...prev, unitName: e.target.value }))
+                  }
+                  placeholder="e.g. Unit-1"
+                />
+              </div>
+            ) : (
+              <CascadeField
+                label="Unit"
+                required
+                newActionLabel="+ New Unit"
+                value={rosterForm.unitName}
+                options={unitSuggestions}
+                isCustom={rosterCustom.unitName}
+                placeholder="e.g. Unit-1"
+                onEnterCustomMode={() => {
+                  setRosterCustom(p => ({ ...p, unitName: true }));
+                  setRosterForm(prev => ({ ...prev, unitName: '' }));
+                }}
+                onExitCustomMode={() => {
+                  setRosterCustom(p => ({ ...p, unitName: false }));
+                  setRosterForm(prev => ({ ...prev, unitName: '' }));
+                }}
+                onSelectExisting={val => {
+                  setRosterCustom(p => ({ ...p, unitName: false }));
+                  setRosterForm(prev => ({ ...prev, unitName: val }));
+                }}
+                onCustomChange={val => setRosterForm(prev => ({ ...prev, unitName: val }))}
+              />
+            )}
 
             <div className="field">
               <label>Fee (₹)</label>

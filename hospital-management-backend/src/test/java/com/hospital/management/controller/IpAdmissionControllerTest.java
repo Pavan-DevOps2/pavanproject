@@ -46,14 +46,16 @@ class IpAdmissionControllerTest {
             "OP-1", "PMRN-1", null, "Unit 1", "General Medicine", null, "Dr. Ramesh Kumar",
             "General", "NORMAL", "CASH", "GENERAL BED", "", "",
             null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null
+            null, null, null, null, null, null, null, null,
+            null, null, null, null
         );
         mockMvc.perform(post("/api/ip/admissions")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(invalid)))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.errors.wardName").exists())
-            .andExpect(jsonPath("$.errors.bedNumber").exists());
+            .andExpect(jsonPath("$.errors.bedNumber").exists())
+            .andExpect(jsonPath("$.errors.mobileNumber").exists());
     }
 
     @Test

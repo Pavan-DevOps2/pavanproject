@@ -4,6 +4,7 @@ import com.hospital.management.dto.ConsultationRequest;
 import com.hospital.management.dto.OldRegistrationResponse;
 import com.hospital.management.dto.PatientRequest;
 import com.hospital.management.dto.PatientResponse;
+import com.hospital.management.dto.PatientUpdateRequest;
 import com.hospital.management.service.PatientService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -43,6 +44,15 @@ public class PatientController {
     @PreAuthorize("hasAnyAuthority('OP_REG', 'OP_VIEW', 'IP_ADMIT', 'IP_VIEW', 'BILLING_OP', 'BILLING_IP', 'LAB_WORKBENCH', 'LAB_VERIFY', 'OP_REPORTS', 'IP_REPORTS', 'BILLING_REPORTS', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public PatientResponse getById(@PathVariable Long id) {
         return service.getById(id);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('OP_REG')")
+    public PatientResponse updatePatient(
+        @PathVariable Long id,
+        @Valid @RequestBody PatientUpdateRequest request
+    ) {
+        return service.updatePatient(id, request);
     }
 
     @PostMapping("/{id}/consultations")

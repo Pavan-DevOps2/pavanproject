@@ -30,7 +30,7 @@ import {
   formatAgeDisplay,
   formatAgeRange,
   formatDateTime,
-  formatDobDdMmYy,
+  formatIsoToDdMmYyyy,
   formatLiveDateTime,
   formatPatientName,
   getAgeErrorMessage,
@@ -76,7 +76,7 @@ function buildConsultationDefaults(patient, opDepartments = [], schedules = [], 
       : roster.availableUnits.includes(latest?.unitName)
         ? latest.unitName
         : roster.autoUnit,
-    feeType: latest?.feeType || 'Cash',
+    feeType: 'Cash',
     caseType: 'Follow-up'
   };
 }
@@ -149,10 +149,17 @@ export default function OldRegistration({
 
   const handleSearch = async e => {
     e.preventDefault();
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setResults([]);
+      setHasSearched(false);
+      setNotice('');
+      return;
+    }
     setSearching(true);
     setNotice('');
     try {
-      const { data } = await searchPatients(query.trim());
+      const { data } = await searchPatients(trimmed);
       setResults(data);
       setHasSearched(true);
     } catch (err) {
@@ -387,7 +394,7 @@ export default function OldRegistration({
           <div className="empty">
             {hasSearched
               ? 'No matching patients found. Try searching with another Name, PMRN, or OPID.'
-              : 'Enter a patient Name, PMRN, or OPID above (or click Search to list existing patients).'}
+              : 'Enter a patient Name, PMRN, or OPID above to search.'}
           </div>
         )}
       </div>
@@ -472,16 +479,25 @@ export default function OldRegistration({
           <ReadOnlyField label="Last name" value={selectedPatient.lastName} />
           <ReadOnlyField label="Age" value={formatAgeDisplay(selectedPatient.age, selectedPatient.ageUnit)} />
           <ReadOnlyField label="Gender" value={selectedPatient.gender} />
-          <ReadOnlyField label="Date of birth (dd/mm/yy)" value={formatDobDdMmYy(selectedPatient.dateOfBirth)} />
+          <ReadOnlyField label="Date of birth" value={formatIsoToDdMmYyyy(selectedPatient.dateOfBirth)} />
           {selectedPatient.aadharNumber && (
             <ReadOnlyField label="Aadhar ID" value={selectedPatient.aadharNumber} />
           )}
           {selectedPatient.abhaId && (
             <ReadOnlyField label="ABHA ID" value={selectedPatient.abhaId} />
           )}
+          {selectedPatient.mlc && (
+            <ReadOnlyField
+              label="MLC"
+              value={selectedPatient.mlcNumber ? `Yes (${selectedPatient.mlcNumber})` : 'Yes'}
+            />
+          )}
           <ReadOnlyField label="Father's name / Husband name" value={selectedPatient.fatherName} />
           <ReadOnlyField label="Mobile Number" value={selectedPatient.mobileNumber} />
           <ReadOnlyField label="Religion" value={selectedPatient.religion} />
+          {selectedPatient.maritalStatus && (
+            <ReadOnlyField label="Marital Status" value={selectedPatient.maritalStatus} />
+          )}
           <ReadOnlyField
             label="Original reg. date & time"
             value={formatDateTime(selectedPatient.registrationDate, selectedPatient.createdAt)}
