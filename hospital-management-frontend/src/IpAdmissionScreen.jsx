@@ -175,9 +175,15 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
 
   const handleOpSearch = async e => {
     e.preventDefault();
+    const trimmed = opQuery.trim();
+    if (!trimmed) {
+      setOpMatches([]);
+      setNotice('');
+      return;
+    }
     setNotice('');
     try {
-      const { data } = await lookupOpForIp(opQuery.trim());
+      const { data } = await lookupOpForIp(trimmed);
       if (data.length === 0) {
         setOpMatches([]);
         setNotice('No Outpatient record found for that OPID, PMRN, or Name.');
