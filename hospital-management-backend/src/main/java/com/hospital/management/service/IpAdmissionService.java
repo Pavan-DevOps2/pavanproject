@@ -312,8 +312,10 @@ public class IpAdmissionService {
             .collect(Collectors.toMap(IpAdmission::getIpid, a -> a, (a, b) -> a));
 
         Map<String, List<WardBed>> byWard = new LinkedHashMap<>();
+        Map<String, String> wardSpecByWardName = new LinkedHashMap<>();
         for (IpWard w : wardRepository.findAllByOrderByWardNameAsc()) {
             byWard.putIfAbsent(w.getWardName(), new ArrayList<>());
+            wardSpecByWardName.putIfAbsent(w.getWardName(), w.getDepartmentName());
         }
         for (WardBed b : allBeds) {
             byWard.computeIfAbsent(b.getWardName(), k -> new ArrayList<>()).add(b);
@@ -327,7 +329,16 @@ public class IpAdmissionService {
                 long toBe = wb.stream().filter(b -> "TO_BE_AVAILABLE".equals(b.getStatus())).count();
                 long cleaning = wb.stream().filter(b -> "CLEANING".equals(b.getStatus())).count();
                 long maint = wb.stream().filter(b -> "MAINTENANCE".equals(b.getStatus())).count();
-                return new BedStatusResponse.WardSummary(e.getKey(), wb.size(), avail, occ, toBe, cleaning, maint);
+                return new BedStatusResponse.WardSummary(
+                    e.getKey(),
+                    wardSpecByWardName.get(e.getKey()),
+                    wb.size(),
+                    avail,
+                    occ,
+                    toBe,
+                    cleaning,
+                    maint
+                );
             })
             .toList();
 

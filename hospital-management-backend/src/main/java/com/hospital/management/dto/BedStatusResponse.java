@@ -15,6 +15,7 @@ public record BedStatusResponse(
 ) {
     public record WardSummary(
         String wardName,
+        String specialization,
         long total,
         long available,
         long occupied,
