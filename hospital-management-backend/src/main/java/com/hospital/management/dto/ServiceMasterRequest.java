@@ -39,5 +39,7 @@ public record ServiceMasterRequest(
     @DecimalMin(value = "0.0", inclusive = true, message = "Tax cannot be negative")
     BigDecimal taxPercent,
 
+    String feeType,
+
     Boolean active
 ) {}

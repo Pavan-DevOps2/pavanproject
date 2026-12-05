@@ -88,7 +88,7 @@ class BillingServicesTest {
         when(serviceRepository.existsByCodeIgnoreCase("PROC-ECG")).thenReturn(true);
         ResponseStatusException dupEx = assertThrows(ResponseStatusException.class, () ->
             serviceMasterService.create(new ServiceMasterRequest(
-                "proc-ecg", "ECG", 1L, null, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO, true
+                "proc-ecg", "ECG", 1L, null, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO, "Cash", true
             ))
         );
         assertEquals(HttpStatus.CONFLICT, dupEx.getStatusCode());

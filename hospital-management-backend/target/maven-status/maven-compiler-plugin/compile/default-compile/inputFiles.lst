@@ -91,6 +91,7 @@ C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-man
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\OpLookupResponse.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\PatientRequest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\PatientResponse.java
+C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\PatientUpdateRequest.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\RegistrationReportResponse.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\ReportItemResponse.java
 C:\Users\pavan\Downloads\hospital-management-system-op-registration\hospital-management-backend\src\main\java\com\hospital\management\dto\RoleResponse.java

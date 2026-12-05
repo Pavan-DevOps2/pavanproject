@@ -2,6 +2,7 @@ package com.hospital.management.controller;
 
 import com.hospital.management.dto.IpBillingReportResponse;
 import com.hospital.management.dto.OpBillingReportResponse;
+import com.hospital.management.security.SecurityUtils;
 import com.hospital.management.service.BillingReportService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -47,7 +48,8 @@ public class BillingReportController {
         return service.getOpBillingReport(
             fromDate, toDate, search, status, paymentMode, serviceCategory, labDepartment,
             serviceId, labTestId, investigation, specialization, doctor, patientType,
-            unitName, feeType, caseType, gender, dataSource, address, onlyLab, dueOnly, groupBy
+            unitName, feeType, caseType, gender, SecurityUtils.resolveReportSource(dataSource),
+            address, onlyLab, dueOnly, groupBy
         );
     }
 
@@ -87,9 +89,9 @@ public class BillingReportController {
         return service.getIpBillingReport(
             reportType, fromDate, toDate, search, specialization, subDepartment, doctor,
             wardName, bedType, admissionStatus, admissionType, patientType, unitName, feeType,
-            gender, dataSource, serviceCategory, labDepartment, serviceId, labTestId,
-            investigation, sourceType, chargeState, paymentMode, entryType, finalBillStatus,
-            onlyLab, dueOnly, address, groupBy
+            gender, SecurityUtils.resolveReportSource(dataSource), serviceCategory, labDepartment,
+            serviceId, labTestId, investigation, sourceType, chargeState, paymentMode, entryType,
+            finalBillStatus, onlyLab, dueOnly, address, groupBy
         );
     }
 }

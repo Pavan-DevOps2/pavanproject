@@ -18,12 +18,12 @@ public record PatientRequest(
     @NotBlank(message="Doctor is required") String doctor,
     @NotBlank(message="Unit is required") String unitName,
     String feeType,
-    @DecimalMin(value="0.00", message="Con. fee cannot be negative") BigDecimal consultationFee,
-    @DecimalMin(value="0.00", message="Charity cannot be negative") BigDecimal charity,
+    @DecimalMin(value="0.00", message="Fee cannot be negative") BigDecimal consultationFee,
+    @DecimalMin(value="0.00", message="Discount cannot be negative") BigDecimal charity,
     String caseType,
     String fatherName,
     String motherName,
-    @Pattern(regexp="^$|^[0-9+() -]{7,20}$", message="Enter a valid mobile number") String mobileNumber,
+    @Pattern(regexp="^$|^[6-9][0-9]{9}$", message="Mobile number must be 10 digits starting from 6") String mobileNumber,
     String religion,
     @NotBlank(message="Address is required") String address,
     String area,
@@ -35,5 +35,10 @@ public record PatientRequest(
     String state,
     String country,
     @Pattern(regexp="^$|^[0-9]{4,10}$", message="Enter a valid PIN code") String pin,
-    String remarks
+    String remarks,
+    @Pattern(regexp="^$|^[0-9]{12}$", message="Aadhar ID must be 12 digits") String aadharNumber,
+    @Pattern(regexp="^$|^[a-zA-Z0-9._@-]{4,32}$", message="Enter a valid ABHA ID") String abhaId,
+    String maritalStatus,
+    Boolean mlc,
+    String mlcNumber
 ) {}

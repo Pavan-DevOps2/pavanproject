@@ -27,15 +27,21 @@ public class ServiceMasterController {
         return service.listCategories();
     }
 
+    @GetMapping("/fee-types")
+    public List<String> feeTypes() {
+        return service.listFeeTypes();
+    }
+
     @GetMapping
     public LabPageResponse<ServiceMasterResponse> list(
         @RequestParam(required = false) String search,
         @RequestParam(required = false) Long categoryId,
+        @RequestParam(required = false) String feeType,
         @RequestParam(required = false) Boolean active,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "25") int size
     ) {
-        return service.listServices(search, categoryId, active, page, size);
+        return service.listServices(search, categoryId, feeType, active, page, size);
     }
 
     @PostMapping

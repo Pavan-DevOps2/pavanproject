@@ -74,6 +74,7 @@ export const getAdminPermissions = () => api.get('/admin/permissions');
 export const getLoginAudits = (params = {}) => api.get('/admin/login-audits', { params });
 
 export const registerPatient = data => api.post('/patients', data);
+export const updatePatient = (id, data) => api.put(`/patients/${id}`, data);
 export const searchPatients = query => api.get('/patients/search', { params: { query } });
 export const getPatients = () => api.get('/patients');
 export const getPatientById = id => api.get(`/patients/${id}`);
@@ -99,7 +100,7 @@ export const getAddresses = (includeInactive = false, masterOnly = true) =>
 export const createAddress = data => api.post('/addresses', data);
 export const updateAddress = (id, data) => api.put(`/addresses/${id}`, data);
 export const toggleAddressStatus = id => api.patch(`/addresses/${id}/status`);
-export const getBulkPoolSummary = () => api.get('/bulk-patients/pool');
+export const getBulkPoolSummary = (params = {}) => api.get('/bulk-patients/pool', { params });
 export const generateBulkPatients = data => api.post('/bulk-patients/generate', data);
 
 export const lookupOpForIp = query => api.get('/ip/lookup-op', { params: { query } });
@@ -132,7 +133,8 @@ export const toggleIpBedStatus = id => api.patch(`/ip/management/beds/${id}/stat
 export const deleteIpWard = wardId => api.delete(`/ip/management/wards/${wardId}`);
 export const deleteIpBed = bedId => api.delete(`/ip/management/beds/${bedId}`);
 
-export const getBulkIpSummary = () => api.get('/ip/bulk-admissions/summary');
+export const getBulkIpSummary = (params = {}) =>
+  api.get('/ip/bulk-admissions/summary', { params });
 export const generateBulkIpAdmissions = data =>
   api.post('/ip/bulk-admissions/generate', data);
 export const getBulkInvestigationSummary = (params = {}) =>
@@ -202,6 +204,7 @@ export const toggleLabTestReportMappingStatus = id =>
 
 // OP & IP Billing + Service Tariffs
 export const getBillingCategories = () => api.get('/billing/services/categories');
+export const getBillingFeeTypes = () => api.get('/billing/services/fee-types');
 export const getBillingServices = (params = {}) => api.get('/billing/services', { params });
 export const createBillingService = data => api.post('/billing/services', data);
 export const updateBillingService = (id, data) => api.put(`/billing/services/${id}`, data);

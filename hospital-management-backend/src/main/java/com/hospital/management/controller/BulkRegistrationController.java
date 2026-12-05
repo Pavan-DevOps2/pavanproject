@@ -5,9 +5,12 @@ import com.hospital.management.dto.BulkGenerationResponse;
 import com.hospital.management.dto.BulkPoolSummaryResponse;
 import com.hospital.management.service.BulkRegistrationService;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/bulk-patients")
@@ -20,8 +23,10 @@ public class BulkRegistrationController {
     }
 
     @GetMapping("/pool")
-    public BulkPoolSummaryResponse getPoolSummary() {
-        return service.getPoolSummary();
+    public BulkPoolSummaryResponse getPoolSummary(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+    ) {
+        return service.getPoolSummary(date);
     }
 
     @PostMapping("/generate")

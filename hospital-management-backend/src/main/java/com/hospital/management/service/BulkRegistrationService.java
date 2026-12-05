@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -201,10 +202,15 @@ public class BulkRegistrationService {
 
     @Transactional(readOnly = true)
     public BulkPoolSummaryResponse getPoolSummary() {
+        return getPoolSummary(LocalDate.now());
+    }
+
+    @Transactional(readOnly = true)
+    public BulkPoolSummaryResponse getPoolSummary(LocalDate targetDate) {
         List<BulkPatientPool> pool = poolRepository.findAll();
-        LocalDate today = LocalDate.now();
-        long systemCount = patientRepository.countByDataSourceAndRegistrationDate("SYSTEM", today);
-        long actualCount = patientRepository.countByDataSourceAndRegistrationDate("ACTUAL", today);
+        LocalDate effectiveDate = targetDate != null ? targetDate : LocalDate.now();
+        long systemCount = patientRepository.countByDataSourceAndRegistrationDate("SYSTEM", effectiveDate);
+        long actualCount = patientRepository.countByDataSourceAndRegistrationDate("ACTUAL", effectiveDate);
         return new BulkPoolSummaryResponse(pool.size(), systemCount, actualCount, pool);
     }
 
@@ -266,7 +272,10 @@ public class BulkRegistrationService {
         }
         Collections.shuffle(slots, rng);
 
-        LocalDate today = LocalDate.now();
+        LocalDateTime targetDateTime = request.registrationDateTime() != null
+            ? request.registrationDateTime()
+            : LocalDateTime.now();
+        LocalDate targetDate = targetDateTime.toLocalDate();
         List<ReportItemResponse> generatedRecords = new ArrayList<>(requestedTotal);
         int totalNew = 0;
         int totalOld = 0;
@@ -288,11 +297,11 @@ public class BulkRegistrationService {
                 BulkPatientPool template = nextUnusedPoolTemplate(
                     pool, takenPatientNames, usedNamesInBatch, minAge, maxAge, gender, rng
                 );
-                String pmrn = patientService.generateNextPmrn(today);
-                String opid = patientService.generateNextOpid(today);
+                String pmrn = patientService.generateNextPmrn(targetDate);
+                String opid = patientService.generateNextOpid(targetDate);
 
                 Patient patient = buildPatientFromPool(
-                    template, pmrn, opid, today, patientType, specialization, doctor, unitName, feeType, "New"
+                    template, pmrn, opid, targetDateTime, patientType, specialization, doctor, unitName, feeType, "New"
                 );
                 Patient savedPatient = patientRepository.save(patient);
 
@@ -301,13 +310,13 @@ public class BulkRegistrationService {
                 takenPatientNames.add(nameKey);
 
                 OpConsultation consultation = buildConsultation(
-                    savedPatient, opid, today, patientType, specialization, doctor, unitName, feeType, "New", "NEW"
+                    savedPatient, opid, targetDateTime, patientType, specialization, doctor, unitName, feeType, "New", "NEW"
                 );
                 OpConsultation savedConsultation = consultationRepository.save(consultation);
                 generatedRecords.add(ReportItemResponse.from(savedConsultation));
                 totalNew++;
             } else {
-                String opid = patientService.generateNextOpid(today);
+                String opid = patientService.generateNextOpid(targetDate);
                 String caseType = OLD_CASE_TYPES.get(rng.nextInt(OLD_CASE_TYPES.size()));
 
                 Patient targetPatient = findUnusedOldPatient(
@@ -318,9 +327,9 @@ public class BulkRegistrationService {
                     BulkPatientPool template = nextUnusedPoolTemplate(
                         pool, takenPatientNames, usedNamesInBatch, minAge, maxAge, gender, rng
                     );
-                    String pmrn = patientService.generateNextPmrn(today);
+                    String pmrn = patientService.generateNextPmrn(targetDate);
                     Patient basePatient = buildPatientFromPool(
-                        template, pmrn, opid, today, patientType, specialization, doctor, unitName, feeType, caseType
+                        template, pmrn, opid, targetDateTime, patientType, specialization, doctor, unitName, feeType, caseType
                     );
                     targetPatient = patientRepository.save(basePatient);
                 }
@@ -331,7 +340,7 @@ public class BulkRegistrationService {
                 takenPatientNames.add(nameKey);
 
                 OpConsultation consultation = buildConsultation(
-                    targetPatient, opid, today, patientType, specialization, doctor, unitName, feeType, caseType, "OLD"
+                    targetPatient, opid, targetDateTime, patientType, specialization, doctor, unitName, feeType, caseType, "OLD"
                 );
                 OpConsultation savedConsultation = consultationRepository.save(consultation);
                 generatedRecords.add(ReportItemResponse.from(savedConsultation));
@@ -518,7 +527,7 @@ public class BulkRegistrationService {
         BulkPatientPool template,
         String pmrn,
         String opid,
-        LocalDate date,
+        LocalDateTime dateTime,
         String patientType,
         String specialization,
         String doctor,
@@ -529,7 +538,8 @@ public class BulkRegistrationService {
         Patient p = new Patient();
         p.setPmrn(pmrn);
         p.setOpid(opid);
-        p.setRegistrationDate(date);
+        p.setRegistrationDate(dateTime.toLocalDate());
+        p.setCreatedAt(dateTime);
         p.setTitle(template.getTitle());
         p.setFirstName(template.getFirstName());
         p.setMiddleName(template.getMiddleName());
@@ -577,7 +587,7 @@ public class BulkRegistrationService {
     private OpConsultation buildConsultation(
         Patient patient,
         String opid,
-        LocalDate date,
+        LocalDateTime dateTime,
         String patientType,
         String specialization,
         String doctor,
@@ -589,7 +599,8 @@ public class BulkRegistrationService {
         OpConsultation c = new OpConsultation();
         c.setPatient(patient);
         c.setOpid(opid);
-        c.setRegistrationDate(date);
+        c.setRegistrationDate(dateTime.toLocalDate());
+        c.setCreatedAt(dateTime);
         c.setPatientType(patientType);
         c.setSpecialization(specialization);
         c.setDoctor(doctor);

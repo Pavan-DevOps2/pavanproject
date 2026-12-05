@@ -202,7 +202,8 @@ public class BulkInvestigationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No eligible OP visits found for bulk investigation generation");
         }
 
-        LocalDate today = LocalDate.now();
+        LocalDateTime targetDateTime = request.entryDateTime() != null ? request.entryDateTime() : LocalDateTime.now();
+        LocalDate targetDate = targetDateTime.toLocalDate();
         List<LabOrderResponse> generatedOrders = new ArrayList<>();
         int billsCreated = 0;
         int testsReported = 0;
@@ -210,12 +211,13 @@ public class BulkInvestigationService {
         for (OpConsultation c : targets) {
             Patient p = c.getPatient();
             OpBill bill = new OpBill();
-            bill.setBillNo(opBillingService.nextBillNo(today));
+            bill.setBillNo(opBillingService.nextBillNo(targetDate));
             bill.setPatient(p);
             bill.setPmrn(p.getPmrn());
             bill.setConsultation(c);
             bill.setOpid(c.getOpid());
-            bill.setBillDate(today);
+            bill.setBillDate(targetDate);
+            bill.setCreatedAt(targetDateTime);
             bill.setGrossAmount(BigDecimal.ZERO);
             bill.setDiscountAmount(BigDecimal.ZERO);
             bill.setCharityAmount(BigDecimal.ZERO);
@@ -255,7 +257,8 @@ public class BulkInvestigationService {
                 savedBill.getBillNo(),
                 request.enteredBy(),
                 request.verifiedBy(),
-                distinctTestIds
+                distinctTestIds,
+                targetDateTime
             );
             generatedOrders.add(orderRes);
             testsReported += orderRes.tests().size();
@@ -309,7 +312,7 @@ public class BulkInvestigationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No eligible IP admissions found for bulk investigation generation");
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = request.entryDateTime() != null ? request.entryDateTime() : LocalDateTime.now();
         List<LabOrderResponse> generatedOrders = new ArrayList<>();
         int chargesCreated = 0;
         int testsReported = 0;
@@ -325,6 +328,7 @@ public class BulkInvestigationService {
                 charge.setIpid(adm.getIpid());
                 charge.setPatient(p);
                 charge.setChargeDate(now);
+                charge.setCreatedAt(now);
                 charge.setService(svc);
                 charge.setItemCode(svc != null ? svc.getCode() : test.getTestCode());
                 charge.setDescription(test.getTestName() + " (Bulk Free)");
@@ -353,7 +357,8 @@ public class BulkInvestigationService {
                 firstChargeId != null ? "CHG-" + firstChargeId : null,
                 request.enteredBy(),
                 request.verifiedBy(),
-                distinctTestIds
+                distinctTestIds,
+                now
             );
             generatedOrders.add(orderRes);
             testsReported += orderRes.tests().size();

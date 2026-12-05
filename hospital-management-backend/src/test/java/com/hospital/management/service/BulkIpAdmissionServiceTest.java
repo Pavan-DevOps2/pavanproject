@@ -209,4 +209,44 @@ class BulkIpAdmissionServiceTest {
         ));
         assertThrows(ResponseStatusException.class, () -> service.generate(req));
     }
+
+    @Test
+    void generateUsesCustomAdmitDateTimeWhenProvided() {
+        LocalDateTime customTime = LocalDateTime.of(2026, 12, 2, 11, 45);
+        OpConsultation bulkOp = bulkOp(31L, "Male", 40, "General Medicine");
+        bulkOp.setRegistrationDate(customTime.toLocalDate());
+
+        IpDepartment dept = new IpDepartment();
+        dept.setId(1L);
+        dept.setName("General Medicine");
+        dept.setActive(true);
+
+        IpWard maleWard = new IpWard();
+        maleWard.setWardName("MEDICINE MALE-U-1");
+        maleWard.setDepartmentName("General Medicine");
+        maleWard.setActive(true);
+
+        WardBed mb1 = availableBed(101L, "MEDICINE MALE-U-1", "MM1-01");
+
+        when(admissionRepository.findByStatus("ADMITTED")).thenReturn(List.of());
+        when(consultationRepository.findByDataSourceWithPatient("SYSTEM")).thenReturn(List.of(bulkOp));
+        when(wardRepository.findAllByOrderByWardNameAsc()).thenReturn(List.of(maleWard));
+        when(wardBedRepository.findAllByOrderByWardNameAscBedNumberAsc()).thenReturn(List.of(mb1));
+        when(ipAdmissionService.generateNextIpid(customTime.toLocalDate())).thenReturn("IP-202612020001");
+        when(admissionRepository.save(any(IpAdmission.class))).thenAnswer(inv -> {
+            IpAdmission a = inv.getArgument(0);
+            a.setId(500L);
+            return a;
+        });
+
+        BulkIpGenerationRequest req = new BulkIpGenerationRequest(
+            List.of(new BulkIpGenerationRequest.DepartmentGenderCount("General Medicine", 1, 0)),
+            customTime
+        );
+        BulkIpGenerationResponse res = service.generate(req);
+
+        assertEquals(1, res.totalAdmitted());
+        assertEquals(customTime, res.admittedPatients().get(0).admitDateTime());
+        assertEquals(customTime, res.admittedPatients().get(0).createdAt());
+    }
 }

@@ -23,6 +23,7 @@ import {
   updateLabParameterRange,
   updateLabTestParameter
 } from './api';
+import DateInput from './DateInput';
 import { extractErrorMessage } from './opUtils';
 
 const DATA_TYPES = ['NUMERIC', 'TEXT', 'BOOLEAN', 'DROPDOWN'];
@@ -614,18 +615,16 @@ export default function LabTestParameterMaster() {
               </div>
               <div className="field">
                 <label>Effective From</label>
-                <input
-                  type="date"
+                <DateInput
                   value={rangeForm.effectiveFrom}
-                  onChange={e => setRangeForm(f => ({ ...f, effectiveFrom: e.target.value }))}
+                  onChange={val => setRangeForm(f => ({ ...f, effectiveFrom: val }))}
                 />
               </div>
               <div className="field">
                 <label>Effective To</label>
-                <input
-                  type="date"
+                <DateInput
                   value={rangeForm.effectiveTo}
-                  onChange={e => setRangeForm(f => ({ ...f, effectiveTo: e.target.value }))}
+                  onChange={val => setRangeForm(f => ({ ...f, effectiveTo: val }))}
                 />
               </div>
               <div className="field">

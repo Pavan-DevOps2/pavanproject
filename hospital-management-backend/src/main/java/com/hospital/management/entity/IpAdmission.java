@@ -67,6 +67,13 @@ public class IpAdmission {
     private String heightCm;
     private String weightKg;
     private String maritalStatus;
+    @Column(length = 20)
+    private String aadharNumber;
+    @Column(length = 32)
+    private String abhaId;
+    private Boolean mlc = false;
+    @Column(length = 80)
+    private String mlcNumber;
 
     private String mobileNumber;
     private String emergencyContact;
@@ -184,6 +191,18 @@ public class IpAdmission {
 
     public String getMaritalStatus() { return maritalStatus; }
     public void setMaritalStatus(String maritalStatus) { this.maritalStatus = maritalStatus; }
+
+    public String getAadharNumber() { return aadharNumber; }
+    public void setAadharNumber(String aadharNumber) { this.aadharNumber = aadharNumber; }
+
+    public String getAbhaId() { return abhaId; }
+    public void setAbhaId(String abhaId) { this.abhaId = abhaId; }
+
+    public Boolean getMlc() { return mlc; }
+    public void setMlc(Boolean mlc) { this.mlc = mlc; }
+
+    public String getMlcNumber() { return mlcNumber; }
+    public void setMlcNumber(String mlcNumber) { this.mlcNumber = mlcNumber; }
 
     public String getMobileNumber() { return mobileNumber; }
     public void setMobileNumber(String mobileNumber) { this.mobileNumber = mobileNumber; }

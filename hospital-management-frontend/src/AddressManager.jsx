@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Edit3, MapPin, PlusCircle, Power, RotateCcw } from 'lucide-react';
 import {
   createAddress,
@@ -6,26 +6,41 @@ import {
   toggleAddressStatus,
   updateAddress
 } from './api';
+import CascadeField, { uniqueSorted } from './CascadeField';
 import { extractErrorMessage } from './opUtils';
 
 const emptyForm = {
-  locality: '',
-  village: '',
-  mandal: '',
-  district: '',
-  state: 'Telangana',
   country: 'India',
-  pin: '',
-  mobileNumber: ''
+  state: 'Telangana',
+  district: '',
+  mandal: '',
+  village: '',
+  pin: ''
 };
+
+const emptyCustomModes = {
+  country: false,
+  state: false,
+  district: false,
+  mandal: false,
+  village: false
+};
+
+const sameText = (a, b) =>
+  (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
 
 export default function AddressManager({ onChanged }) {
   const [addresses, setAddresses] = useState([]);
   const [form, setForm] = useState(emptyForm);
+  const [customModes, setCustomModes] = useState(emptyCustomModes);
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+
+  const [tableSearch, setTableSearch] = useState('');
+  const [filterDistrict, setFilterDistrict] = useState('');
+  const [filterMandal, setFilterMandal] = useState('');
 
   const loadAll = () => {
     getAddresses(true, true)
@@ -40,47 +55,134 @@ export default function AddressManager({ onChanged }) {
     loadAll();
   }, []);
 
-  const resetForm = () => {
-    setForm(emptyForm);
+  const masterPool = useMemo(() => addresses, [addresses]);
+
+  const countryOptions = useMemo(
+    () => uniqueSorted(masterPool.map(a => a.country)),
+    [masterPool]
+  );
+
+  const stateOptions = useMemo(() => {
+    const scoped = form.country
+      ? masterPool.filter(a => !a.country || sameText(a.country, form.country))
+      : masterPool;
+    return uniqueSorted(scoped.map(a => a.state));
+  }, [masterPool, form.country]);
+
+  const districtOptions = useMemo(() => {
+    const scoped = masterPool.filter(
+      a =>
+        (!form.country || !a.country || sameText(a.country, form.country)) &&
+        (!form.state || !a.state || sameText(a.state, form.state))
+    );
+    return uniqueSorted(scoped.map(a => a.district));
+  }, [masterPool, form.country, form.state]);
+
+  const mandalOptions = useMemo(() => {
+    const scoped = masterPool.filter(
+      a =>
+        (!form.country || !a.country || sameText(a.country, form.country)) &&
+        (!form.state || !a.state || sameText(a.state, form.state)) &&
+        (!form.district || sameText(a.district, form.district))
+    );
+    return uniqueSorted(scoped.map(a => a.mandal));
+  }, [masterPool, form.country, form.state, form.district]);
+
+  const villageOptions = useMemo(() => {
+    const scoped = masterPool.filter(
+      a =>
+        (!form.country || !a.country || sameText(a.country, form.country)) &&
+        (!form.state || !a.state || sameText(a.state, form.state)) &&
+        (!form.district || sameText(a.district, form.district)) &&
+        (!form.mandal || sameText(a.mandal, form.mandal))
+    );
+    return uniqueSorted(scoped.map(a => a.village));
+  }, [masterPool, form.country, form.state, form.district, form.mandal]);
+
+  const findSuggestedPin = (nextState) => {
+    const matches = masterPool.filter(
+      a =>
+        a.pin &&
+        (!nextState.country || !a.country || sameText(a.country, nextState.country)) &&
+        (!nextState.state || !a.state || sameText(a.state, nextState.state)) &&
+        (!nextState.district || sameText(a.district, nextState.district)) &&
+        (!nextState.mandal || sameText(a.mandal, nextState.mandal)) &&
+        (!nextState.village || sameText(a.village, nextState.village))
+    );
+    const pins = uniqueSorted(matches.map(m => m.pin));
+    return pins.length === 1 ? pins[0] : '';
+  };
+
+  const resetForm = (preserveHierarchy = false) => {
+    if (preserveHierarchy) {
+      setForm(prev => ({
+        ...emptyForm,
+        country: prev.country || countryOptions[0] || emptyForm.country,
+        state: prev.state || stateOptions[0] || emptyForm.state,
+        district: prev.district,
+        mandal: prev.mandal,
+        pin: findSuggestedPin({
+          country: prev.country,
+          state: prev.state,
+          district: prev.district,
+          mandal: prev.mandal,
+          village: ''
+        })
+      }));
+      setCustomModes({
+        country: false,
+        state: false,
+        district: false,
+        mandal: false,
+        village: false
+      });
+    } else {
+      setForm({
+        ...emptyForm,
+        country: countryOptions.includes('India') ? 'India' : countryOptions[0] || 'India',
+        state: stateOptions.includes('Telangana') ? 'Telangana' : stateOptions[0] || 'Telangana'
+      });
+      setCustomModes(emptyCustomModes);
+    }
     setEditingId(null);
   };
 
   const handleSubmit = async e => {
     e.preventDefault();
     if (
-      !form.locality.trim() &&
       !form.village.trim() &&
       !form.mandal.trim() &&
       !form.district.trim() &&
       !form.pin.trim()
     ) {
       setIsSuccess(false);
-      setNotice('Enter at least one of Locality, Village, Mandal, District, or Pin.');
+      setNotice('Enter at least one of Village, Mandal, District, or Pin.');
       return;
     }
     setBusy(true);
     setNotice('');
     try {
       const payload = {
-        locality: form.locality.trim() || null,
+        locality: null,
         village: form.village.trim() || null,
         mandal: form.mandal.trim() || null,
         district: form.district.trim() || null,
         state: form.state.trim() || null,
         country: form.country.trim() || null,
         pin: form.pin.trim() || null,
-        mobileNumber: form.mobileNumber.trim() || null
+        mobileNumber: null
       };
       if (editingId) {
         await updateAddress(editingId, payload);
         setIsSuccess(true);
         setNotice('Address updated in address table.');
+        resetForm(false);
       } else {
         await createAddress(payload);
         setIsSuccess(true);
-        setNotice('New address added to address table.');
+        setNotice('New address added. Parent Country/State/District/Mandal kept for quick next entry.');
+        resetForm(true);
       }
-      resetForm();
       loadAll();
       if (onChanged) onChanged();
     } catch (err) {
@@ -94,15 +196,14 @@ export default function AddressManager({ onChanged }) {
   const startEdit = addr => {
     setEditingId(addr.id);
     setForm({
-      locality: addr.locality || '',
-      village: addr.village || '',
-      mandal: addr.mandal || '',
-      district: addr.district || '',
-      state: addr.state || '',
       country: addr.country || '',
-      pin: addr.pin || '',
-      mobileNumber: addr.mobileNumber || ''
+      state: addr.state || '',
+      district: addr.district || '',
+      mandal: addr.mandal || '',
+      village: addr.village || '',
+      pin: addr.pin || ''
     });
+    setCustomModes(emptyCustomModes);
     setNotice('');
   };
 
@@ -119,6 +220,32 @@ export default function AddressManager({ onChanged }) {
     }
   };
 
+  const allTableDistricts = useMemo(
+    () => uniqueSorted(addresses.map(a => a.district)),
+    [addresses]
+  );
+
+  const allTableMandals = useMemo(() => {
+    const scoped = filterDistrict
+      ? addresses.filter(a => sameText(a.district, filterDistrict))
+      : addresses;
+    return uniqueSorted(scoped.map(a => a.mandal));
+  }, [addresses, filterDistrict]);
+
+  const filteredAddresses = useMemo(() => {
+    const q = tableSearch.trim().toLowerCase();
+    return addresses.filter(a => {
+      if (filterDistrict && !sameText(a.district, filterDistrict)) return false;
+      if (filterMandal && !sameText(a.mandal, filterMandal)) return false;
+      if (!q) return true;
+      const hay = [a.village, a.mandal, a.district, a.state, a.country, a.pin]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [addresses, filterDistrict, filterMandal, tableSearch]);
+
   return (
     <div className="old-reg-stack">
       <div className="card form-card">
@@ -129,8 +256,8 @@ export default function AddressManager({ onChanged }) {
           <div>
             <h2>{editingId ? 'Edit Address' : 'Add New Address'}</h2>
             <p>
-              Manage address master entries in the <code>address</code> table for quick selection
-              during patient registration.
+              Select existing Country → State → District → Mandal from dropdowns and add only the
+              new Village to prevent duplicate entries.
             </p>
           </div>
         </div>
@@ -139,54 +266,151 @@ export default function AddressManager({ onChanged }) {
 
         <form onSubmit={handleSubmit}>
           <div className="form-grid">
-            <div className="field">
-              <label>Locality</label>
-              <input
-                value={form.locality}
-                onChange={e => setForm(f => ({ ...f, locality: e.target.value }))}
-                placeholder="e.g. Madhapur"
-              />
-            </div>
-            <div className="field">
-              <label>Village</label>
-              <input
-                value={form.village}
-                onChange={e => setForm(f => ({ ...f, village: e.target.value }))}
-                placeholder="e.g. Madhapur"
-              />
-            </div>
-            <div className="field">
-              <label>Mandal</label>
-              <input
-                value={form.mandal}
-                onChange={e => setForm(f => ({ ...f, mandal: e.target.value }))}
-                placeholder="e.g. Serilingampally"
-              />
-            </div>
-            <div className="field">
-              <label>District</label>
-              <input
-                value={form.district}
-                onChange={e => setForm(f => ({ ...f, district: e.target.value }))}
-                placeholder="e.g. Rangareddy"
-              />
-            </div>
-            <div className="field">
-              <label>State</label>
-              <input
-                value={form.state}
-                onChange={e => setForm(f => ({ ...f, state: e.target.value }))}
-                placeholder="e.g. Telangana"
-              />
-            </div>
-            <div className="field">
-              <label>Country</label>
-              <input
-                value={form.country}
-                onChange={e => setForm(f => ({ ...f, country: e.target.value }))}
-                placeholder="e.g. India"
-              />
-            </div>
+            <CascadeField
+              label="Country"
+              value={form.country}
+              options={countryOptions}
+              isCustom={customModes.country}
+              placeholder="e.g. India"
+              onEnterCustomMode={() => {
+                setCustomModes(m => ({ ...m, country: true }));
+                setForm(f => ({
+                  ...f,
+                  country: '',
+                  state: '',
+                  district: '',
+                  mandal: '',
+                  village: '',
+                  pin: ''
+                }));
+              }}
+              onExitCustomMode={() => setCustomModes(m => ({ ...m, country: false }))}
+              onSelectExisting={val => {
+                setCustomModes(emptyCustomModes);
+                setForm(f => ({
+                  ...f,
+                  country: val,
+                  state: '',
+                  district: '',
+                  mandal: '',
+                  village: '',
+                  pin: ''
+                }));
+              }}
+              onCustomChange={val => setForm(f => ({ ...f, country: val }))}
+            />
+
+            <CascadeField
+              label="State"
+              value={form.state}
+              options={stateOptions}
+              isCustom={customModes.state}
+              placeholder="e.g. Telangana"
+              onEnterCustomMode={() => {
+                setCustomModes(m => ({ ...m, state: true }));
+                setForm(f => ({
+                  ...f,
+                  state: '',
+                  district: '',
+                  mandal: '',
+                  village: '',
+                  pin: ''
+                }));
+              }}
+              onExitCustomMode={() => setCustomModes(m => ({ ...m, state: false }))}
+              onSelectExisting={val => {
+                setCustomModes(m => ({
+                  ...m,
+                  state: false,
+                  district: false,
+                  mandal: false,
+                  village: false
+                }));
+                setForm(f => ({
+                  ...f,
+                  state: val,
+                  district: '',
+                  mandal: '',
+                  village: '',
+                  pin: ''
+                }));
+              }}
+              onCustomChange={val => setForm(f => ({ ...f, state: val }))}
+            />
+
+            <CascadeField
+              label="District"
+              value={form.district}
+              options={districtOptions}
+              isCustom={customModes.district}
+              placeholder="e.g. Rangareddy"
+              onEnterCustomMode={() => {
+                setCustomModes(m => ({ ...m, district: true }));
+                setForm(f => ({ ...f, district: '', mandal: '', village: '', pin: '' }));
+              }}
+              onExitCustomMode={() => setCustomModes(m => ({ ...m, district: false }))}
+              onSelectExisting={val => {
+                setCustomModes(m => ({
+                  ...m,
+                  district: false,
+                  mandal: false,
+                  village: false
+                }));
+                setForm(f => ({
+                  ...f,
+                  district: val,
+                  mandal: '',
+                  village: '',
+                  pin: ''
+                }));
+              }}
+              onCustomChange={val => setForm(f => ({ ...f, district: val }))}
+            />
+
+            <CascadeField
+              label="Mandal"
+              value={form.mandal}
+              options={mandalOptions}
+              isCustom={customModes.mandal}
+              placeholder="e.g. Serilingampally"
+              onEnterCustomMode={() => {
+                setCustomModes(m => ({ ...m, mandal: true }));
+                setForm(f => ({ ...f, mandal: '', village: '', pin: '' }));
+              }}
+              onExitCustomMode={() => setCustomModes(m => ({ ...m, mandal: false }))}
+              onSelectExisting={val => {
+                setCustomModes(m => ({ ...m, mandal: false, village: false }));
+                setForm(f => {
+                  const next = { ...f, mandal: val, village: '' };
+                  const suggestedPin = findSuggestedPin(next);
+                  return { ...next, pin: suggestedPin || '' };
+                });
+              }}
+              onCustomChange={val => setForm(f => ({ ...f, mandal: val }))}
+            />
+
+            <CascadeField
+              label="Village"
+              value={form.village}
+              options={villageOptions}
+              isCustom={customModes.village}
+              placeholder="e.g. Gopanpally"
+              onEnterCustomMode={() => {
+                setCustomModes(m => ({ ...m, village: true }));
+                setForm(f => ({ ...f, village: '' }));
+              }}
+              onExitCustomMode={() => setCustomModes(m => ({ ...m, village: false }))}
+              onSelectExisting={val => {
+                setCustomModes(m => ({ ...m, village: false }));
+                setForm(f => {
+                  const next = { ...f, village: val };
+                  const suggestedPin = findSuggestedPin(next);
+                  return { ...next, pin: suggestedPin || f.pin };
+                });
+              }}
+              onCustomChange={val => setForm(f => ({ ...f, village: val }))}
+            />
+
             <div className="field">
               <label>Pin</label>
               <input
@@ -195,22 +419,12 @@ export default function AddressManager({ onChanged }) {
                 placeholder="e.g. 500081"
               />
             </div>
-            <div className="field">
-              <label>Mobile Number</label>
-              <input
-                value={form.mobileNumber}
-                onChange={e => setForm(f => ({ ...f, mobileNumber: e.target.value }))}
-                placeholder="Optional contact number"
-              />
-            </div>
           </div>
 
           <div className="form-actions">
-            {editingId && (
-              <button type="button" className="btn light" onClick={resetForm}>
-                <RotateCcw size={16} /> Cancel edit
-              </button>
-            )}
+            <button type="button" className="btn light" onClick={() => resetForm(false)}>
+              <RotateCcw size={16} /> {editingId ? 'Cancel edit' : 'Reset'}
+            </button>
             <button type="submit" className="btn primary" disabled={busy}>
               <PlusCircle size={16} />{' '}
               {busy ? 'Saving...' : editingId ? 'Update Address' : 'Add Address'}
@@ -224,9 +438,44 @@ export default function AddressManager({ onChanged }) {
           <div className="section-icon">
             <MapPin size={18} />
           </div>
-          <div>
-            <h2>Address Records ({addresses.length})</h2>
-            <p>Active addresses are available to select in New Registration.</p>
+          <div className="section-heading-row">
+            <div>
+              <h2>Address Records ({filteredAddresses.length})</h2>
+              <p>Active addresses are available to select in New Registration.</p>
+            </div>
+            <div className="row-actions" style={{ flexWrap: 'wrap' }}>
+              <select
+                value={filterDistrict}
+                onChange={e => {
+                  setFilterDistrict(e.target.value);
+                  setFilterMandal('');
+                }}
+                style={{ maxWidth: 165 }}
+              >
+                <option value="">All Districts</option>
+                {allTableDistricts.map(d => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
+              <select
+                value={filterMandal}
+                onChange={e => setFilterMandal(e.target.value)}
+                style={{ maxWidth: 165 }}
+              >
+                <option value="">All Mandals</option>
+                {allTableMandals.map(m => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+              <div style={{ position: 'relative' }}>
+                <input
+                  value={tableSearch}
+                  onChange={e => setTableSearch(e.target.value)}
+                  placeholder="Search village, pin..."
+                  style={{ maxWidth: 185 }}
+                />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -235,28 +484,24 @@ export default function AddressManager({ onChanged }) {
             <thead>
               <tr>
                 <th>#</th>
-                <th>Locality</th>
                 <th>Village</th>
                 <th>Mandal</th>
                 <th>District</th>
                 <th>State / Country</th>
                 <th>Pin</th>
-                <th>Mobile Number</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {addresses.map((a, idx) => (
+              {filteredAddresses.map((a, idx) => (
                 <tr key={a.id}>
                   <td>{idx + 1}</td>
-                  <td>{a.locality || '—'}</td>
                   <td>{a.village || '—'}</td>
                   <td>{a.mandal || '—'}</td>
                   <td>{a.district || '—'}</td>
                   <td>{[a.state, a.country].filter(Boolean).join(', ') || '—'}</td>
                   <td>{a.pin || '—'}</td>
-                  <td>{a.mobileNumber || '—'}</td>
                   <td>
                     <span className={`badge ${a.active ? 'reg-new' : 'locked-badge'}`}>
                       {a.active ? 'Active' : 'Inactive'}
@@ -282,9 +527,9 @@ export default function AddressManager({ onChanged }) {
                   </td>
                 </tr>
               ))}
-              {addresses.length === 0 && (
+              {filteredAddresses.length === 0 && (
                 <tr>
-                  <td colSpan="10">No saved addresses yet. Add a new address above.</td>
+                  <td colSpan="8">No matching addresses found in address table.</td>
                 </tr>
               )}
             </tbody>

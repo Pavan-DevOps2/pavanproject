@@ -18,6 +18,7 @@ public record ServiceMasterResponse(
     BigDecimal ipSpecialRate,
     BigDecimal ipIcuRate,
     BigDecimal taxPercent,
+    String feeType,
     boolean active
 ) {
     public static ServiceMasterResponse from(ServiceMaster s) {
@@ -36,6 +37,7 @@ public record ServiceMasterResponse(
             s.getIpSpecialRate(),
             s.getIpIcuRate(),
             s.getTaxPercent(),
+            s.getFeeType() != null && !s.getFeeType().isBlank() ? s.getFeeType() : "Cash",
             s.isActive()
         );
     }

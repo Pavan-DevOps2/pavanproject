@@ -69,12 +69,17 @@ public class BulkIpAdmissionService {
 
     @Transactional(readOnly = true)
     public BulkIpSummaryResponse getSummary() {
-        return getSummary(true);
+        return getSummary(true, LocalDate.now());
     }
 
     @Transactional(readOnly = true)
     public BulkIpSummaryResponse getSummary(boolean todayOnly) {
-        List<OpConsultation> eligible = getEligibleBulkOpConsultations(todayOnly);
+        return getSummary(todayOnly, LocalDate.now());
+    }
+
+    @Transactional(readOnly = true)
+    public BulkIpSummaryResponse getSummary(boolean todayOnly, LocalDate targetDate) {
+        List<OpConsultation> eligible = getEligibleBulkOpConsultations(todayOnly, targetDate);
         long totalMale = eligible.stream().filter(c -> isGender(c.getPatient(), "Male")).count();
         long totalFemale = eligible.stream().filter(c -> isGender(c.getPatient(), "Female")).count();
 
@@ -139,7 +144,12 @@ public class BulkIpAdmissionService {
             );
         }
 
-        List<OpConsultation> eligible = new ArrayList<>(getEligibleBulkOpConsultations(todayOnly));
+        LocalDateTime targetDateTime = request.admitDateTime() != null
+            ? request.admitDateTime()
+            : LocalDateTime.now();
+        LocalDate targetDate = targetDateTime.toLocalDate();
+
+        List<OpConsultation> eligible = new ArrayList<>(getEligibleBulkOpConsultations(todayOnly, targetDate));
         Random rng = ThreadLocalRandom.current();
         Collections.shuffle(eligible, rng);
 
@@ -176,7 +186,6 @@ public class BulkIpAdmissionService {
         Set<Long> usedPatientIds = new HashSet<>();
         Set<Long> usedBedIds = new HashSet<>();
         List<IpAdmissionResponse> admittedList = new ArrayList<>(requestedTotal);
-        LocalDate today = LocalDate.now();
         int totalMale = 0;
         int totalFemale = 0;
 
@@ -205,7 +214,7 @@ public class BulkIpAdmissionService {
             }
 
             Patient patient = chosenOp.getPatient();
-            String ipid = ipAdmissionService.generateNextIpid(today);
+            String ipid = ipAdmissionService.generateNextIpid(targetDate);
             String doctor = dept.equalsIgnoreCase(chosenOp.getSpecialization()) && chosenOp.getDoctor() != null
                 ? chosenOp.getDoctor()
                 : pickDoctor(dept, rng);
@@ -215,7 +224,8 @@ public class BulkIpAdmissionService {
             admission.setPatient(patient);
             admission.setOpid(chosenOp.getOpid());
             admission.setPmrn(patient.getPmrn());
-            admission.setAdmitDateTime(LocalDateTime.now());
+            admission.setAdmitDateTime(targetDateTime);
+            admission.setCreatedAt(targetDateTime);
             admission.setStatus("ADMITTED");
             admission.setDataSource("SYSTEM");
             admission.setUnitName(chosenOp.getUnitName() != null ? chosenOp.getUnitName() : "Unit 1");
@@ -266,16 +276,16 @@ public class BulkIpAdmissionService {
         );
     }
 
-    private List<OpConsultation> getEligibleBulkOpConsultations(boolean todayOnly) {
+    private List<OpConsultation> getEligibleBulkOpConsultations(boolean todayOnly, LocalDate targetDate) {
         Set<Long> activeAdmittedPatientIds = new HashSet<>();
         for (IpAdmission active : admissionRepository.findByStatus("ADMITTED")) {
             activeAdmittedPatientIds.add(active.getPatient().getId());
         }
 
-        LocalDate today = LocalDate.now();
+        LocalDate filterDate = targetDate != null ? targetDate : LocalDate.now();
         Map<Long, OpConsultation> latestByPatient = new LinkedHashMap<>();
         for (OpConsultation c : consultationRepository.findByDataSourceWithPatient("SYSTEM")) {
-            if (todayOnly && !today.equals(c.getRegistrationDate())) {
+            if (todayOnly && !filterDate.equals(c.getRegistrationDate())) {
                 continue;
             }
             Long patientId = c.getPatient().getId();

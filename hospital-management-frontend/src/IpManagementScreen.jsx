@@ -6,15 +6,12 @@ import {
   Layers,
   PlusCircle,
   Power,
-  RotateCcw,
-  Trash2
+  RotateCcw
 } from 'lucide-react';
 import {
   createIpBed,
   createIpDepartment,
   createIpWard,
-  deleteIpBed,
-  deleteIpWard,
   getIpManagementOverview,
   toggleIpBedStatus,
   toggleIpDepartmentStatus,
@@ -23,6 +20,7 @@ import {
   updateIpDepartment,
   updateIpWard
 } from './api';
+import CascadeField, { uniqueSorted } from './CascadeField';
 import { extractErrorMessage } from './opUtils';
 
 const BED_TYPES = ['GENERAL BED', 'SEMI-PRIVATE', 'PRIVATE', 'ICU', 'NICU'];
@@ -42,6 +40,13 @@ export default function IpManagementScreen() {
 
   const [bedForm, setBedForm] = useState({ wardName: '', bedNumber: '', bedType: 'GENERAL BED' });
   const [editingBedId, setEditingBedId] = useState(null);
+
+  const [customModes, setCustomModes] = useState({
+    deptName: false,
+    wardName: false,
+    floor: false,
+    bedNumber: false
+  });
 
   const [bedWardFilter, setBedWardFilter] = useState('');
 
@@ -82,6 +87,38 @@ export default function IpManagementScreen() {
     [overview.wards]
   );
 
+  const departmentOptions = useMemo(
+    () => uniqueSorted((overview.departments || []).map(d => d.name)),
+    [overview.departments]
+  );
+
+  const wardOptionsForDept = useMemo(() => {
+    const scoped = wardForm.departmentName
+      ? (overview.wards || []).filter(w => w.departmentName === wardForm.departmentName)
+      : overview.wards || [];
+    return uniqueSorted(scoped.map(w => w.wardName));
+  }, [overview.wards, wardForm.departmentName]);
+
+  const floorOptions = useMemo(
+    () =>
+      uniqueSorted([
+        'Ground',
+        '1st Floor',
+        '2nd Floor',
+        '3rd Floor',
+        '4th Floor',
+        ...(overview.wards || []).map(w => w.floor)
+      ]),
+    [overview.wards]
+  );
+
+  const bedOptionsForWard = useMemo(() => {
+    const scoped = bedForm.wardName
+      ? (overview.beds || []).filter(b => b.wardName === bedForm.wardName)
+      : overview.beds || [];
+    return uniqueSorted(scoped.map(b => b.bedNumber));
+  }, [overview.beds, bedForm.wardName]);
+
   const bedCountsByWard = useMemo(() => {
     const map = {};
     for (const b of overview.beds || []) {
@@ -98,6 +135,7 @@ export default function IpManagementScreen() {
   const resetDeptEdit = () => {
     setEditingDeptId(null);
     setDeptForm({ name: '', code: '' });
+    setCustomModes(m => ({ ...m, deptName: false }));
   };
 
   const resetWardEdit = () => {
@@ -107,6 +145,7 @@ export default function IpManagementScreen() {
       wardName: '',
       floor: 'Ground'
     });
+    setCustomModes(m => ({ ...m, wardName: false, floor: false }));
   };
 
   const resetBedEdit = () => {
@@ -116,6 +155,7 @@ export default function IpManagementScreen() {
       bedNumber: '',
       bedType: 'GENERAL BED'
     });
+    setCustomModes(m => ({ ...m, bedNumber: false }));
   };
 
   const handleSaveDepartment = async e => {
@@ -150,6 +190,7 @@ export default function IpManagementScreen() {
   const startEditDepartment = dept => {
     setEditingDeptId(dept.id);
     setDeptForm({ name: dept.name || '', code: dept.code || '' });
+    setCustomModes(m => ({ ...m, deptName: false }));
     setNotice('');
   };
 
@@ -202,6 +243,7 @@ export default function IpManagementScreen() {
       wardName: ward.wardName || '',
       floor: ward.floor || ''
     });
+    setCustomModes(m => ({ ...m, wardName: false, floor: true }));
     setNotice('');
   };
 
@@ -254,6 +296,7 @@ export default function IpManagementScreen() {
       bedNumber: bed.bedNumber || '',
       bedType: bed.bedType || 'GENERAL BED'
     });
+    setCustomModes(m => ({ ...m, bedNumber: false }));
     setNotice('');
   };
 
@@ -266,32 +309,6 @@ export default function IpManagementScreen() {
     } catch (err) {
       setIsSuccess(false);
       setNotice(extractErrorMessage(err, 'Unable to update bed status.'));
-    }
-  };
-
-  const handleDeleteWard = async ward => {
-    try {
-      await deleteIpWard(ward.id);
-      if (editingWardId === ward.id) resetWardEdit();
-      setIsSuccess(true);
-      setNotice(`Ward "${ward.wardName}" removed.`);
-      loadOverview();
-    } catch (err) {
-      setIsSuccess(false);
-      setNotice(extractErrorMessage(err, 'Unable to delete ward.'));
-    }
-  };
-
-  const handleDeleteBed = async bed => {
-    try {
-      await deleteIpBed(bed.id);
-      if (editingBedId === bed.id) resetBedEdit();
-      setIsSuccess(true);
-      setNotice(`Bed "${bed.bedNumber}" removed.`);
-      loadOverview();
-    } catch (err) {
-      setIsSuccess(false);
-      setNotice(extractErrorMessage(err, 'Unable to delete bed.'));
     }
   };
 
@@ -366,15 +383,43 @@ export default function IpManagementScreen() {
         {section === 'department' && (
           <form onSubmit={handleSaveDepartment}>
             <div className="form-grid">
-              <div className="field">
-                <label>Department Name<b> *</b></label>
-                <input
-                  value={deptForm.name}
-                  onChange={e => setDeptForm(f => ({ ...f, name: e.target.value }))}
-                  placeholder="e.g. Neurology"
+              {editingDeptId ? (
+                <div className="field">
+                  <label>Department Name<b> *</b></label>
+                  <input
+                    required
+                    value={deptForm.name}
+                    onChange={e => setDeptForm(f => ({ ...f, name: e.target.value }))}
+                    placeholder="e.g. Neurology"
+                  />
+                </div>
+              ) : (
+                <CascadeField
+                  label="Department Name"
                   required
+                  newActionLabel="+ New Department"
+                  value={deptForm.name}
+                  options={departmentOptions}
+                  isCustom={customModes.deptName}
+                  placeholder="e.g. Neurology"
+                  onEnterCustomMode={() => {
+                    setEditingDeptId(null);
+                    setCustomModes(m => ({ ...m, deptName: true }));
+                    setDeptForm({ name: '', code: '' });
+                  }}
+                  onExitCustomMode={() => {
+                    setEditingDeptId(null);
+                    setCustomModes(m => ({ ...m, deptName: false }));
+                    setDeptForm({ name: '', code: '' });
+                  }}
+                  onSelectExisting={val => {
+                    setEditingDeptId(null);
+                    setCustomModes(m => ({ ...m, deptName: false }));
+                    setDeptForm(f => ({ ...f, name: val }));
+                  }}
+                  onCustomChange={val => setDeptForm(f => ({ ...f, name: val }))}
                 />
-              </div>
+              )}
               <div className="field">
                 <label>Department Code</label>
                 <input
@@ -413,30 +458,73 @@ export default function IpManagementScreen() {
                   required
                 >
                   <option value="">Select Department</option>
-                  {activeDepartments.map(d => (
-                    <option key={d.id} value={d.name}>
-                      {d.name}
-                    </option>
-                  ))}
+                  {(overview.departments || [])
+                    .filter(d => d.active || d.name === wardForm.departmentName)
+                    .map(d => (
+                      <option key={d.id} value={d.name}>
+                        {d.name}
+                      </option>
+                    ))}
                 </select>
               </div>
-              <div className="field">
-                <label>Ward Name<b> *</b></label>
-                <input
-                  value={wardForm.wardName}
-                  onChange={e => setWardForm(f => ({ ...f, wardName: e.target.value }))}
-                  placeholder="e.g. NEURO-WARD-1"
+              {editingWardId ? (
+                <div className="field">
+                  <label>Ward Name<b> *</b></label>
+                  <input
+                    required
+                    value={wardForm.wardName}
+                    onChange={e => setWardForm(f => ({ ...f, wardName: e.target.value }))}
+                    placeholder="e.g. NEURO-WARD-1"
+                  />
+                </div>
+              ) : (
+                <CascadeField
+                  label="Ward Name"
                   required
+                  newActionLabel="+ New Ward"
+                  value={wardForm.wardName}
+                  options={wardOptionsForDept}
+                  isCustom={customModes.wardName}
+                  placeholder="e.g. NEURO-WARD-1"
+                  onEnterCustomMode={() => {
+                    setEditingWardId(null);
+                    setCustomModes(m => ({ ...m, wardName: true }));
+                    setWardForm(f => ({ ...f, wardName: '' }));
+                  }}
+                  onExitCustomMode={() => {
+                    setEditingWardId(null);
+                    setCustomModes(m => ({ ...m, wardName: false }));
+                    setWardForm(f => ({ ...f, wardName: '' }));
+                  }}
+                  onSelectExisting={val => {
+                    setEditingWardId(null);
+                    setCustomModes(m => ({ ...m, wardName: false }));
+                    setWardForm(f => ({ ...f, wardName: val }));
+                  }}
+                  onCustomChange={val => setWardForm(f => ({ ...f, wardName: val }))}
                 />
-              </div>
-              <div className="field">
-                <label>Floor</label>
-                <input
-                  value={wardForm.floor}
-                  onChange={e => setWardForm(f => ({ ...f, floor: e.target.value }))}
-                  placeholder="e.g. 2nd Floor"
-                />
-              </div>
+              )}
+              <CascadeField
+                label="Floor"
+                newActionLabel="+ New Floor"
+                value={wardForm.floor}
+                options={floorOptions}
+                isCustom={customModes.floor}
+                placeholder="e.g. 2nd Floor"
+                onEnterCustomMode={() => {
+                  setCustomModes(m => ({ ...m, floor: true }));
+                  setWardForm(f => ({ ...f, floor: '' }));
+                }}
+                onExitCustomMode={() => {
+                  setCustomModes(m => ({ ...m, floor: false }));
+                  setWardForm(f => ({ ...f, floor: 'Ground' }));
+                }}
+                onSelectExisting={val => {
+                  setCustomModes(m => ({ ...m, floor: false }));
+                  setWardForm(f => ({ ...f, floor: val }));
+                }}
+                onCustomChange={val => setWardForm(f => ({ ...f, floor: val }))}
+              />
             </div>
             <div className="form-actions">
               {editingWardId && (
@@ -472,15 +560,43 @@ export default function IpManagementScreen() {
                     ))}
                 </select>
               </div>
-              <div className="field">
-                <label>Bed Number<b> *</b></label>
-                <input
-                  value={bedForm.bedNumber}
-                  onChange={e => setBedForm(f => ({ ...f, bedNumber: e.target.value }))}
-                  placeholder="e.g. NW1-01"
+              {editingBedId ? (
+                <div className="field">
+                  <label>Bed Number<b> *</b></label>
+                  <input
+                    required
+                    value={bedForm.bedNumber}
+                    onChange={e => setBedForm(f => ({ ...f, bedNumber: e.target.value }))}
+                    placeholder="e.g. NW1-01"
+                  />
+                </div>
+              ) : (
+                <CascadeField
+                  label="Bed Number"
                   required
+                  newActionLabel="+ New Bed"
+                  value={bedForm.bedNumber}
+                  options={bedOptionsForWard}
+                  isCustom={customModes.bedNumber}
+                  placeholder="e.g. NW1-01"
+                  onEnterCustomMode={() => {
+                    setEditingBedId(null);
+                    setCustomModes(m => ({ ...m, bedNumber: true }));
+                    setBedForm(f => ({ ...f, bedNumber: '' }));
+                  }}
+                  onExitCustomMode={() => {
+                    setEditingBedId(null);
+                    setCustomModes(m => ({ ...m, bedNumber: false }));
+                    setBedForm(f => ({ ...f, bedNumber: '' }));
+                  }}
+                  onSelectExisting={val => {
+                    setEditingBedId(null);
+                    setCustomModes(m => ({ ...m, bedNumber: false }));
+                    setBedForm(f => ({ ...f, bedNumber: val }));
+                  }}
+                  onCustomChange={val => setBedForm(f => ({ ...f, bedNumber: val }))}
                 />
-              </div>
+              )}
               <div className="field">
                 <label>Bed Type<b> *</b></label>
                 <select
@@ -632,14 +748,6 @@ export default function IpManagementScreen() {
                           >
                             <Power size={14} /> {w.active ? 'Disable' : 'Enable'}
                           </button>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            onClick={() => handleDeleteWard(w)}
-                            title="Delete ward"
-                          >
-                            <Trash2 size={15} />
-                          </button>
                         </div>
                       </td>
                     </tr>
@@ -727,14 +835,6 @@ export default function IpManagementScreen() {
                               disabled={isOccupied}
                             >
                               <Power size={14} /> {isDisabled ? 'Enable' : 'Disable'}
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              onClick={() => handleDeleteBed(b)}
-                              title="Delete bed"
-                            >
-                              <Trash2 size={15} />
                             </button>
                           </div>
                         </td>

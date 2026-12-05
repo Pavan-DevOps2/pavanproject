@@ -5,6 +5,7 @@ import com.hospital.management.dto.ConsultationResponse;
 import com.hospital.management.dto.OldRegistrationResponse;
 import com.hospital.management.dto.PatientRequest;
 import com.hospital.management.dto.PatientResponse;
+import com.hospital.management.dto.PatientUpdateRequest;
 import com.hospital.management.entity.Address;
 import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.OpDepartment;
@@ -132,7 +133,7 @@ public class PatientService {
         p.setSpecialization(opDepartment.getName());
         p.setDoctor(r.doctor().trim());
         p.setUnitName(r.unitName().trim());
-        p.setFeeType(trimToNull(r.feeType()));
+        p.setFeeType(trimToNull(r.feeType()) != null ? r.feeType().trim() : "Cash");
         p.setConsultationFee(fees.consultationFee());
         p.setCharity(fees.charity());
         p.setNetAmount(fees.netAmount());
@@ -171,6 +172,12 @@ public class PatientService {
         p.setCountry(country);
         p.setAddressRecord(addressRecord);
         p.setRemarks(trimToNull(r.remarks()));
+        p.setAadharNumber(trimToNull(r.aadharNumber()));
+        p.setAbhaId(trimToNull(r.abhaId()));
+        p.setMaritalStatus(trimToNull(r.maritalStatus()));
+        boolean isMlc = Boolean.TRUE.equals(r.mlc());
+        p.setMlc(isMlc);
+        p.setMlcNumber(isMlc ? trimToNull(r.mlcNumber()) : null);
         p.setDataSource("ACTUAL");
         Patient savedPatient = repository.save(p);
 
@@ -215,7 +222,7 @@ public class PatientService {
         consultation.setSpecialization(opDepartment.getName());
         consultation.setDoctor(r.doctor().trim());
         consultation.setUnitName(r.unitName().trim());
-        consultation.setFeeType(trimToNull(r.feeType()));
+        consultation.setFeeType(trimToNull(r.feeType()) != null ? r.feeType().trim() : "Cash");
         consultation.setConsultationFee(fees.consultationFee());
         consultation.setCharity(fees.charity());
         consultation.setNetAmount(fees.netAmount());
@@ -234,6 +241,79 @@ public class PatientService {
             ConsultationResponse.from(saved),
             PatientResponse.from(patient, allConsultations)
         );
+    }
+
+    @Transactional
+    public synchronized PatientResponse updatePatient(Long id, PatientUpdateRequest r) {
+        Patient p = repository.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
+        if (r.dateOfBirth() != null && r.dateOfBirth().isAfter(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date of birth cannot be in the future");
+        }
+        String ageUnit = normalizeAgeUnit(r.ageUnit());
+        validateAgeValue(r.age(), ageUnit);
+
+        p.setTitle(r.title());
+        p.setFirstName(r.firstName().trim());
+        p.setMiddleName(trimToNull(r.middleName()));
+        p.setLastName(r.lastName().trim());
+        p.setAge(r.age());
+        p.setAgeUnit(ageUnit);
+        p.setGender(r.gender());
+        p.setDateOfBirth(r.dateOfBirth());
+        p.setPatientType(r.patientType().trim());
+        p.setFatherName(trimToNull(r.fatherName()));
+        p.setMotherName(trimToNull(r.motherName()));
+
+        String locality = trimToNull(r.locality()) != null ? trimToNull(r.locality()) : trimToNull(r.area());
+        String village = trimToNull(r.village());
+        String mandal = trimToNull(r.mandal());
+        String district = trimToNull(r.district()) != null ? trimToNull(r.district()) : trimToNull(r.city());
+        String city = trimToNull(r.city()) != null ? trimToNull(r.city()) : district;
+        String state = trimToNull(r.state());
+        String country = trimToNull(r.country());
+        String pin = trimToNull(r.pin());
+        String mobile = trimToNull(r.mobileNumber());
+        String addressLine = r.address().trim();
+
+        Address addressRecord = p.getAddressRecord();
+        if (addressRecord == null) {
+            addressRecord = new Address();
+            addressRecord.setPmrn(p.getPmrn());
+        }
+        addressRecord.setAddressLine(addressLine);
+        addressRecord.setLocality(locality);
+        addressRecord.setVillage(village);
+        addressRecord.setMandal(mandal);
+        addressRecord.setDistrict(district);
+        addressRecord.setState(state);
+        addressRecord.setCountry(country);
+        addressRecord.setPin(pin);
+        addressRecord.setMobileNumber(mobile);
+
+        p.setMobileNumber(mobile);
+        p.setReligion(trimToNull(r.religion()));
+        p.setAddress(addressLine);
+        p.setArea(locality);
+        p.setCity(city);
+        p.setState(state);
+        p.setCountry(country);
+        p.setAddressRecord(addressRecord);
+        p.setRemarks(trimToNull(r.remarks()));
+        p.setAadharNumber(trimToNull(r.aadharNumber()));
+        p.setAbhaId(trimToNull(r.abhaId()));
+        p.setMaritalStatus(trimToNull(r.maritalStatus()));
+        boolean isMlc = Boolean.TRUE.equals(r.mlc());
+        p.setMlc(isMlc);
+        p.setMlcNumber(isMlc ? trimToNull(r.mlcNumber()) : null);
+
+        Patient saved = repository.save(p);
+        List<ConsultationResponse> consultations = consultationRepository
+            .findByPatientIdOrderByCreatedAtDescIdDesc(saved.getId())
+            .stream()
+            .map(ConsultationResponse::from)
+            .toList();
+        return PatientResponse.from(saved, consultations);
     }
 
     @Transactional(readOnly = true)
@@ -277,7 +357,7 @@ public class PatientService {
     }
 
     public synchronized String generateNextPmrn(LocalDate date) {
-        String prefix = "PMRN-" + date.format(DATE);
+        String prefix = date.format(DATE);
         long serial = Math.max(
             repository.countByRegistrationDate(date),
             extractSuffix(repository.findMaxPmrnByPrefix(prefix), prefix)
@@ -291,7 +371,7 @@ public class PatientService {
     }
 
     public synchronized String generateNextOpid(LocalDate date) {
-        String prefix = "OP-" + date.format(DATE);
+        String prefix = date.format(DATE);
         long maxFromConsultations = extractSuffix(consultationRepository.findMaxOpidByPrefix(prefix), prefix);
         long maxFromPatients = extractSuffix(repository.findMaxOpidByPrefix(prefix), prefix);
         long serial = Math.max(maxFromConsultations, maxFromPatients) + 1;
@@ -383,13 +463,13 @@ public class PatientService {
         BigDecimal fee = (rawFee != null ? rawFee : BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
         BigDecimal charity = (rawCharity != null ? rawCharity : BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
         if (fee.compareTo(BigDecimal.ZERO) < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Con. fee cannot be negative");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fee cannot be negative");
         }
         if (charity.compareTo(BigDecimal.ZERO) < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Charity cannot be negative");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Discount cannot be negative");
         }
         if (charity.compareTo(fee) > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Charity cannot exceed Con. fee");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Discount cannot exceed Fee");
         }
         return new FeeAmounts(fee, charity, fee.subtract(charity));
     }

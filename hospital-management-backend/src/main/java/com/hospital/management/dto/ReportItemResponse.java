@@ -42,6 +42,11 @@ public record ReportItemResponse(
     String state,
     String country,
     String pin,
+    String aadharNumber,
+    String abhaId,
+    String maritalStatus,
+    boolean mlc,
+    String mlcNumber,
     LocalDateTime createdAt
 ) {
     public static ReportItemResponse from(OpConsultation c) {
@@ -102,6 +107,11 @@ public record ReportItemResponse(
             state,
             country,
             pin,
+            p.getAadharNumber(),
+            p.getAbhaId(),
+            p.getMaritalStatus(),
+            Boolean.TRUE.equals(p.getMlc()),
+            p.getMlcNumber(),
             c.getCreatedAt()
         );
     }

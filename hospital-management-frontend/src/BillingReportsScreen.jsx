@@ -26,7 +26,9 @@ import {
   getOpDepartments,
   getOpDoctorSchedules
 } from './api';
+import { useAuth } from './AuthContext';
 import AddressFilterInput from './AddressFilterInput';
+import DateInput from './DateInput';
 import PaginationBar from './PaginationBar';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportTablePdf } from './pdfReportUtils';
@@ -35,6 +37,7 @@ import {
   collectUnitOptions,
   extractErrorMessage,
   feeTypes,
+  formatIsoToDdMmYyyy,
   formatMoney,
   getTodayIso,
   patientTypes
@@ -220,6 +223,8 @@ function downloadCsv(headers, rows, filename) {
 }
 
 export default function BillingReportsScreen({ scope = 'OP' }) {
+  const { hasPermission } = useAuth();
+  const canSelectSource = hasPermission('REPORT_PATIENT_SOURCE');
   const [sourceFilter, setSourceFilter] = useState('ALL');
   const [viewMode, setViewMode] = useState('BOTH'); // BOTH | SUMMARY | DETAIL
   const [opDetailMode, setOpDetailMode] = useState('ITEMS'); // ITEMS | BILLS
@@ -347,7 +352,8 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
     setLoading(true);
     setNotice('');
     try {
-      const params = { dataSource: nextSource || 'ALL' };
+      const resolvedSource = canSelectSource ? nextSource || 'ALL' : 'ALL';
+      const params = { dataSource: resolvedSource };
       Object.entries(nextFilters).forEach(([k, v]) => {
         if (typeof v === 'boolean') {
           if (v) params[k] = true;
@@ -376,7 +382,15 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
     runReport(sourceFilter, filters);
   }, [scope]);
 
+  useEffect(() => {
+    if (!canSelectSource && sourceFilter !== 'ALL') {
+      setSourceFilter('ALL');
+      runReport('ALL', filters);
+    }
+  }, [canSelectSource]);
+
   const handleSourceSelect = nextSource => {
+    if (!canSelectSource) return;
     setSourceFilter(nextSource);
     runReport(nextSource, filters);
   };
@@ -440,8 +454,12 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
 
   const buildFilterSummaryText = () => {
     const parts = [];
-    if (sourceFilter && sourceFilter !== 'ALL') parts.push(`Source: ${sourceFilter}`);
-    if (filters.fromDate || filters.toDate) parts.push(`Date: ${filters.fromDate || 'Start'} to ${filters.toDate || 'Today'}`);
+    if (canSelectSource && sourceFilter && sourceFilter !== 'ALL') parts.push(`Source: ${sourceFilter}`);
+    if (filters.fromDate || filters.toDate) {
+      parts.push(
+        `Date: ${formatIsoToDdMmYyyy(filters.fromDate) || 'Start'} to ${formatIsoToDdMmYyyy(filters.toDate) || 'Today'}`
+      );
+    }
     if (filters.specialization) parts.push(`Specialization: ${filters.specialization}`);
     if (filters.doctor) parts.push(`Doctor: ${filters.doctor}`);
     if (filters.patientType) parts.push(`Patient Type: ${filters.patientType}`);
@@ -683,37 +701,41 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
       <div className="card form-card">
         {notice && <div className="notice">{notice}</div>}
 
-        <div className="section-title">
-          <div className="section-icon">
-            <Database size={18} />
-          </div>
-          <div>
-            <h2>Patient List Source</h2>
-            <p>View all billed records together, or separate Actual Patients and System Generated patients.</p>
-          </div>
-        </div>
+        {canSelectSource && (
+          <>
+            <div className="section-title">
+              <div className="section-icon">
+                <Database size={18} />
+              </div>
+              <div>
+                <h2>Patient List Source</h2>
+                <p>View all billed records together, or separate Actual Patients and System Generated patients.</p>
+              </div>
+            </div>
 
-        <div className="source-modes">
-          {SOURCE_OPTIONS.map(opt => {
-            const Icon = opt.icon;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                className={`report-mode-card ${sourceFilter === opt.id ? 'active' : ''}`}
-                onClick={() => handleSourceSelect(opt.id)}
-              >
-                <div className="report-mode-icon">
-                  <Icon size={18} />
-                </div>
-                <div>
-                  <strong>{opt.title}</strong>
-                  <small>{opt.subtitle}</small>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+            <div className="source-modes">
+              {SOURCE_OPTIONS.map(opt => {
+                const Icon = opt.icon;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`report-mode-card ${sourceFilter === opt.id ? 'active' : ''}`}
+                    onClick={() => handleSourceSelect(opt.id)}
+                  >
+                    <div className="report-mode-icon">
+                      <Icon size={18} />
+                    </div>
+                    <div>
+                      <strong>{opt.title}</strong>
+                      <small>{opt.subtitle}</small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
 
         <form
           onSubmit={e => {
@@ -774,12 +796,12 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
 
           <div className="form-grid report-filter-grid">
             <div className="field">
-              <label>From date</label>
-              <input type="date" value={filters.fromDate} onChange={e => updateFilter('fromDate', e.target.value)} />
+              <label>Date From</label>
+              <DateInput value={filters.fromDate} onChange={val => updateFilter('fromDate', val)} />
             </div>
             <div className="field">
-              <label>To date</label>
-              <input type="date" value={filters.toDate} onChange={e => updateFilter('toDate', e.target.value)} />
+              <label>Date To</label>
+              <DateInput value={filters.toDate} onChange={val => updateFilter('toDate', val)} />
             </div>
 
             <div className="field">

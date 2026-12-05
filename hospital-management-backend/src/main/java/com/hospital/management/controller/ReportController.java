@@ -1,6 +1,7 @@
 package com.hospital.management.controller;
 
 import com.hospital.management.dto.RegistrationReportResponse;
+import com.hospital.management.security.SecurityUtils;
 import com.hospital.management.service.ReportService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -34,7 +35,7 @@ public class ReportController {
         @RequestParam(defaultValue = "specialization") String groupBy
     ) {
         return reportService.getRegistrationReport(
-            type, source, fromDate, toDate, specialization, doctor, patientType, unitName, feeType, caseType, address, groupBy
+            type, SecurityUtils.resolveReportSource(source), fromDate, toDate, specialization, doctor, patientType, unitName, feeType, caseType, address, groupBy
         );
     }
 }

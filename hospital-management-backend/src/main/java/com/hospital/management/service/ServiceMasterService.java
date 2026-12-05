@@ -10,24 +10,31 @@ import com.hospital.management.entity.ServiceMaster;
 import com.hospital.management.repository.LabTestRepository;
 import com.hospital.management.repository.ServiceCategoryRepository;
 import com.hospital.management.repository.ServiceMasterRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ServiceMasterService {
     private final ServiceCategoryRepository categoryRepository;
     private final ServiceMasterRepository serviceRepository;
     private final LabTestRepository labTestRepository;
+    private JdbcTemplate jdbcTemplate;
 
     public ServiceMasterService(
         ServiceCategoryRepository categoryRepository,
@@ -37,6 +44,39 @@ public class ServiceMasterService {
         this.categoryRepository = categoryRepository;
         this.serviceRepository = serviceRepository;
         this.labTestRepository = labTestRepository;
+    }
+
+    @Autowired(required = false)
+    public void setJdbcTemplate(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void backfillDefaultFeeType() {
+        if (jdbcTemplate == null) return;
+        try {
+            jdbcTemplate.update(
+                "UPDATE service_master SET fee_type = 'Cash' WHERE fee_type IS NULL OR TRIM(fee_type) = ''"
+            );
+        } catch (Exception ignored) {
+            // Safe fallback on non-MySQL or unit-test environments
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> listFeeTypes() {
+        Map<String, String> seen = new LinkedHashMap<>();
+        for (String d : List.of("Cash", "Credit", "Insurance", "Free")) {
+            seen.putIfAbsent(d.toLowerCase(), d);
+        }
+        for (String existing : serviceRepository.findDistinctFeeTypes()) {
+            String trimmed = trimToNull(existing);
+            if (trimmed != null) {
+                seen.putIfAbsent(trimmed.toLowerCase(), trimmed);
+            }
+        }
+        return List.copyOf(seen.values());
     }
 
     @Transactional(readOnly = true)
@@ -50,6 +90,7 @@ public class ServiceMasterService {
     public LabPageResponse<ServiceMasterResponse> listServices(
         String search,
         Long categoryId,
+        String feeType,
         Boolean active,
         int page,
         int size
@@ -59,7 +100,13 @@ public class ServiceMasterService {
             Math.min(Math.max(1, size), 300),
             Sort.by(Sort.Order.asc("code"), Sort.Order.asc("name"))
         );
-        Page<ServiceMaster> result = serviceRepository.search(trimToNull(search), categoryId, active, pageable);
+        Page<ServiceMaster> result = serviceRepository.search(
+            trimToNull(search),
+            categoryId,
+            trimToNull(feeType),
+            active,
+            pageable
+        );
         return LabPageResponse.from(result, ServiceMasterResponse::from);
     }
 
@@ -125,6 +172,7 @@ public class ServiceMasterService {
             s.setIpSpecialRate(base.multiply(new BigDecimal("1.15")).setScale(2, RoundingMode.HALF_UP));
             s.setIpIcuRate(base.multiply(new BigDecimal("1.30")).setScale(2, RoundingMode.HALF_UP));
             s.setTaxPercent(BigDecimal.ZERO);
+            s.setFeeType("Cash");
             s.setActive(test.isActive());
             serviceRepository.save(s);
             created++;
@@ -149,6 +197,7 @@ public class ServiceMasterService {
         entity.setIpSpecialRate(request.ipSpecialRate());
         entity.setIpIcuRate(request.ipIcuRate());
         entity.setTaxPercent(request.taxPercent() != null ? request.taxPercent() : BigDecimal.ZERO);
+        entity.setFeeType(trimToNull(request.feeType()) != null ? request.feeType().trim() : "Cash");
     }
 
     private String trimToNull(String value) {

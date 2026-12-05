@@ -49,8 +49,18 @@ public class ServiceMaster extends LabAuditEntity {
     @Column(nullable = false, precision = 5, scale = 2)
     private BigDecimal taxPercent = BigDecimal.ZERO;
 
+    @Column(name = "fee_type", nullable = false, length = 60)
+    private String feeType = "Cash";
+
     @Column(nullable = false)
     private boolean active = true;
+
+    @PrePersist
+    void ensureDefaults() {
+        if (feeType == null || feeType.isBlank()) {
+            feeType = "Cash";
+        }
+    }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -81,6 +91,9 @@ public class ServiceMaster extends LabAuditEntity {
 
     public BigDecimal getTaxPercent() { return taxPercent; }
     public void setTaxPercent(BigDecimal taxPercent) { this.taxPercent = taxPercent; }
+
+    public String getFeeType() { return feeType; }
+    public void setFeeType(String feeType) { this.feeType = feeType; }
 
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }

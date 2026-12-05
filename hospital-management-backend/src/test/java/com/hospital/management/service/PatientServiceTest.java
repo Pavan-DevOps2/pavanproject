@@ -4,6 +4,7 @@ import com.hospital.management.dto.ConsultationRequest;
 import com.hospital.management.dto.OldRegistrationResponse;
 import com.hospital.management.dto.PatientRequest;
 import com.hospital.management.dto.PatientResponse;
+import com.hospital.management.dto.PatientUpdateRequest;
 import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.Patient;
@@ -66,15 +67,15 @@ class PatientServiceTest {
             new BigDecimal("300.00"), new BigDecimal("50.00"), "New",
             "Suresh", "Lakshmi", "9876543210", "Hindu", "12 MG Road", "Central",
             "Madhapur", "Serilingampally", "Serilingampally", "Rangareddy",
-            "Hyderabad", "Telangana", "India", "500081", "Initial visit"
+            "Hyderabad", "Telangana", "India", "500081", "Initial visit", "123456789012", "12-3456-7890-1234", "Married", true, "MLC-2026-01"
         );
 
         when(opDepartmentRepository.findByNameIgnoreCase("General Medicine"))
             .thenReturn(Optional.of(opDept("General Medicine", null)));
         when(patientRepository.countByRegistrationDate(any())).thenReturn(0L);
-        when(patientRepository.findMaxPmrnByPrefix("PMRN-" + todayStr)).thenReturn(Optional.empty());
-        when(consultationRepository.findMaxOpidByPrefix("OP-" + todayStr)).thenReturn(Optional.empty());
-        when(patientRepository.findMaxOpidByPrefix("OP-" + todayStr)).thenReturn(Optional.empty());
+        when(patientRepository.findMaxPmrnByPrefix(todayStr)).thenReturn(Optional.empty());
+        when(consultationRepository.findMaxOpidByPrefix(todayStr)).thenReturn(Optional.empty());
+        when(patientRepository.findMaxOpidByPrefix(todayStr)).thenReturn(Optional.empty());
         when(patientRepository.existsByPmrn(any())).thenReturn(false);
         when(consultationRepository.existsByOpid(any())).thenReturn(false);
         when(patientRepository.existsByOpid(any())).thenReturn(false);
@@ -94,18 +95,23 @@ class PatientServiceTest {
 
         PatientResponse res = service.register(req);
 
-        assertEquals("PMRN-" + todayStr + "0001", res.pmrn());
-        assertEquals("OP-" + todayStr + "0001", res.opid());
+        assertEquals(todayStr + "0001", res.pmrn());
+        assertEquals(todayStr + "0001", res.opid());
         assertEquals("Madhapur", res.locality());
         assertEquals("Serilingampally", res.village());
         assertEquals("Serilingampally", res.mandal());
         assertEquals("Rangareddy", res.district());
         assertEquals("500081", res.pin());
+        assertEquals("123456789012", res.aadharNumber());
+        assertEquals("12-3456-7890-1234", res.abhaId());
+        assertEquals("Married", res.maritalStatus());
+        assertTrue(res.mlc());
+        assertEquals("MLC-2026-01", res.mlcNumber());
         assertEquals(new BigDecimal("300.00"), res.consultationFee());
         assertEquals(new BigDecimal("50.00"), res.charity());
         assertEquals(new BigDecimal("250.00"), res.netAmount());
         assertEquals(1, res.consultations().size());
-        assertEquals("OP-" + todayStr + "0001", res.consultations().get(0).opid());
+        assertEquals(todayStr + "0001", res.consultations().get(0).opid());
         assertEquals(new BigDecimal("250.00"), res.consultations().get(0).netAmount());
     }
 
@@ -113,8 +119,8 @@ class PatientServiceTest {
     void addConsultationKeepsPmrnAndDemographicsUnchangedAndCreatesNewOpid() {
         Patient existing = new Patient();
         existing.setId(1L);
-        existing.setPmrn("PMRN-" + todayStr + "0001");
-        existing.setOpid("OP-" + todayStr + "0001");
+        existing.setPmrn(todayStr + "0001");
+        existing.setOpid(todayStr + "0001");
         existing.setRegistrationDate(LocalDate.now());
         existing.setTitle("Mr");
         existing.setFirstName("Pavan");
@@ -133,7 +139,7 @@ class PatientServiceTest {
         OpConsultation firstVisit = new OpConsultation();
         firstVisit.setId(10L);
         firstVisit.setPatient(existing);
-        firstVisit.setOpid("OP-" + todayStr + "0001");
+        firstVisit.setOpid(todayStr + "0001");
         firstVisit.setRegistrationDate(LocalDate.now());
         firstVisit.setPatientType("General");
         firstVisit.setSpecialization("General Medicine");
@@ -146,10 +152,10 @@ class PatientServiceTest {
         when(patientRepository.findById(1L)).thenReturn(Optional.of(existing));
         when(opDepartmentRepository.findByNameIgnoreCase("Cardiology"))
             .thenReturn(Optional.of(opDept("Cardiology", null)));
-        when(consultationRepository.findMaxOpidByPrefix("OP-" + todayStr))
-            .thenReturn(Optional.of("OP-" + todayStr + "0001"));
-        when(patientRepository.findMaxOpidByPrefix("OP-" + todayStr))
-            .thenReturn(Optional.of("OP-" + todayStr + "0001"));
+        when(consultationRepository.findMaxOpidByPrefix(todayStr))
+            .thenReturn(Optional.of(todayStr + "0001"));
+        when(patientRepository.findMaxOpidByPrefix(todayStr))
+            .thenReturn(Optional.of(todayStr + "0001"));
         when(consultationRepository.existsByOpid(any())).thenReturn(false);
         when(patientRepository.existsByOpid(any())).thenReturn(false);
 
@@ -168,7 +174,7 @@ class PatientServiceTest {
             OpConsultation secondVisit = new OpConsultation();
             secondVisit.setId(11L);
             secondVisit.setPatient(existing);
-            secondVisit.setOpid("OP-" + todayStr + "0002");
+            secondVisit.setOpid(todayStr + "0002");
             secondVisit.setRegistrationDate(LocalDate.now());
             secondVisit.setPatientType("Corporate");
             secondVisit.setSpecialization("Cardiology");
@@ -187,7 +193,7 @@ class PatientServiceTest {
         verify(consultationRepository).save(savedCaptor.capture());
 
         OpConsultation saved = savedCaptor.getValue();
-        assertEquals("OP-" + todayStr + "0002", saved.getOpid());
+        assertEquals(todayStr + "0002", saved.getOpid());
         assertEquals(existing, saved.getPatient());
         assertEquals("Corporate", saved.getPatientType());
         assertEquals("Cardiology", saved.getSpecialization());
@@ -196,12 +202,12 @@ class PatientServiceTest {
         assertEquals("Insurance", saved.getFeeType());
         assertEquals("Follow-up", saved.getCaseType());
 
-        assertEquals("PMRN-" + todayStr + "0001", response.consultation().pmrn());
-        assertEquals("OP-" + todayStr + "0002", response.consultation().opid());
-        assertEquals("PMRN-" + todayStr + "0001", response.patient().pmrn());
+        assertEquals(todayStr + "0001", response.consultation().pmrn());
+        assertEquals(todayStr + "0002", response.consultation().opid());
+        assertEquals(todayStr + "0001", response.patient().pmrn());
         assertEquals(2, response.patient().consultations().size());
-        assertEquals("OP-" + todayStr + "0002", response.patient().consultations().get(0).opid());
-        assertEquals("OP-" + todayStr + "0001", response.patient().consultations().get(1).opid());
+        assertEquals(todayStr + "0002", response.patient().consultations().get(0).opid());
+        assertEquals(todayStr + "0001", response.patient().consultations().get(1).opid());
     }
 
     @Test
@@ -221,7 +227,7 @@ class PatientServiceTest {
             "Mr", "Rohan", null, "Sharma", 15, "Y", "Male", LocalDate.of(2011, 5, 10),
             "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", null, null, "New",
             null, null, "9876543210", null, "12 MG Road", null, null, null, null, null,
-            null, null, null, null, null
+            null, null, null, null, null, null, null, null, null, null
         );
         assertThrows(ResponseStatusException.class, () -> service.register(req));
         verify(patientRepository, never()).save(any());
@@ -250,7 +256,7 @@ class PatientServiceTest {
             "Mr", "Rohan", null, "Sharma", 30, "Y", "Male", LocalDate.of(1996, 5, 10),
             "General", "UnknownDept", "Dr. On Duty", "Unit 1", "Cash", null, null, "New",
             null, null, "9876543210", null, "12 MG Road", null, null, null, null, null,
-            null, null, null, null, null
+            null, null, null, null, null, null, null, null, null, null
         );
         assertThrows(ResponseStatusException.class, () -> service.register(req));
         verify(patientRepository, never()).save(any());
@@ -267,7 +273,7 @@ class PatientServiceTest {
             "Mr", "Rohan", null, "Sharma", 45, "Y", "Male", LocalDate.of(1981, 5, 10),
             "General", "Geriatrics", "Dr. On Duty", "Unit 1", "Cash", null, null, "New",
             null, null, "9876543210", null, "12 MG Road", null, null, null, null, null,
-            null, null, null, null, null
+            null, null, null, null, null, null, null, null, null, null
         );
         assertThrows(ResponseStatusException.class, () -> service.register(req));
         verify(patientRepository, never()).save(any());
@@ -283,7 +289,7 @@ class PatientServiceTest {
             "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
             new BigDecimal("100.00"), new BigDecimal("150.00"), "New",
             null, null, "9876543210", null, "12 MG Road", null, null, null, null, null,
-            null, null, null, null, null
+            null, null, null, null, null, null, null, null, null, null
         );
         assertThrows(ResponseStatusException.class, () -> service.register(req));
         verify(patientRepository, never()).save(any());
@@ -294,9 +300,9 @@ class PatientServiceTest {
         when(opDepartmentRepository.findByNameIgnoreCase("Pediatrics"))
             .thenReturn(Optional.of(opDept("Pediatrics", 14)));
         when(patientRepository.countByRegistrationDate(any())).thenReturn(0L);
-        when(patientRepository.findMaxPmrnByPrefix("PMRN-" + todayStr)).thenReturn(Optional.empty());
-        when(consultationRepository.findMaxOpidByPrefix("OP-" + todayStr)).thenReturn(Optional.empty());
-        when(patientRepository.findMaxOpidByPrefix("OP-" + todayStr)).thenReturn(Optional.empty());
+        when(patientRepository.findMaxPmrnByPrefix(todayStr)).thenReturn(Optional.empty());
+        when(consultationRepository.findMaxOpidByPrefix(todayStr)).thenReturn(Optional.empty());
+        when(patientRepository.findMaxOpidByPrefix(todayStr)).thenReturn(Optional.empty());
         when(patientRepository.existsByPmrn(any())).thenReturn(false);
         when(consultationRepository.existsByOpid(any())).thenReturn(false);
         when(patientRepository.existsByOpid(any())).thenReturn(false);
@@ -317,11 +323,47 @@ class PatientServiceTest {
             "Baby", "Ananya", null, "Rao", 18, "M", "Female", null,
             "General", "Pediatrics", "Dr. Lakshmi", "Unit 1", "Cash", null, null, "New",
             "Venkatesh", null, "9876543210", null, "12 MG Road", null, null, null, null, null,
-            null, null, null, null, null
+            null, null, null, null, null, null, null, null, null, null
         );
         PatientResponse res = service.register(req);
 
         assertEquals(18, res.age());
         assertEquals("M", res.ageUnit());
+    }
+
+    @Test
+    void updatePatientUpdatesDemographicsAndKeepsPmrnAndOpid() {
+        Patient existing = new Patient();
+        existing.setId(7L);
+        existing.setPmrn(todayStr + "0007");
+        existing.setOpid(todayStr + "0007");
+        existing.setRegistrationDate(LocalDate.now());
+        existing.setTitle("Mr");
+        existing.setFirstName("Old");
+        existing.setLastName("Name");
+        existing.setAge(29);
+        existing.setAgeUnit("Y");
+        existing.setPatientType("General");
+        existing.setAddress("Old Address");
+
+        when(patientRepository.findById(7L)).thenReturn(Optional.of(existing));
+        when(patientRepository.save(any(Patient.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(consultationRepository.findByPatientIdOrderByCreatedAtDescIdDesc(7L)).thenReturn(List.of());
+
+        PatientResponse updated = service.updatePatient(7L, new PatientUpdateRequest(
+            "Mr", "Updated", null, "Kumar", 31, "Y", "Male", LocalDate.of(1995, 4, 15),
+            "Corporate", "Suresh", null, "9988776655", "Hindu", "New Street",
+            "Gachibowli", "Gachibowli", "Gopanpally", "Serilingampally", "Rangareddy", "Hyderabad",
+            "Telangana", "India", "500032", "Updated record", "123456789012", "12-1234-1234-1234",
+            "Married", true, "MLC-99"
+        ));
+
+        assertEquals(todayStr + "0007", updated.pmrn());
+        assertEquals(todayStr + "0007", updated.opid());
+        assertEquals("Updated", updated.firstName());
+        assertEquals("9988776655", updated.mobileNumber());
+        assertEquals("Married", updated.maritalStatus());
+        assertTrue(updated.mlc());
+        assertEquals("MLC-99", updated.mlcNumber());
     }
 }

@@ -33,6 +33,9 @@ import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -206,5 +209,24 @@ class SecurityRbacWebMvcTest {
         mockMvc.perform(get("/api/bulk-investigations/recent")
                 .header("Authorization", "Bearer " + bulkToken))
             .andExpect(status().isOk());
+
+        // Without REPORT_PATIENT_SOURCE, requested dataSource=SYSTEM is coerced to ALL
+        mockMvc.perform(get("/api/reports/lab?encounterType=OP&dataSource=SYSTEM")
+                .header("Authorization", "Bearer " + doctorToken))
+            .andExpect(status().isOk());
+        verify(labReportService, times(2)).getLabReport(
+            eq("OP"), eq("ALL"), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+            any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
+        );
+
+        // With REPORT_PATIENT_SOURCE, requested dataSource=SYSTEM is honored
+        String sourceToken = issueTokenForUser(40L, "misuser", "MIS", "LAB_REPORTS", "REPORT_PATIENT_SOURCE");
+        mockMvc.perform(get("/api/reports/lab?encounterType=OP&dataSource=SYSTEM")
+                .header("Authorization", "Bearer " + sourceToken))
+            .andExpect(status().isOk());
+        verify(labReportService).getLabReport(
+            eq("OP"), eq("SYSTEM"), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+            any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
+        );
     }
 }
