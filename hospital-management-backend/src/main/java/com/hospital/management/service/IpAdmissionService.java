@@ -207,6 +207,11 @@ public class IpAdmissionService {
 
     @Transactional
     public synchronized IpAdmissionResponse discharge(String ipid, boolean toBeAvailable) {
+        return discharge(ipid, toBeAvailable ? "TO_BE_AVAILABLE" : "AVAILABLE");
+    }
+
+    @Transactional
+    public synchronized IpAdmissionResponse discharge(String ipid, String nextBedStatus) {
         IpAdmission admission = admissionRepository.findByIpidWithPatient(ipid.trim())
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "IP admission not found for IPID: " + ipid
@@ -218,10 +223,11 @@ public class IpAdmissionService {
             );
         }
 
+        String normalizedBedStatus = normalizeNonOccupiedBedStatus(nextBedStatus, "AVAILABLE");
         admission.setStatus("DISCHARGED");
         admission.setDischargeDateTime(LocalDateTime.now());
         IpAdmission saved = admissionRepository.save(admission);
-        releaseBed(admission.getWardName(), admission.getBedNumber(), toBeAvailable ? "TO_BE_AVAILABLE" : "AVAILABLE");
+        releaseBed(admission.getWardName(), admission.getBedNumber(), normalizedBedStatus);
         return IpAdmissionResponse.from(saved);
     }
 
@@ -319,7 +325,9 @@ public class IpAdmissionService {
                 long avail = wb.stream().filter(b -> "AVAILABLE".equals(b.getStatus())).count();
                 long occ = wb.stream().filter(b -> "OCCUPIED".equals(b.getStatus())).count();
                 long toBe = wb.stream().filter(b -> "TO_BE_AVAILABLE".equals(b.getStatus())).count();
-                return new BedStatusResponse.WardSummary(e.getKey(), wb.size(), avail, occ, toBe);
+                long cleaning = wb.stream().filter(b -> "CLEANING".equals(b.getStatus())).count();
+                long maint = wb.stream().filter(b -> "MAINTENANCE".equals(b.getStatus())).count();
+                return new BedStatusResponse.WardSummary(e.getKey(), wb.size(), avail, occ, toBe, cleaning, maint);
             })
             .toList();
 
@@ -327,6 +335,8 @@ public class IpAdmissionService {
         long availBeds = allBeds.stream().filter(b -> "AVAILABLE".equals(b.getStatus())).count();
         long occBeds = allBeds.stream().filter(b -> "OCCUPIED".equals(b.getStatus())).count();
         long toBeBeds = allBeds.stream().filter(b -> "TO_BE_AVAILABLE".equals(b.getStatus())).count();
+        long cleaningBeds = allBeds.stream().filter(b -> "CLEANING".equals(b.getStatus())).count();
+        long maintBeds = allBeds.stream().filter(b -> "MAINTENANCE".equals(b.getStatus())).count();
 
         String wardFilter = trimToNull(wardName);
         String statusFilter = trimToNull(status);
@@ -355,7 +365,7 @@ public class IpAdmissionService {
             })
             .toList();
 
-        return new BedStatusResponse(totalBeds, availBeds, occBeds, toBeBeds, wards, filteredBeds);
+        return new BedStatusResponse(totalBeds, availBeds, occBeds, toBeBeds, cleaningBeds, maintBeds, wards, filteredBeds);
     }
 
     @Transactional
@@ -367,10 +377,7 @@ public class IpAdmissionService {
                 HttpStatus.BAD_REQUEST, "Occupied beds must be released via Transfer or Discharge"
             );
         }
-        String normalized = nextStatus == null ? "AVAILABLE" : nextStatus.trim().toUpperCase();
-        if (!"AVAILABLE".equals(normalized) && !"TO_BE_AVAILABLE".equals(normalized)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported bed status: " + nextStatus);
-        }
+        String normalized = normalizeNonOccupiedBedStatus(nextStatus, "AVAILABLE");
         bed.setStatus(normalized);
         bed.setCurrentIpid(null);
         WardBed saved = wardBedRepository.save(bed);
@@ -378,6 +385,19 @@ public class IpAdmissionService {
             saved.getId(), saved.getWardName(), saved.getBedNumber(), saved.getBedType(),
             saved.getStatus(), null, null, null, null, null, null
         );
+    }
+
+    private String normalizeNonOccupiedBedStatus(String nextStatus, String fallback) {
+        String normalized = nextStatus == null || nextStatus.isBlank()
+            ? fallback
+            : nextStatus.trim().toUpperCase();
+        if (!"AVAILABLE".equals(normalized)
+            && !"TO_BE_AVAILABLE".equals(normalized)
+            && !"CLEANING".equals(normalized)
+            && !"MAINTENANCE".equals(normalized)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported bed status: " + nextStatus);
+        }
+        return normalized;
     }
 
     private void releaseBed(String wardName, String bedNumber, String nextStatus) {

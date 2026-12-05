@@ -56,7 +56,14 @@ public class AuthSeedService {
             new PermSeed("OP_REPORTS", "REPORTS", "OP Registration Reports", "View and export OP registration reports"),
             new PermSeed("IP_VIEW", "IP", "IP Admission & Bed View", "View IP admissions and bed availability"),
             new PermSeed("IP_ADMIT", "IP", "IP Admission & Bed Management", "Admit inpatients, transfer beds, discharge, view beds"),
+            new PermSeed("IP_DISCHARGE_SUMMARY", "IP", "IP Discharge Summary & Clearance", "Create, clear, finalize, and print IP clinical discharge summaries"),
+            new PermSeed("IP_ROUNDS", "IP", "IP Daily Rounds & Progress Notes", "Record and view inpatient daily doctor round notes"),
+            new PermSeed("IP_DIET_SERVICES", "IP", "IP Diet & Ward Services", "Manage inpatient diet orders, meal sheets, and clinical service requisitions"),
             new PermSeed("IP_REPORTS", "REPORTS", "IP Admission Reports", "View and export IP admission/ward reports"),
+            new PermSeed("NURSING_VIEW", "NURSING", "Nursing Station View", "View Nurse Dashboard, admitted ward census, vitals, MAR, and handovers"),
+            new PermSeed("NURSING_CARE", "NURSING", "Nursing Care Plans, Tasks & Vitals", "Manage care plans, nursing tasks, vitals/I&O charts, and shift handovers"),
+            new PermSeed("NURSING_MAR", "NURSING", "Medication Administration (MAR)", "Manage medication orders and record scheduled/PRN doses"),
+            new PermSeed("NURSING_REPORTS", "NURSING", "Nursing Shift Handover Reports", "View and export nursing handover and ward activity reports"),
             new PermSeed("BULK_OPERATIONS", "BULK", "Bulk OP/IP & Free Investigations", "Run bulk registration and bulk free investigations"),
             new PermSeed("BILLING_OP", "BILLING", "OP Billing & Receipts", "Create OP bills and collect OP payments"),
             new PermSeed("BILLING_IP", "BILLING", "IP Charges, Advances & Final Bill", "Post IP charges, bed rent, advances, finalize discharge bills"),
@@ -107,8 +114,8 @@ public class AuthSeedService {
             new RoleSeed(
                 "IP_DESK",
                 "IP Admission Desk",
-                "IP admissions, bed transfers, bed status, IP billing ledger, and IP reports",
-                Set.of("OP_REG", "IP_ADMIT", "IP_REPORTS", "BILLING_IP")
+                "IP admissions, bed transfers, bed status, discharge summary, diet/services, IP billing ledger, and IP reports",
+                Set.of("OP_REG", "IP_ADMIT", "IP_DISCHARGE_SUMMARY", "IP_DIET_SERVICES", "IP_REPORTS", "BILLING_IP")
             ),
             new RoleSeed(
                 "BILLING_CLERK",
@@ -131,8 +138,14 @@ public class AuthSeedService {
             new RoleSeed(
                 "DOCTOR",
                 "Consultant Doctor",
-                "View clinical registrations, admissions, verified lab reports, and analytics",
-                Set.of("OP_VIEW", "OP_REPORTS", "IP_VIEW", "IP_REPORTS", "LAB_REPORTS", "BILLING_REPORTS")
+                "View clinical registrations, admissions, daily rounds, discharge summaries, lab reports, and analytics",
+                Set.of("OP_VIEW", "OP_REPORTS", "IP_VIEW", "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES", "NURSING_VIEW", "IP_REPORTS", "LAB_REPORTS", "BILLING_REPORTS")
+            ),
+            new RoleSeed(
+                "NURSE",
+                "Staff Nurse",
+                "Nursing Station dashboard, care plans & tasks, MAR, vitals monitoring, diet sheets, and shift handovers",
+                Set.of("NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS", "IP_VIEW", "IP_DIET_SERVICES", "OP_VIEW")
             )
         );
 
@@ -155,6 +168,25 @@ public class AuthSeedService {
                 });
             map.put(seed.code(), role);
         }
+
+        AppRole existingAdmin = map.get("ADMIN");
+        if (existingAdmin != null) {
+            List<String> syncCodes = List.of(
+                "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES",
+                "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS"
+            );
+            boolean changed = false;
+            for (String code : syncCodes) {
+                AppPermission perm = perms.get(code);
+                if (perm != null && existingAdmin.getPermissions().stream().noneMatch(p -> code.equalsIgnoreCase(p.getCode()))) {
+                    existingAdmin.getPermissions().add(perm);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                roleRepository.save(existingAdmin);
+            }
+        }
         return map;
     }
 
@@ -170,15 +202,17 @@ public class AuthSeedService {
             new UserSeed("EMP-004", "billing", "Billing@123", "Ramesh Billing", "Billing Executive", "Billing", "BILLING_CLERK"),
             new UserSeed("EMP-005", "labtech", "LabTech@123", "Anitha Lab Tech", "Senior Lab Technician", "Central Laboratory", "LAB_TECH"),
             new UserSeed("EMP-006", "pathologist", "Patho@123", "Dr. Meera Pathologist", "Consultant Pathologist", "Central Laboratory", "PATHOLOGIST"),
-            new UserSeed("EMP-007", "doctor", "Doctor@123", "Dr. Arjun Consultant", "Consultant Physician", "General Medicine", "DOCTOR")
+            new UserSeed("EMP-007", "doctor", "Doctor@123", "Dr. Arjun Consultant", "Consultant Physician", "General Medicine", "DOCTOR"),
+            new UserSeed("EMP-008", "nurse", "Nurse@123", "Priya Staff Nurse", "Senior Nursing Officer", "Nursing Station", "NURSE")
         );
 
         for (UserSeed seed : seeds) {
             if (userRepository.existsByUsernameIgnoreCase(seed.username())) continue;
             AppRole role = roles.get(seed.roleCode());
             if (role == null) continue;
+            String empCode = resolveAvailableEmployeeCode(seed.empCode());
             AppUser u = new AppUser();
-            u.setEmployeeCode(seed.empCode());
+            u.setEmployeeCode(empCode);
             u.setUsername(seed.username());
             u.setPasswordHash(passwordEncoder.encode(seed.password()));
             u.setFullName(seed.fullName());
@@ -190,5 +224,18 @@ public class AuthSeedService {
             u.setMustChangePassword(false);
             userRepository.save(u);
         }
+    }
+
+    private String resolveAvailableEmployeeCode(String preferredCode) {
+        if (preferredCode != null && !userRepository.existsByEmployeeCodeIgnoreCase(preferredCode)) {
+            return preferredCode;
+        }
+        int seq = 8;
+        String candidate = String.format("EMP-%03d", seq);
+        while (userRepository.existsByEmployeeCodeIgnoreCase(candidate)) {
+            seq++;
+            candidate = String.format("EMP-%03d", seq);
+        }
+        return candidate;
     }
 }

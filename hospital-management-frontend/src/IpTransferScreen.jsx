@@ -7,6 +7,7 @@ import {
   searchIpAdmissions,
   transferIpBed
 } from './api';
+import IpPatientPicker from './IpPatientPicker';
 import { extractErrorMessage } from './opUtils';
 
 const BED_TYPES = ['GENERAL BED', 'SEMI-PRIVATE', 'PRIVATE', 'ICU', 'NICU'];
@@ -71,9 +72,26 @@ export default function IpTransferScreen({ preselectedIpid = '', onTransferred }
     }
   };
 
-  const handleLookup = e => {
+  const handleLookup = async e => {
     e.preventDefault();
-    loadPatientByIpid(ipidQuery);
+    const q = (ipidQuery || '').trim();
+    if (!q) return;
+    const exactMatch = admittedList.find(a => a.ipid.toUpperCase() === q.toUpperCase());
+    if (exactMatch) {
+      loadPatientByIpid(exactMatch.ipid);
+      return;
+    }
+    const nameMatches = admittedList.filter(
+      a =>
+        (a.patientName || '').toLowerCase().includes(q.toLowerCase()) ||
+        (a.ipid || '').toLowerCase().includes(q.toLowerCase())
+    );
+    if (nameMatches.length === 1) {
+      setIpidQuery(nameMatches[0].ipid);
+      loadPatientByIpid(nameMatches[0].ipid);
+      return;
+    }
+    loadPatientByIpid(q);
   };
 
   const wardNames = useMemo(() => (bedData.wards || []).map(w => w.wardName), [bedData.wards]);
@@ -152,36 +170,33 @@ export default function IpTransferScreen({ preselectedIpid = '', onTransferred }
           <div>
             <h2>Transfer Patients</h2>
             <p>
-              Enter IPID (or pick an admitted patient) to transfer from one bed to another.
+              Search by Patient Name or IPID to transfer an admitted patient from one bed to
+              another.
             </p>
           </div>
         </div>
 
         <form className="searchbar" onSubmit={handleLookup}>
-          <input
-            value={ipidQuery}
-            onChange={e => setIpidQuery(e.target.value)}
-            placeholder="Enter IPID (e.g. IP-202612010001)"
-          />
-          {admittedList.length > 0 && (
-            <select
-              value={ipidQuery}
-              onChange={e => {
-                setIpidQuery(e.target.value);
-                if (e.target.value) loadPatientByIpid(e.target.value);
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <IpPatientPicker
+              patients={admittedList}
+              selectedIpid={admission?.ipid || ''}
+              showDepartmentFilter={false}
+              placeholder="Search admitted patient by Name or IPID..."
+              onSelect={patient => {
+                if (patient) {
+                  setIpidQuery(patient.ipid);
+                  loadPatientByIpid(patient.ipid);
+                } else {
+                  setAdmission(null);
+                  setIpidQuery('');
+                  setTransfers([]);
+                }
               }}
-              style={{ maxWidth: 260 }}
-            >
-              <option value="">Quick pick admitted patient</option>
-              {admittedList.map(a => (
-                <option key={a.ipid} value={a.ipid}>
-                  {a.ipid} · {a.patientName} ({a.bedNumber})
-                </option>
-              ))}
-            </select>
-          )}
+            />
+          </div>
           <button type="submit" className="btn primary">
-            <Search size={16} /> Fetch IPID
+            <Search size={16} /> Fetch
           </button>
         </form>
 

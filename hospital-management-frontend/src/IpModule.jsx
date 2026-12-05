@@ -1,8 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRightLeft, BarChart3, BedDouble, UserPlus } from 'lucide-react';
+import {
+  ArrowRightLeft,
+  BarChart3,
+  BedDouble,
+  ClipboardCheck,
+  Stethoscope,
+  UserPlus,
+  Utensils
+} from 'lucide-react';
 import { useAuth } from './AuthContext';
 import IpAdmissionScreen from './IpAdmissionScreen';
 import IpBedStatusScreen from './IpBedStatusScreen';
+import IpDailyRoundsScreen from './IpDailyRoundsScreen';
+import IpDietServicesScreen from './IpDietServicesScreen';
+import IpDischargeSummaryScreen from './IpDischargeSummaryScreen';
 import IpReportsScreen from './IpReportsScreen';
 import IpTransferScreen from './IpTransferScreen';
 
@@ -10,11 +21,17 @@ export default function IpModule() {
   const { hasAnyPermission, hasPermission } = useAuth();
   const canAdmit = hasPermission('IP_ADMIT');
   const canBeds = hasAnyPermission('IP_ADMIT', 'IP_VIEW');
+  const canRounds = hasAnyPermission('IP_ROUNDS', 'IP_ADMIT', 'IP_VIEW');
+  const canDietServices = hasAnyPermission('IP_DIET_SERVICES', 'IP_ADMIT', 'IP_VIEW');
+  const canDischargeSummary = hasPermission('IP_DISCHARGE_SUMMARY');
   const canReports = hasPermission('IP_REPORTS');
 
   const firstAllowed = () => {
     if (canAdmit) return 'admit';
     if (canBeds) return 'beds';
+    if (canRounds) return 'rounds';
+    if (canDietServices) return 'diet';
+    if (canDischargeSummary) return 'discharge';
     if (canReports) return 'reports';
     return '';
   };
@@ -22,18 +39,22 @@ export default function IpModule() {
   const [ipTab, setIpTab] = useState(firstAllowed);
   const [preselectedBed, setPreselectedBed] = useState(null);
   const [preselectedIpid, setPreselectedIpid] = useState('');
+  const [preselectedDischargeIpid, setPreselectedDischargeIpid] = useState('');
 
   useEffect(() => {
     const allowedMap = {
       admit: canAdmit,
       transfer: canAdmit,
       beds: canBeds,
+      rounds: canRounds,
+      diet: canDietServices,
+      discharge: canDischargeSummary,
       reports: canReports
     };
     if (!allowedMap[ipTab]) {
       setIpTab(firstAllowed());
     }
-  }, [canAdmit, canBeds, canReports]);
+  }, [canAdmit, canBeds, canRounds, canDietServices, canDischargeSummary, canReports]);
 
   return (
     <div>
@@ -54,6 +75,27 @@ export default function IpModule() {
         {canBeds && (
           <button className={ipTab === 'beds' ? 'selected' : ''} onClick={() => setIpTab('beds')}>
             <BedDouble size={16} /> Bed Status
+          </button>
+        )}
+        {canRounds && (
+          <button
+            className={ipTab === 'rounds' ? 'selected' : ''}
+            onClick={() => setIpTab('rounds')}
+          >
+            <Stethoscope size={16} /> Daily Rounds
+          </button>
+        )}
+        {canDietServices && (
+          <button className={ipTab === 'diet' ? 'selected' : ''} onClick={() => setIpTab('diet')}>
+            <Utensils size={16} /> Diet &amp; Services
+          </button>
+        )}
+        {canDischargeSummary && (
+          <button
+            className={ipTab === 'discharge' ? 'selected' : ''}
+            onClick={() => setIpTab('discharge')}
+          >
+            <ClipboardCheck size={16} /> Discharge Summary
           </button>
         )}
         {canReports && (
@@ -80,7 +122,20 @@ export default function IpModule() {
             setPreselectedIpid(ipid);
             setIpTab('transfer');
           }}
+          onSelectDischargeIpid={
+            canDischargeSummary
+              ? ipid => {
+                  setPreselectedDischargeIpid(ipid);
+                  setIpTab('discharge');
+                }
+              : undefined
+          }
         />
+      )}
+      {canRounds && ipTab === 'rounds' && <IpDailyRoundsScreen />}
+      {canDietServices && ipTab === 'diet' && <IpDietServicesScreen />}
+      {canDischargeSummary && ipTab === 'discharge' && (
+        <IpDischargeSummaryScreen preselectedIpid={preselectedDischargeIpid} />
       )}
       {canReports && ipTab === 'reports' && <IpReportsScreen />}
     </div>

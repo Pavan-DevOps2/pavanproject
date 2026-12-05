@@ -110,10 +110,78 @@ export const searchIpAdmissions = (query = '', status = 'ALL') =>
 export const getIpAdmission = ipid => api.get(`/ip/admissions/${encodeURIComponent(ipid)}`);
 export const cancelIpAdmission = ipid =>
   api.post(`/ip/admissions/${encodeURIComponent(ipid)}/cancel`);
-export const dischargeIpPatient = (ipid, toBeAvailable = false) =>
+export const dischargeIpPatient = (ipid, toBeAvailable = false, nextBedStatus = '') =>
   api.post(`/ip/admissions/${encodeURIComponent(ipid)}/discharge`, null, {
-    params: { toBeAvailable }
+    params: nextBedStatus ? { nextBedStatus } : { toBeAvailable }
   });
+export const searchIpDischargeSummaries = (query = '', status = 'ALL') =>
+  api.get('/ip/discharge-summary', { params: { query, status } });
+export const getIpDischargeSummary = ipid =>
+  api.get(`/ip/discharge-summary/${encodeURIComponent(ipid)}`);
+export const saveIpDischargeSummary = data => api.post('/ip/discharge-summary', data);
+export const finalizeIpDischargeSummary = (
+  ipid,
+  dischargeNow = false,
+  bedNextStatus = 'CLEANING'
+) =>
+  api.post(`/ip/discharge-summary/${encodeURIComponent(ipid)}/finalize`, null, {
+    params: { dischargeNow, bedNextStatus }
+  });
+
+// IP Daily Rounds, Diet & Ward Services
+export const getIpRounds = (params = {}) => api.get('/ip/rounds', { params });
+export const createIpRound = data => api.post('/ip/rounds', data);
+
+export const getIpDietOrders = (params = {}) => api.get('/ip/diet-orders', { params });
+export const createIpDietOrder = data => api.post('/ip/diet-orders', data);
+export const updateIpDietOrderStatus = (id, status) =>
+  api.patch(`/ip/diet-orders/${id}/status`, { status });
+export const getIpWardMeals = (params = {}) => api.get('/ip/diet-orders/meals', { params });
+export const updateIpMealStatus = (mealId, status, notes = '') =>
+  api.patch(`/ip/diet-orders/meals/${mealId}/status`, { status, notes });
+
+export const getIpServiceOrders = (params = {}) => api.get('/ip/service-orders', { params });
+export const createIpServiceOrder = data => api.post('/ip/service-orders', data);
+export const updateIpServiceOrderStatus = (id, status) =>
+  api.patch(`/ip/service-orders/${id}/status`, { status });
+
+// Nursing Station Management
+export const getNursingDashboard = (wardName = '') =>
+  api.get('/nursing/dashboard', { params: wardName ? { wardName } : {} });
+
+export const getNursingCarePlans = (params = {}) => api.get('/nursing/care-plans', { params });
+export const createNursingCarePlan = data => api.post('/nursing/care-plans', data);
+export const updateNursingCarePlanStatus = (id, status) =>
+  api.patch(`/nursing/care-plans/${id}/status`, { status });
+
+export const getNursingTasks = (params = {}) => api.get('/nursing/tasks', { params });
+export const createNursingTask = data => api.post('/nursing/tasks', data);
+export const updateNursingTaskStatus = (id, status, completionNotes = '') =>
+  api.patch(`/nursing/tasks/${id}/status`, { status, completionNotes });
+
+export const getMedicationOrders = (params = {}) =>
+  api.get('/nursing/medications/orders', { params });
+export const createMedicationOrder = data => api.post('/nursing/medications/orders', data);
+export const updateMedicationOrderStatus = (id, status) =>
+  api.patch(`/nursing/medications/orders/${id}/status`, { status });
+
+export const getMarSchedule = (params = {}) => api.get('/nursing/medications/mar', { params });
+export const recordMarAction = (slotId, actionStatus, doseGiven = '', notes = '') =>
+  api.post(`/nursing/medications/mar/${slotId}/record`, { actionStatus, doseGiven, notes });
+export const recordPrnDose = (orderId, doseGiven = '', notes = '') =>
+  api.post(`/nursing/medications/orders/${orderId}/prn`, { doseGiven, notes });
+
+export const getNursingVitals = (params = {}) => api.get('/nursing/vitals', { params });
+export const recordNursingVitals = data => api.post('/nursing/vitals', data);
+
+export const getNursingHandovers = (params = {}) => api.get('/nursing/handovers', { params });
+export const generateNursingHandover = (shiftDate, shiftType, wardName) =>
+  api.post('/nursing/handovers/generate', null, {
+    params: { shiftDate, shiftType, wardName }
+  });
+export const updateNursingHandover = (id, data) => api.put(`/nursing/handovers/${id}`, data);
+export const submitNursingHandover = id => api.post(`/nursing/handovers/${id}/submit`);
+export const acknowledgeNursingHandover = id => api.post(`/nursing/handovers/${id}/acknowledge`);
 export const transferIpBed = data => api.post('/ip/transfers', data);
 export const getIpTransfers = (ipid = '') => api.get('/ip/transfers', { params: { ipid } });
 export const getIpBedStatus = (params = {}) => api.get('/ip/beds', { params });

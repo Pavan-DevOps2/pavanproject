@@ -93,17 +93,43 @@ public class SecurityConfig {
 
                 // OP Registration & Patients
                 .requestMatchers(HttpMethod.GET, "/api/patients/**").hasAnyAuthority(
-                    "OP_REG", "OP_VIEW", "IP_ADMIT", "IP_VIEW", "BILLING_OP", "BILLING_IP", "LAB_WORKBENCH", "LAB_VERIFY",
+                    "OP_REG", "OP_VIEW", "IP_ADMIT", "IP_VIEW", "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES",
+                    "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
+                    "BILLING_OP", "BILLING_IP", "LAB_WORKBENCH", "LAB_VERIFY",
                     "OP_REPORTS", "IP_REPORTS", "BILLING_REPORTS", "LAB_REPORTS", "BULK_OPERATIONS"
                 )
                 .requestMatchers("/api/patients/**").hasAuthority("OP_REG")
 
-                // IP Registration & Beds
+                // IP Clinical, Discharge Summary, Rounds, Diet/Services & Beds
+                .requestMatchers(HttpMethod.GET, "/api/ip/discharge-summary/**").hasAnyAuthority(
+                    "IP_DISCHARGE_SUMMARY", "IP_ADMIT", "IP_VIEW", "IP_REPORTS"
+                )
+                .requestMatchers("/api/ip/discharge-summary/**").hasAuthority("IP_DISCHARGE_SUMMARY")
+                .requestMatchers(HttpMethod.GET, "/api/ip/rounds/**").hasAnyAuthority(
+                    "IP_ROUNDS", "IP_ADMIT", "IP_VIEW", "NURSING_VIEW", "NURSING_CARE"
+                )
+                .requestMatchers("/api/ip/rounds/**").hasAuthority("IP_ROUNDS")
+                .requestMatchers("/api/ip/diet-orders/meals/**").hasAnyAuthority("IP_DIET_SERVICES", "NURSING_VIEW", "NURSING_CARE")
+                .requestMatchers(HttpMethod.GET, "/api/ip/diet-orders/**").hasAnyAuthority(
+                    "IP_DIET_SERVICES", "IP_ADMIT", "IP_VIEW", "NURSING_VIEW", "NURSING_CARE"
+                )
+                .requestMatchers("/api/ip/diet-orders/**").hasAuthority("IP_DIET_SERVICES")
+                .requestMatchers(HttpMethod.GET, "/api/ip/service-orders/**").hasAnyAuthority(
+                    "IP_DIET_SERVICES", "IP_ADMIT", "IP_VIEW", "NURSING_VIEW", "NURSING_CARE", "BILLING_IP"
+                )
+                .requestMatchers("/api/ip/service-orders/**").hasAnyAuthority("IP_DIET_SERVICES", "NURSING_CARE")
                 .requestMatchers(HttpMethod.GET, "/api/ip/**").hasAnyAuthority(
-                    "IP_ADMIT", "IP_VIEW", "IP_REPORTS", "BILLING_IP", "BILLING_REPORTS",
+                    "IP_ADMIT", "IP_VIEW", "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES", "IP_REPORTS",
+                    "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
+                    "BILLING_IP", "BILLING_REPORTS",
                     "LAB_WORKBENCH", "LAB_VERIFY", "LAB_REPORTS", "BULK_OPERATIONS"
                 )
                 .requestMatchers("/api/ip/**").hasAuthority("IP_ADMIT")
+
+                // Nursing Station Management
+                .requestMatchers("/api/nursing/**").hasAnyAuthority(
+                    "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS"
+                )
 
                 // OP & IP Billing & Tariffs (specific cancel paths before wildcard)
                 .requestMatchers(HttpMethod.POST, "/api/billing/op/bills/*/cancel", "/api/billing/ip/charges/*/cancel")
