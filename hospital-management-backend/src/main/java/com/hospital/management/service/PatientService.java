@@ -385,13 +385,13 @@ public class PatientService {
         BigDecimal fee = (rawFee != null ? rawFee : BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
         BigDecimal charity = (rawCharity != null ? rawCharity : BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
         if (fee.compareTo(BigDecimal.ZERO) < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Con. fee cannot be negative");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fee cannot be negative");
         }
         if (charity.compareTo(BigDecimal.ZERO) < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Charity cannot be negative");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Discount cannot be negative");
         }
         if (charity.compareTo(fee) > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Charity cannot exceed Con. fee");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Discount cannot exceed Fee");
         }
         return new FeeAmounts(fee, charity, fee.subtract(charity));
     }

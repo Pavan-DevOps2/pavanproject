@@ -1,5 +1,6 @@
 package com.hospital.management.controller;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -39,5 +40,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleStatus(ResponseStatusException ex) {
         String message = ex.getReason() != null ? ex.getReason() : ex.getMessage();
         return ResponseEntity.status(ex.getStatusCode()).body(Map.of("message", message));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException ex) {
+        Throwable root = ex.getMostSpecificCause();
+        String detail = root != null && root.getMessage() != null ? root.getMessage() : ex.getMessage();
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(
+            Map.of("message", detail != null && !detail.isBlank() ? detail : "Database constraint violation")
+        );
     }
 }

@@ -93,7 +93,6 @@ const blank = {
   country: 'India',
   pin: '',
   remarks: '',
-  hasAadhar: false,
   aadharNumber: '',
   hasAbha: false,
   abhaId: ''
@@ -514,8 +513,8 @@ function AppShell() {
         return;
       }
     }
-    const cleanAadhar = form.hasAadhar ? form.aadharNumber.replace(/\D/g, '') : '';
-    if (form.hasAadhar && cleanAadhar.length !== 12) {
+    const cleanAadhar = (form.aadharNumber || '').replace(/\D/g, '');
+    if (cleanAadhar && cleanAadhar.length !== 12) {
       setRegistered(null);
       setNotice('Please enter a valid 12-digit Aadhar ID.');
       return;
@@ -536,12 +535,12 @@ function AppShell() {
     const charityNum = Number(form.charity || 0);
     if (feeNum < 0 || charityNum < 0) {
       setRegistered(null);
-      setNotice('Con. Fee and Charity cannot be negative.');
+      setNotice('Fee and Discount cannot be negative.');
       return;
     }
     if (charityNum > feeNum) {
       setRegistered(null);
-      setNotice('Charity cannot exceed Con. Fee.');
+      setNotice('Discount cannot exceed Fee.');
       return;
     }
     setBusy(true);
@@ -558,7 +557,7 @@ function AppShell() {
         age: Number(form.age),
         ageUnit: form.ageUnit || 'Y',
         dateOfBirth: dobIso,
-        aadharNumber: form.hasAadhar ? cleanAadhar : null,
+        aadharNumber: cleanAadhar || null,
         abhaId: form.hasAbha ? cleanAbha : null,
         consultationFee: feeNum,
         charity: charityNum
@@ -990,7 +989,7 @@ function AppShell() {
                   <p>Unique registration numbers are generated after saving.</p>
                 </div>
               </div>
-              <div className="id-row id-row-5">
+              <div className="id-row">
                 <div>
                   <small>PMRN NUMBER</small>
                   <strong>Generated on save</strong>
@@ -1002,72 +1001,6 @@ function AppShell() {
                 <div>
                   <small>REGISTRATION DATE & TIME</small>
                   <strong>{formatLiveDateTime(now)}</strong>
-                </div>
-                <div className="id-toggle-field">
-                  <small>AADHAR ID</small>
-                  <div className="id-yes-no">
-                    <button
-                      type="button"
-                      className={`id-choice-btn ${!form.hasAadhar ? 'active' : ''}`}
-                      onClick={() => setForm(prev => ({ ...prev, hasAadhar: false, aadharNumber: '' }))}
-                    >
-                      No
-                    </button>
-                    <button
-                      type="button"
-                      className={`id-choice-btn ${form.hasAadhar ? 'active' : ''}`}
-                      onClick={() => setForm(prev => ({ ...prev, hasAadhar: true }))}
-                    >
-                      Yes
-                    </button>
-                  </div>
-                  {form.hasAadhar && (
-                    <input
-                      type="text"
-                      name="aadharNumber"
-                      className="id-entry-input"
-                      inputMode="numeric"
-                      maxLength={12}
-                      placeholder="12-digit Aadhar ID"
-                      value={form.aadharNumber}
-                      onChange={e =>
-                        setForm(prev => ({
-                          ...prev,
-                          aadharNumber: e.target.value.replace(/\D/g, '').slice(0, 12)
-                        }))
-                      }
-                    />
-                  )}
-                </div>
-                <div className="id-toggle-field">
-                  <small>ABHA ID</small>
-                  <div className="id-yes-no">
-                    <button
-                      type="button"
-                      className={`id-choice-btn ${!form.hasAbha ? 'active' : ''}`}
-                      onClick={() => setForm(prev => ({ ...prev, hasAbha: false, abhaId: '' }))}
-                    >
-                      No
-                    </button>
-                    <button
-                      type="button"
-                      className={`id-choice-btn ${form.hasAbha ? 'active' : ''}`}
-                      onClick={() => setForm(prev => ({ ...prev, hasAbha: true }))}
-                    >
-                      Yes
-                    </button>
-                  </div>
-                  {form.hasAbha && (
-                    <input
-                      type="text"
-                      name="abhaId"
-                      className="id-entry-input"
-                      maxLength={32}
-                      placeholder="Enter ABHA ID"
-                      value={form.abhaId}
-                      onChange={update}
-                    />
-                  )}
                 </div>
               </div>
 
@@ -1084,25 +1017,34 @@ function AppShell() {
                 {control('title', 'Title', ['Mr', 'Mrs', 'Ms', 'Master', 'Baby', 'Dr'])}
                 {control('firstName', 'First name')}
                 {control('lastName', 'Last name')}
-                <Field label="Date of birth (dd/mm/yy)">
+                <Field label="Date of birth">
                   <div className="dob-input-wrap">
                     <input
                       type="text"
                       name="dateOfBirth"
+                      className="dob-text-input"
                       inputMode="numeric"
                       maxLength={8}
                       placeholder="dd/mm/yy"
                       value={form.dateOfBirth}
                       onChange={handleDobChange}
                     />
+                    <CalendarDays size={14} className="dob-cal-icon" aria-hidden="true" />
                     <input
                       type="date"
                       max={getTodayIso()}
                       value={parseDobDdMmYyToIso(form.dateOfBirth) || ''}
                       onChange={handleDobPickerChange}
+                      onClick={e => {
+                        if (typeof e.currentTarget.showPicker === 'function') {
+                          try {
+                            e.currentTarget.showPicker();
+                          } catch {}
+                        }
+                      }}
                       aria-label="Pick date of birth"
                       title="Pick date from calendar"
-                      className="dob-native-picker"
+                      className="dob-native-overlay"
                     />
                   </div>
                 </Field>
@@ -1154,6 +1096,52 @@ function AppShell() {
                   'Other',
                   'Prefer not to say'
                 ])}
+                <Field label="Aadhar ID">
+                  <input
+                    type="text"
+                    name="aadharNumber"
+                    inputMode="numeric"
+                    maxLength={12}
+                    placeholder="Enter 12-digit Aadhar ID"
+                    value={form.aadharNumber}
+                    onChange={e =>
+                      setForm(prev => ({
+                        ...prev,
+                        aadharNumber: e.target.value.replace(/\D/g, '').slice(0, 12)
+                      }))
+                    }
+                  />
+                </Field>
+                <Field label="ABHA ID">
+                  <div className="abha-field-wrap">
+                    <div className="id-yes-no">
+                      <button
+                        type="button"
+                        className={`id-choice-btn ${!form.hasAbha ? 'active' : ''}`}
+                        onClick={() => setForm(prev => ({ ...prev, hasAbha: false, abhaId: '' }))}
+                      >
+                        No
+                      </button>
+                      <button
+                        type="button"
+                        className={`id-choice-btn ${form.hasAbha ? 'active' : ''}`}
+                        onClick={() => setForm(prev => ({ ...prev, hasAbha: true }))}
+                      >
+                        Yes
+                      </button>
+                    </div>
+                    {form.hasAbha && (
+                      <input
+                        type="text"
+                        name="abhaId"
+                        maxLength={32}
+                        placeholder="Enter ABHA ID"
+                        value={form.abhaId}
+                        onChange={update}
+                      />
+                    )}
+                  </div>
+                </Field>
               </div>
 
               <div className="section-title">
@@ -1208,7 +1196,7 @@ function AppShell() {
               </div>
               <div className="four-col-grid">
                 {control('caseType', 'Case type', caseTypes)}
-                <Field label="Con. Fee">
+                <Field label="Fee">
                   <input
                     type="number"
                     min="0"
@@ -1219,7 +1207,7 @@ function AppShell() {
                     placeholder="0.00"
                   />
                 </Field>
-                <Field label="Charity">
+                <Field label="Discount">
                   <input
                     type="number"
                     min="0"

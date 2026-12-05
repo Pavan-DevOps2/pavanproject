@@ -269,8 +269,8 @@ export default function Reports({ opDepartments: propDepts = [] }) {
       'Doctor',
       'Unit',
       'Fee Type',
-      'Con. Fee',
-      'Charity',
+      'Fee',
+      'Discount',
       'Net Amount',
       'Case Type',
       'Address',
@@ -401,8 +401,8 @@ export default function Reports({ opDepartments: propDepts = [] }) {
         'Unit',
         'Address',
         'Fee Type',
-        'Con. Fee',
-        'Charity',
+        'Fee',
+        'Discount',
         'Net Amt',
         'Case'
       ]],
@@ -887,7 +887,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                           <td>
                             {r.feeType || '—'} · Net ₹{formatMoney(r.netAmount)}
                             <small>
-                              Fee ₹{formatMoney(r.consultationFee)} · Charity ₹{formatMoney(r.charity)} · {r.caseType || '—'}
+                              Fee ₹{formatMoney(r.consultationFee)} · Discount ₹{formatMoney(r.charity)} · {r.caseType || '—'}
                             </small>
                           </td>
                         </tr>

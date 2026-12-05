@@ -15,9 +15,7 @@ const emptyForm = {
   district: '',
   mandal: '',
   village: '',
-  locality: '',
-  pin: '',
-  mobileNumber: ''
+  pin: ''
 };
 
 const emptyCustomModes = {
@@ -25,8 +23,7 @@ const emptyCustomModes = {
   state: false,
   district: false,
   mandal: false,
-  village: false,
-  locality: false
+  village: false
 };
 
 const sameText = (a, b) =>
@@ -102,18 +99,6 @@ export default function AddressManager({ onChanged }) {
     return uniqueSorted(scoped.map(a => a.village));
   }, [masterPool, form.country, form.state, form.district, form.mandal]);
 
-  const localityOptions = useMemo(() => {
-    const scoped = masterPool.filter(
-      a =>
-        (!form.country || !a.country || sameText(a.country, form.country)) &&
-        (!form.state || !a.state || sameText(a.state, form.state)) &&
-        (!form.district || sameText(a.district, form.district)) &&
-        (!form.mandal || sameText(a.mandal, form.mandal)) &&
-        (!form.village || sameText(a.village, form.village))
-    );
-    return uniqueSorted(scoped.map(a => a.locality));
-  }, [masterPool, form.country, form.state, form.district, form.mandal, form.village]);
-
   const findSuggestedPin = (nextState) => {
     const matches = masterPool.filter(
       a =>
@@ -149,8 +134,7 @@ export default function AddressManager({ onChanged }) {
         state: false,
         district: false,
         mandal: false,
-        village: false,
-        locality: false
+        village: false
       });
     } else {
       setForm({
@@ -166,28 +150,27 @@ export default function AddressManager({ onChanged }) {
   const handleSubmit = async e => {
     e.preventDefault();
     if (
-      !form.locality.trim() &&
       !form.village.trim() &&
       !form.mandal.trim() &&
       !form.district.trim() &&
       !form.pin.trim()
     ) {
       setIsSuccess(false);
-      setNotice('Enter at least one of Locality, Village, Mandal, District, or Pin.');
+      setNotice('Enter at least one of Village, Mandal, District, or Pin.');
       return;
     }
     setBusy(true);
     setNotice('');
     try {
       const payload = {
-        locality: form.locality.trim() || null,
+        locality: null,
         village: form.village.trim() || null,
         mandal: form.mandal.trim() || null,
         district: form.district.trim() || null,
         state: form.state.trim() || null,
         country: form.country.trim() || null,
         pin: form.pin.trim() || null,
-        mobileNumber: form.mobileNumber.trim() || null
+        mobileNumber: null
       };
       if (editingId) {
         await updateAddress(editingId, payload);
@@ -218,9 +201,7 @@ export default function AddressManager({ onChanged }) {
       district: addr.district || '',
       mandal: addr.mandal || '',
       village: addr.village || '',
-      locality: addr.locality || '',
-      pin: addr.pin || '',
-      mobileNumber: addr.mobileNumber || ''
+      pin: addr.pin || ''
     });
     setCustomModes(emptyCustomModes);
     setNotice('');
@@ -257,7 +238,7 @@ export default function AddressManager({ onChanged }) {
       if (filterDistrict && !sameText(a.district, filterDistrict)) return false;
       if (filterMandal && !sameText(a.mandal, filterMandal)) return false;
       if (!q) return true;
-      const hay = [a.locality, a.village, a.mandal, a.district, a.state, a.country, a.pin]
+      const hay = [a.village, a.mandal, a.district, a.state, a.country, a.pin]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
@@ -276,7 +257,7 @@ export default function AddressManager({ onChanged }) {
             <h2>{editingId ? 'Edit Address' : 'Add New Address'}</h2>
             <p>
               Select existing Country → State → District → Mandal from dropdowns and add only the
-              new Village or Locality to prevent duplicate entries.
+              new Village to prevent duplicate entries.
             </p>
           </div>
         </div>
@@ -300,7 +281,6 @@ export default function AddressManager({ onChanged }) {
                   district: '',
                   mandal: '',
                   village: '',
-                  locality: '',
                   pin: ''
                 }));
               }}
@@ -314,7 +294,6 @@ export default function AddressManager({ onChanged }) {
                   district: '',
                   mandal: '',
                   village: '',
-                  locality: '',
                   pin: ''
                 }));
               }}
@@ -335,7 +314,6 @@ export default function AddressManager({ onChanged }) {
                   district: '',
                   mandal: '',
                   village: '',
-                  locality: '',
                   pin: ''
                 }));
               }}
@@ -346,8 +324,7 @@ export default function AddressManager({ onChanged }) {
                   state: false,
                   district: false,
                   mandal: false,
-                  village: false,
-                  locality: false
+                  village: false
                 }));
                 setForm(f => ({
                   ...f,
@@ -355,7 +332,6 @@ export default function AddressManager({ onChanged }) {
                   district: '',
                   mandal: '',
                   village: '',
-                  locality: '',
                   pin: ''
                 }));
               }}
@@ -370,7 +346,7 @@ export default function AddressManager({ onChanged }) {
               placeholder="e.g. Rangareddy"
               onEnterCustomMode={() => {
                 setCustomModes(m => ({ ...m, district: true }));
-                setForm(f => ({ ...f, district: '', mandal: '', village: '', locality: '', pin: '' }));
+                setForm(f => ({ ...f, district: '', mandal: '', village: '', pin: '' }));
               }}
               onExitCustomMode={() => setCustomModes(m => ({ ...m, district: false }))}
               onSelectExisting={val => {
@@ -378,15 +354,13 @@ export default function AddressManager({ onChanged }) {
                   ...m,
                   district: false,
                   mandal: false,
-                  village: false,
-                  locality: false
+                  village: false
                 }));
                 setForm(f => ({
                   ...f,
                   district: val,
                   mandal: '',
                   village: '',
-                  locality: '',
                   pin: ''
                 }));
               }}
@@ -401,13 +375,13 @@ export default function AddressManager({ onChanged }) {
               placeholder="e.g. Serilingampally"
               onEnterCustomMode={() => {
                 setCustomModes(m => ({ ...m, mandal: true }));
-                setForm(f => ({ ...f, mandal: '', village: '', locality: '', pin: '' }));
+                setForm(f => ({ ...f, mandal: '', village: '', pin: '' }));
               }}
               onExitCustomMode={() => setCustomModes(m => ({ ...m, mandal: false }))}
               onSelectExisting={val => {
-                setCustomModes(m => ({ ...m, mandal: false, village: false, locality: false }));
+                setCustomModes(m => ({ ...m, mandal: false, village: false }));
                 setForm(f => {
-                  const next = { ...f, mandal: val, village: '', locality: '' };
+                  const next = { ...f, mandal: val, village: '' };
                   const suggestedPin = findSuggestedPin(next);
                   return { ...next, pin: suggestedPin || '' };
                 });
@@ -423,37 +397,18 @@ export default function AddressManager({ onChanged }) {
               placeholder="e.g. Gopanpally"
               onEnterCustomMode={() => {
                 setCustomModes(m => ({ ...m, village: true }));
-                setForm(f => ({ ...f, village: '', locality: '' }));
+                setForm(f => ({ ...f, village: '' }));
               }}
               onExitCustomMode={() => setCustomModes(m => ({ ...m, village: false }))}
               onSelectExisting={val => {
-                setCustomModes(m => ({ ...m, village: false, locality: false }));
+                setCustomModes(m => ({ ...m, village: false }));
                 setForm(f => {
-                  const next = { ...f, village: val, locality: '' };
+                  const next = { ...f, village: val };
                   const suggestedPin = findSuggestedPin(next);
                   return { ...next, pin: suggestedPin || f.pin };
                 });
               }}
               onCustomChange={val => setForm(f => ({ ...f, village: val }))}
-            />
-
-            <CascadeField
-              label="Locality"
-              value={form.locality}
-              options={localityOptions}
-              isCustom={customModes.locality}
-              placeholder="e.g. Madhapur (optional)"
-              optional
-              onEnterCustomMode={() => {
-                setCustomModes(m => ({ ...m, locality: true }));
-                setForm(f => ({ ...f, locality: '' }));
-              }}
-              onExitCustomMode={() => setCustomModes(m => ({ ...m, locality: false }))}
-              onSelectExisting={val => {
-                setCustomModes(m => ({ ...m, locality: false }));
-                setForm(f => ({ ...f, locality: val }));
-              }}
-              onCustomChange={val => setForm(f => ({ ...f, locality: val }))}
             />
 
             <div className="field">
@@ -462,15 +417,6 @@ export default function AddressManager({ onChanged }) {
                 value={form.pin}
                 onChange={e => setForm(f => ({ ...f, pin: e.target.value }))}
                 placeholder="e.g. 500081"
-              />
-            </div>
-
-            <div className="field">
-              <label>Mobile Number</label>
-              <input
-                value={form.mobileNumber}
-                onChange={e => setForm(f => ({ ...f, mobileNumber: e.target.value }))}
-                placeholder="Optional contact number"
               />
             </div>
           </div>
@@ -538,13 +484,11 @@ export default function AddressManager({ onChanged }) {
             <thead>
               <tr>
                 <th>#</th>
-                <th>Locality</th>
                 <th>Village</th>
                 <th>Mandal</th>
                 <th>District</th>
                 <th>State / Country</th>
                 <th>Pin</th>
-                <th>Mobile Number</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
@@ -553,13 +497,11 @@ export default function AddressManager({ onChanged }) {
               {filteredAddresses.map((a, idx) => (
                 <tr key={a.id}>
                   <td>{idx + 1}</td>
-                  <td>{a.locality || '—'}</td>
                   <td>{a.village || '—'}</td>
                   <td>{a.mandal || '—'}</td>
                   <td>{a.district || '—'}</td>
                   <td>{[a.state, a.country].filter(Boolean).join(', ') || '—'}</td>
                   <td>{a.pin || '—'}</td>
-                  <td>{a.mobileNumber || '—'}</td>
                   <td>
                     <span className={`badge ${a.active ? 'reg-new' : 'locked-badge'}`}>
                       {a.active ? 'Active' : 'Inactive'}
@@ -587,7 +529,7 @@ export default function AddressManager({ onChanged }) {
               ))}
               {filteredAddresses.length === 0 && (
                 <tr>
-                  <td colSpan="10">No matching addresses found in address table.</td>
+                  <td colSpan="8">No matching addresses found in address table.</td>
                 </tr>
               )}
             </tbody>

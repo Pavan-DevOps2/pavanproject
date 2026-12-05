@@ -205,7 +205,7 @@ export default function OpDepartmentManager({ onChanged }) {
     }
     if (rosterForm.consultationFee !== '' && Number(rosterForm.consultationFee) < 0) {
       setRosterSuccess(false);
-      setRosterNotice('Con. Fee cannot be negative.');
+      setRosterNotice('Fee cannot be negative.');
       return;
     }
     const feeVal =
@@ -319,38 +319,52 @@ export default function OpDepartmentManager({ onChanged }) {
 
         <form onSubmit={handleSubmit}>
           <div className="form-grid">
-            <CascadeField
-              label="Specialization Name"
-              required
-              newActionLabel="+ New Specialization"
-              value={form.name}
-              options={specializationOptions}
-              isCustom={customSpecMode}
-              placeholder="e.g. Dermatology"
-              onEnterCustomMode={() => {
-                setEditingId(null);
-                setCustomSpecMode(true);
-                setForm({ ...emptyForm });
-              }}
-              onExitCustomMode={() => {
-                setCustomSpecMode(false);
-                setEditingId(null);
-                setForm({ ...emptyForm });
-              }}
-              onSelectExisting={val => {
-                setCustomSpecMode(false);
-                const match = departments.find(
-                  d => (d.name || '').trim().toLowerCase() === (val || '').trim().toLowerCase()
-                );
-                if (match) {
-                  startEdit(match);
-                } else {
+            {editingId ? (
+              <div className="field">
+                <label>
+                  Specialization Name<b> *</b>
+                </label>
+                <input
+                  required
+                  value={form.name}
+                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                  placeholder="e.g. Dermatology"
+                />
+              </div>
+            ) : (
+              <CascadeField
+                label="Specialization Name"
+                required
+                newActionLabel="+ New Specialization"
+                value={form.name}
+                options={specializationOptions}
+                isCustom={customSpecMode}
+                placeholder="e.g. Dermatology"
+                onEnterCustomMode={() => {
                   setEditingId(null);
-                  setForm(f => ({ ...f, name: val }));
-                }
-              }}
-              onCustomChange={val => setForm(f => ({ ...f, name: val }))}
-            />
+                  setCustomSpecMode(true);
+                  setForm({ ...emptyForm });
+                }}
+                onExitCustomMode={() => {
+                  setCustomSpecMode(false);
+                  setEditingId(null);
+                  setForm({ ...emptyForm });
+                }}
+                onSelectExisting={val => {
+                  setCustomSpecMode(false);
+                  const match = departments.find(
+                    d => (d.name || '').trim().toLowerCase() === (val || '').trim().toLowerCase()
+                  );
+                  if (match) {
+                    startEdit(match);
+                  } else {
+                    setEditingId(null);
+                    setForm(f => ({ ...f, name: val }));
+                  }
+                }}
+                onCustomChange={val => setForm(f => ({ ...f, name: val }))}
+              />
+            )}
             <div className="field">
               <label>Department Code</label>
               <input
@@ -379,14 +393,6 @@ export default function OpDepartmentManager({ onChanged }) {
                 value={form.maxAge}
                 onChange={e => setForm(f => ({ ...f, maxAge: e.target.value }))}
                 placeholder="e.g. 14 for Pediatrics (optional)"
-              />
-            </div>
-            <div className="field wide">
-              <label>Doctor Name(s) (optional, comma-separated)</label>
-              <input
-                value={form.doctors}
-                onChange={e => setForm(f => ({ ...f, doctors: e.target.value }))}
-                placeholder="e.g. Dr. Kavitha Rao, Dr. Arjun Mehta (optional)"
               />
             </div>
           </div>
@@ -569,7 +575,7 @@ export default function OpDepartmentManager({ onChanged }) {
             />
 
             <div className="field">
-              <label>Con. Fee (₹)</label>
+              <label>Fee (₹)</label>
               <input
                 type="number"
                 min="0"
@@ -693,7 +699,7 @@ export default function OpDepartmentManager({ onChanged }) {
                 <th>Doctor Name</th>
                 <th>Unit</th>
                 <th>Day</th>
-                <th>Con. Fee</th>
+                <th>Fee</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
