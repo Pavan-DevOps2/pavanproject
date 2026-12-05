@@ -7,6 +7,7 @@ import com.hospital.management.dto.IpReportResponse;
 import com.hospital.management.dto.IpTransferRequest;
 import com.hospital.management.dto.IpTransferResponse;
 import com.hospital.management.dto.OpLookupResponse;
+import com.hospital.management.security.SecurityUtils;
 import com.hospital.management.service.IpAdmissionService;
 import com.hospital.management.service.IpReportService;
 import jakarta.validation.Valid;
@@ -111,10 +112,20 @@ public class IpAdmissionController {
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
         @RequestParam(defaultValue = "DEPT_WISE") String classification,
-        @RequestParam(defaultValue = "DETAIL") String viewMode,
+        @RequestParam(defaultValue = "BOTH") String viewMode,
+        @RequestParam(defaultValue = "ALL") String source,
         @RequestParam(required = false) List<String> departments,
+        @RequestParam(required = false) String specialization,
+        @RequestParam(required = false) String doctor,
+        @RequestParam(required = false) String wardName,
+        @RequestParam(required = false) String status,
+        @RequestParam(required = false) String admissionType,
+        @RequestParam(required = false) String feeType,
         @RequestParam(required = false) String address
     ) {
-        return ipReportService.generateReport(fromDate, toDate, classification, viewMode, departments, address);
+        return ipReportService.generateReport(
+            fromDate, toDate, classification, viewMode, SecurityUtils.resolveReportSource(source), departments,
+            specialization, doctor, wardName, status, admissionType, feeType, address
+        );
     }
 }

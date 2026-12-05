@@ -31,4 +31,14 @@ public final class SecurityUtils {
         }
         return auth.getName();
     }
+
+    public static String resolveReportSource(String requestedSource) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+            return requestedSource;
+        }
+        boolean canSelectSource = auth.getAuthorities().stream()
+            .anyMatch(a -> "REPORT_PATIENT_SOURCE".equals(a.getAuthority()));
+        return canSelectSource ? requestedSource : "ALL";
+    }
 }

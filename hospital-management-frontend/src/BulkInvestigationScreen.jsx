@@ -20,7 +20,13 @@ import {
 import DateInput from './DateInput';
 import PaginationBar from './PaginationBar';
 import { exportLabOrderTestPdf } from './pdfReportUtils';
-import { extractErrorMessage, formatAgeDisplay, getTodayIso } from './opUtils';
+import {
+  extractErrorMessage,
+  formatAgeDisplay,
+  formatDateTimePayload,
+  getCurrentDateTimeLocal,
+  getTodayIso
+} from './opUtils';
 
 const SOURCE_OPTIONS = [
   { id: 'ALL', title: 'All Patients', subtitle: 'Actual + System generated', icon: Users },
@@ -51,6 +57,7 @@ export default function BulkInvestigationScreen({ scope = 'OP', opDepartments = 
   const [selectedTestIds, setSelectedTestIds] = useState([]);
   const [selectedEncounterIds, setSelectedEncounterIds] = useState([]);
   const [batchCount, setBatchCount] = useState('10');
+  const [entryDateTime, setEntryDateTime] = useState(getCurrentDateTimeLocal);
   const [skipExisting, setSkipExisting] = useState(true);
   const [verifiedBy, setVerifiedBy] = useState('Consultant Pathologist');
 
@@ -208,7 +215,8 @@ export default function BulkInvestigationScreen({ scope = 'OP', opDepartments = 
         search: search.trim() || null,
         skipExisting,
         enteredBy: 'Auto-Analyzer (Bulk Free)',
-        verifiedBy: verifiedBy.trim() || 'Consultant Pathologist'
+        verifiedBy: verifiedBy.trim() || 'Consultant Pathologist',
+        entryDateTime: formatDateTimePayload(entryDateTime)
       };
       const { data } = await generateBulkInvestigations(payload);
       setIsSuccess(true);
@@ -513,6 +521,14 @@ export default function BulkInvestigationScreen({ scope = 'OP', opDepartments = 
               </p>
             </div>
             <div className="row-actions" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                Date &amp; Time:
+                <input
+                  type="datetime-local"
+                  value={entryDateTime}
+                  onChange={e => setEntryDateTime(e.target.value)}
+                />
+              </label>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
                 <input
                   type="checkbox"

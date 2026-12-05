@@ -352,15 +352,8 @@ export default function OpDepartmentManager({ onChanged }) {
                 }}
                 onSelectExisting={val => {
                   setCustomSpecMode(false);
-                  const match = departments.find(
-                    d => (d.name || '').trim().toLowerCase() === (val || '').trim().toLowerCase()
-                  );
-                  if (match) {
-                    startEdit(match);
-                  } else {
-                    setEditingId(null);
-                    setForm(f => ({ ...f, name: val }));
-                  }
+                  setEditingId(null);
+                  setForm(f => ({ ...f, name: val }));
                 }}
                 onCustomChange={val => setForm(f => ({ ...f, name: val }))}
               />

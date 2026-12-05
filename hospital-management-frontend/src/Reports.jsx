@@ -18,6 +18,7 @@ import {
   getOpDepartments,
   getOpDoctorSchedules
 } from './api';
+import { useAuth } from './AuthContext';
 import AddressFilterInput from './AddressFilterInput';
 import DateInput from './DateInput';
 import PaginationBar from './PaginationBar';
@@ -85,6 +86,8 @@ const createInitialFilters = () => {
 };
 
 export default function Reports({ opDepartments: propDepts = [] }) {
+  const { hasPermission } = useAuth();
+  const canSelectSource = hasPermission('REPORT_PATIENT_SOURCE');
   const [departments, setDepartments] = useState(propDepts);
   const [doctorSchedules, setDoctorSchedules] = useState([]);
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -132,13 +135,16 @@ export default function Reports({ opDepartments: propDepts = [] }) {
     return Array.from(new Set(Object.values(doctorsMap).flat()));
   }, [filters.specialization, doctorsMap]);
 
-  const loadReport = async (nextSource = sourceFilter, nextFilters = filters) => {
+  const effectiveSource = canSelectSource ? sourceFilter : 'ALL';
+
+  const loadReport = async (nextSource = effectiveSource, nextFilters = filters) => {
     setLoading(true);
     setNotice('');
     try {
+      const resolvedSource = canSelectSource ? nextSource || 'ALL' : 'ALL';
       const params = {
         type: nextFilters.regType || 'ALL',
-        source: nextSource,
+        source: resolvedSource,
         groupBy: nextFilters.groupBy || 'specialization'
       };
       if (nextFilters.fromDate) params.fromDate = nextFilters.fromDate;
@@ -166,7 +172,15 @@ export default function Reports({ opDepartments: propDepts = [] }) {
     loadReport('ALL', createInitialFilters());
   }, []);
 
+  useEffect(() => {
+    if (!canSelectSource && sourceFilter !== 'ALL') {
+      setSourceFilter('ALL');
+      loadReport('ALL', filters);
+    }
+  }, [canSelectSource]);
+
   const handleSourceSelect = nextSource => {
+    if (!canSelectSource) return;
     setSourceFilter(nextSource);
     loadReport(nextSource, filters);
   };
@@ -249,7 +263,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `op-summary-${sourceFilter.toLowerCase()}.csv`;
+      a.download = `op-summary-${effectiveSource.toLowerCase()}.csv`;
       a.click();
       URL.revokeObjectURL(url);
       return;
@@ -259,7 +273,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
     const headers = [
       'PMRN',
       'OPID',
-      'Source',
+      ...(canSelectSource ? ['Source'] : []),
       'Registration Type',
       'Date',
       'Patient Name',
@@ -288,7 +302,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
       [
         r.pmrn,
         r.opid,
-        r.dataSource,
+        ...(canSelectSource ? [r.dataSource] : []),
         r.registrationType,
         formatDateTime(r.registrationDate, r.createdAt),
         r.patientName,
@@ -321,15 +335,16 @@ export default function Reports({ opDepartments: propDepts = [] }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `op-report-${sourceFilter.toLowerCase()}.csv`;
+    a.download = `op-report-${effectiveSource.toLowerCase()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const handleOpPdf = action => {
     if (!report) return;
-    const sourceLabel =
-      SOURCE_OPTIONS.find(s => s.id === sourceFilter)?.title || 'Total Registrations';
+    const sourceLabel = canSelectSource
+      ? SOURCE_OPTIONS.find(s => s.id === effectiveSource)?.title || 'Total Registrations'
+      : 'All Patients';
     const records = report.records || [];
 
     const activeFilterParts = [];
@@ -353,7 +368,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
         GROUP_BY_OPTIONS.find(g => g.value === (report.groupBy || filters.groupBy))?.label || 'Group';
       exportTablePdf({
         action,
-        filename: `op-summary-${sourceFilter.toLowerCase()}.pdf`,
+        filename: `op-summary-${effectiveSource.toLowerCase()}.pdf`,
         orientation: 'portrait',
         fontSize: 8.5,
         title: `OUT PATIENT SUMMARY REPORT - ${sourceLabel.toUpperCase()}`,
@@ -387,15 +402,17 @@ export default function Reports({ opDepartments: propDepts = [] }) {
 
     exportTablePdf({
       action,
-      filename: `op-report-${sourceFilter.toLowerCase()}.pdf`,
+      filename: `op-report-${effectiveSource.toLowerCase()}.pdf`,
       orientation: 'landscape',
       fontSize: 7,
       title: `OUT PATIENT REPORT - ${sourceLabel.toUpperCase()}`,
       filterSummary: activeFilterParts.join(' | ') || 'All Dates & All Visits',
-      summaryLine: `Total: ${report.totalCount}  |  Actual: ${report.actualCount}  |  System: ${report.systemCount}  |  New: ${report.newCount}  |  Old: ${report.oldCount}`,
+      summaryLine: canSelectSource
+        ? `Total: ${report.totalCount}  |  Actual: ${report.actualCount}  |  System: ${report.systemCount}  |  New: ${report.newCount}  |  Old: ${report.oldCount}`
+        : `Total: ${report.totalCount}  |  New: ${report.newCount}  |  Old: ${report.oldCount}`,
       head: [[
         'PMRN / OPID',
-        'Src',
+        ...(canSelectSource ? ['Src'] : []),
         'Type',
         'Date & Time',
         'Patient Name',
@@ -412,7 +429,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
       ]],
       body: records.map(r => [
         `${r.pmrn}\n${r.opid}`,
-        r.dataSource,
+        ...(canSelectSource ? [r.dataSource] : []),
         r.registrationType,
         formatDateTime(r.registrationDate, r.createdAt),
         r.mobileNumber ? `${r.patientName}\n${r.mobileNumber}` : r.patientName,
@@ -428,7 +445,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
         r.caseType || '-'
       ]),
       foot: [[
-        { content: `Total Records: ${records.length}`, colSpan: 11 },
+        { content: `Total Records: ${records.length}`, colSpan: canSelectSource ? 11 : 10 },
         `Rs. ${formatMoney(totals.fee)}`,
         `Rs. ${formatMoney(totals.charity)}`,
         `Rs. ${formatMoney(totals.net)}`,
@@ -438,7 +455,9 @@ export default function Reports({ opDepartments: propDepts = [] }) {
     });
   };
 
-  const activeSourceLabel = SOURCE_OPTIONS.find(s => s.id === sourceFilter)?.title || 'Total Registrations';
+  const activeSourceLabel = canSelectSource
+    ? SOURCE_OPTIONS.find(s => s.id === effectiveSource)?.title || 'Total Registrations'
+    : 'All Patients';
   const breakdownRows = report?.consultationBreakdown || [];
   const totalSummaryPages = Math.max(1, Math.ceil(breakdownRows.length / summaryPageSize));
   const safeSummaryPage = Math.min(summaryPage, totalSummaryPages);
@@ -460,37 +479,41 @@ export default function Reports({ opDepartments: propDepts = [] }) {
       <div className="card form-card">
         {notice && <div className="notice">{notice}</div>}
 
-        <div className="section-title">
-          <div className="section-icon">
-            <Database size={18} />
-          </div>
-          <div>
-            <h2>Patient List Source</h2>
-            <p>View Total Registrations together, or separate the Actual Patient List and System Generated Patient List.</p>
-          </div>
-        </div>
+        {canSelectSource && (
+          <>
+            <div className="section-title">
+              <div className="section-icon">
+                <Database size={18} />
+              </div>
+              <div>
+                <h2>Patient List Source</h2>
+                <p>View Total Registrations together, or separate the Actual Patient List and System Generated Patient List.</p>
+              </div>
+            </div>
 
-        <div className="source-modes">
-          {SOURCE_OPTIONS.map(opt => {
-            const Icon = opt.icon;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                className={`report-mode-card ${sourceFilter === opt.id ? 'active' : ''}`}
-                onClick={() => handleSourceSelect(opt.id)}
-              >
-                <div className="report-mode-icon">
-                  <Icon size={18} />
-                </div>
-                <div>
-                  <strong>{opt.title}</strong>
-                  <small>{opt.subtitle}</small>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+            <div className="source-modes">
+              {SOURCE_OPTIONS.map(opt => {
+                const Icon = opt.icon;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`report-mode-card ${sourceFilter === opt.id ? 'active' : ''}`}
+                    onClick={() => handleSourceSelect(opt.id)}
+                  >
+                    <div className="report-mode-icon">
+                      <Icon size={18} />
+                    </div>
+                    <div>
+                      <strong>{opt.title}</strong>
+                      <small>{opt.subtitle}</small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
 
         <form onSubmit={handleFetch}>
           <div className="section-title">
@@ -716,17 +739,32 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                 <strong>{report.oldCount}</strong>
               </div>
             </div>
-            <div className="stat">
-              <div className="stat-icon teal">
-                <Sparkles />
+            {canSelectSource ? (
+              <div className="stat">
+                <div className="stat-icon teal">
+                  <Sparkles />
+                </div>
+                <div>
+                  <small>Actual / System Visits</small>
+                  <strong>
+                    {report.actualCount} / {report.systemCount}
+                  </strong>
+                </div>
               </div>
-              <div>
-                <small>Actual / System Visits</small>
-                <strong>
-                  {report.actualCount} / {report.systemCount}
-                </strong>
+            ) : (
+              <div className="stat">
+                <div className="stat-icon teal">
+                  <Users />
+                </div>
+                <div>
+                  <small>Male / Female Visits</small>
+                  <strong>
+                    {(report.newMaleCount ?? 0) + (report.oldMaleCount ?? 0)} /{' '}
+                    {(report.newFemaleCount ?? 0) + (report.oldFemaleCount ?? 0)}
+                  </strong>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {(viewMode === 'BOTH' || viewMode === 'SUMMARY') && (
@@ -834,7 +872,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                     <thead>
                       <tr>
                         <th>PMRN / OPID</th>
-                        <th>Source</th>
+                        {canSelectSource && <th>Source</th>}
                         <th>Reg. type</th>
                         <th>Date</th>
                         <th>Patient name</th>
@@ -853,15 +891,17 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                             <b>{r.pmrn}</b>
                             <small>{r.opid}</small>
                           </td>
-                          <td>
-                            <span
-                              className={`badge ${
-                                r.dataSource === 'SYSTEM' ? 'source-system' : 'source-actual'
-                              }`}
-                            >
-                              {r.dataSource}
-                            </span>
-                          </td>
+                          {canSelectSource && (
+                            <td>
+                              <span
+                                className={`badge ${
+                                  r.dataSource === 'SYSTEM' ? 'source-system' : 'source-actual'
+                                }`}
+                              >
+                                {r.dataSource}
+                              </span>
+                            </td>
+                          )}
                           <td>
                             <span
                               className={`badge ${

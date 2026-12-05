@@ -25,6 +25,7 @@ import {
   getOpDepartments,
   getOpDoctorSchedules
 } from './api';
+import { useAuth } from './AuthContext';
 import AddressFilterInput from './AddressFilterInput';
 import DateInput from './DateInput';
 import PaginationBar from './PaginationBar';
@@ -152,6 +153,8 @@ function downloadCsv(headers, rows, filename) {
 }
 
 export default function LabReportsScreen({ scope = 'OP' }) {
+  const { hasPermission } = useAuth();
+  const canSelectSource = hasPermission('REPORT_PATIENT_SOURCE');
   const isIp = scope === 'IP';
   const [sourceFilter, setSourceFilter] = useState('ALL');
   const [viewMode, setViewMode] = useState('BOTH');
@@ -232,9 +235,10 @@ export default function LabReportsScreen({ scope = 'OP' }) {
     setLoading(true);
     setNotice('');
     try {
+      const resolvedSource = canSelectSource ? nextSource || 'ALL' : 'ALL';
       const params = {
         encounterType: scope,
-        dataSource: nextSource || 'ALL'
+        dataSource: resolvedSource
       };
       Object.entries(nextFilters).forEach(([k, v]) => {
         if (v !== null && v !== undefined && String(v).trim() !== '') {
@@ -256,7 +260,15 @@ export default function LabReportsScreen({ scope = 'OP' }) {
     runReport(sourceFilter, filters);
   }, [scope]);
 
+  useEffect(() => {
+    if (!canSelectSource && sourceFilter !== 'ALL') {
+      setSourceFilter('ALL');
+      runReport('ALL', filters);
+    }
+  }, [canSelectSource]);
+
   const handleSourceSelect = nextSource => {
+    if (!canSelectSource) return;
     setSourceFilter(nextSource);
     runReport(nextSource, filters);
   };
@@ -323,7 +335,7 @@ export default function LabReportsScreen({ scope = 'OP' }) {
 
   const buildFilterSummaryText = () => {
     const parts = [];
-    if (sourceFilter !== 'ALL') parts.push(`Source: ${sourceFilter}`);
+    if (canSelectSource && sourceFilter !== 'ALL') parts.push(`Source: ${sourceFilter}`);
     if (filters.fromDate || filters.toDate) {
       parts.push(
         `Date: ${formatIsoToDdMmYyyy(filters.fromDate) || 'Start'} to ${formatIsoToDdMmYyyy(filters.toDate) || 'Today'}`
@@ -357,14 +369,18 @@ export default function LabReportsScreen({ scope = 'OP' }) {
 
     const headers = [
       'Order No', 'Order Date', 'PMRN', isIp ? 'IPID' : 'OPID', 'Patient Name',
-      'Age / Gender', 'Source', 'Specialization', 'Doctor',
+      'Age / Gender',
+      ...(canSelectSource ? ['Source'] : []),
+      'Specialization', 'Doctor',
       ...(isIp ? ['Ward / Bed'] : []),
       'Lab Department', 'Test Code', 'Investigation', 'Test Type',
       'Sample Type', 'Barcode', 'Priority', 'Billing Type', 'Bill Ref', 'Status', 'Verified By'
     ];
     const rows = detailRows.map(r => [
       r.labOrderNo, formatDateTimeCell(r.orderDateTime), r.pmrn, r.encounterNo, r.patientName,
-      `${formatAgeDisplay(r.age, r.ageUnit)} / ${r.gender || '-'}`, r.dataSource, r.specialization, r.doctor,
+      `${formatAgeDisplay(r.age, r.ageUnit)} / ${r.gender || '-'}`,
+      ...(canSelectSource ? [r.dataSource] : []),
+      r.specialization, r.doctor,
       ...(isIp ? [`${r.wardName || '-'} / ${r.bedNumber || '-'}`] : []),
       r.labDepartment, r.testCode, r.testName, r.testType,
       r.sampleName || '-', r.sampleBarcode || '-', r.priority, r.billingStatus, r.billRefNo || '-', r.status, r.verifiedBy || '-'
@@ -425,37 +441,41 @@ export default function LabReportsScreen({ scope = 'OP' }) {
       <div className="card form-card">
         {notice && <div className="notice">{notice}</div>}
 
-        <div className="section-title">
-          <div className="section-icon">
-            <Database size={18} />
-          </div>
-          <div>
-            <h2>Patient List Source</h2>
-            <p>View all {scope} laboratory orders together, or filter Actual vs System generated patients.</p>
-          </div>
-        </div>
+        {canSelectSource && (
+          <>
+            <div className="section-title">
+              <div className="section-icon">
+                <Database size={18} />
+              </div>
+              <div>
+                <h2>Patient List Source</h2>
+                <p>View all {scope} laboratory orders together, or filter Actual vs System generated patients.</p>
+              </div>
+            </div>
 
-        <div className="source-modes">
-          {SOURCE_OPTIONS.map(opt => {
-            const Icon = opt.icon;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                className={`report-mode-card ${sourceFilter === opt.id ? 'active' : ''}`}
-                onClick={() => handleSourceSelect(opt.id)}
-              >
-                <div className="report-mode-icon">
-                  <Icon size={18} />
-                </div>
-                <div>
-                  <strong>{opt.title}</strong>
-                  <small>{opt.subtitle}</small>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+            <div className="source-modes">
+              {SOURCE_OPTIONS.map(opt => {
+                const Icon = opt.icon;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`report-mode-card ${sourceFilter === opt.id ? 'active' : ''}`}
+                    onClick={() => handleSourceSelect(opt.id)}
+                  >
+                    <div className="report-mode-icon">
+                      <Icon size={18} />
+                    </div>
+                    <div>
+                      <strong>{opt.title}</strong>
+                      <small>{opt.subtitle}</small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
 
         <form
           onSubmit={e => {

@@ -14,7 +14,9 @@ import {
   formatAgeDisplay,
   formatAgeRange,
   formatDateTime,
-  formatIsoToDdMmYyyy
+  formatDateTimePayload,
+  formatIsoToDdMmYyyy,
+  getCurrentDateTimeLocal
 } from './opUtils';
 
 const createCountsForDepts = depts =>
@@ -26,6 +28,7 @@ const createCountsForDepts = depts =>
 export default function BulkRegistration({ opDepartments: propDepts = [], onGenerated }) {
   const [departments, setDepartments] = useState(propDepts);
   const [counts, setCounts] = useState(() => createCountsForDepts(propDepts));
+  const [registrationDateTime, setRegistrationDateTime] = useState(getCurrentDateTimeLocal);
   const [poolInfo, setPoolInfo] = useState({
     systemPatientCount: 0,
     actualPatientCount: 0
@@ -34,8 +37,10 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
   const [notice, setNotice] = useState('');
   const [result, setResult] = useState(null);
 
-  const loadPool = () => {
-    getBulkPoolSummary()
+  const selectedRegDate = registrationDateTime ? registrationDateTime.slice(0, 10) : '';
+
+  const loadPool = (targetDate = selectedRegDate) => {
+    getBulkPoolSummary(targetDate ? { date: targetDate } : {})
       .then(({ data }) => setPoolInfo(data))
       .catch(() => {});
   };
@@ -62,8 +67,8 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
   }, [propDepts]);
 
   useEffect(() => {
-    loadPool();
-  }, []);
+    loadPool(selectedRegDate);
+  }, [selectedRegDate]);
 
   const updateCount = (spec, field, rawValue) => {
     const num = Math.max(0, Math.min(500, Number.parseInt(rawValue || '0', 10) || 0));
@@ -81,6 +86,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
 
   const handleClear = () => {
     setCounts(createCountsForDepts(departments));
+    setRegistrationDateTime(getCurrentDateTimeLocal());
     setNotice('');
   };
 
@@ -94,6 +100,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
     setNotice('');
     try {
       const payload = {
+        registrationDateTime: formatDateTimePayload(registrationDateTime),
         items: departments.map(d => ({
           specialization: d.name,
           newMaleCount: counts[d.name]?.newMaleCount || 0,
@@ -164,12 +171,21 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
         {notice && <div className={`notice ${result ? 'success' : ''}`}>{notice}</div>}
 
         <form onSubmit={handleGenerate}>
+          <div className="form-grid" style={{ marginBottom: 16 }}>
+            <div className="field">
+              <label>Registration Date &amp; Time</label>
+              <input
+                type="datetime-local"
+                value={registrationDateTime}
+                onChange={e => setRegistrationDateTime(e.target.value)}
+              />
+            </div>
+          </div>
           <div className="table-wrap">
             <table className="bulk-matrix">
               <thead>
                 <tr>
                   <th>Specialization</th>
-                  <th>Assigned doctors</th>
                   <th>New Male</th>
                   <th>New Female</th>
                   <th>Old Male</th>
@@ -195,11 +211,6 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
                         {formatAgeRange(dept) && (
                           <small className="doc-list">Age limit: {formatAgeRange(dept)}</small>
                         )}
-                      </td>
-                      <td>
-                        <small className="doc-list">
-                          {(dept.doctors || []).length > 0 ? dept.doctors.join(', ') : 'Dr. On Duty'}
-                        </small>
                       </td>
                       <td>
                         <input
@@ -250,7 +261,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
               </tbody>
               <tfoot>
                 <tr className="matrix-total-row">
-                  <td colSpan="2">
+                  <td>
                     <b>Batch Totals</b>
                   </td>
                   <td>

@@ -413,10 +413,9 @@ export default function IpManagementScreen() {
                     setDeptForm({ name: '', code: '' });
                   }}
                   onSelectExisting={val => {
+                    setEditingDeptId(null);
                     setCustomModes(m => ({ ...m, deptName: false }));
-                    const match = (overview.departments || []).find(d => d.name === val);
-                    if (match) startEditDepartment(match);
-                    else setDeptForm(f => ({ ...f, name: val }));
+                    setDeptForm(f => ({ ...f, name: val }));
                   }}
                   onCustomChange={val => setDeptForm(f => ({ ...f, name: val }))}
                 />
@@ -498,12 +497,9 @@ export default function IpManagementScreen() {
                     setWardForm(f => ({ ...f, wardName: '' }));
                   }}
                   onSelectExisting={val => {
+                    setEditingWardId(null);
                     setCustomModes(m => ({ ...m, wardName: false }));
-                    const match = (overview.wards || []).find(
-                      w => w.wardName === val && (!wardForm.departmentName || w.departmentName === wardForm.departmentName)
-                    );
-                    if (match) startEditWard(match);
-                    else setWardForm(f => ({ ...f, wardName: val }));
+                    setWardForm(f => ({ ...f, wardName: val }));
                   }}
                   onCustomChange={val => setWardForm(f => ({ ...f, wardName: val }))}
                 />
@@ -594,12 +590,9 @@ export default function IpManagementScreen() {
                     setBedForm(f => ({ ...f, bedNumber: '' }));
                   }}
                   onSelectExisting={val => {
+                    setEditingBedId(null);
                     setCustomModes(m => ({ ...m, bedNumber: false }));
-                    const match = (overview.beds || []).find(
-                      b => b.bedNumber === val && (!bedForm.wardName || b.wardName === bedForm.wardName)
-                    );
-                    if (match) startEditBed(match);
-                    else setBedForm(f => ({ ...f, bedNumber: val }));
+                    setBedForm(f => ({ ...f, bedNumber: val }));
                   }}
                   onCustomChange={val => setBedForm(f => ({ ...f, bedNumber: val }))}
                 />

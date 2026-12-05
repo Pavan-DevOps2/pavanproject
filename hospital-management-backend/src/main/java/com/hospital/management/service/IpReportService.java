@@ -46,8 +46,37 @@ public class IpReportService {
         List<String> departments,
         String address
     ) {
+        return generateReport(
+            fromDate, toDate, classification, viewMode, "ALL", departments,
+            null, null, null, null, null, null, address
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public IpReportResponse generateReport(
+        LocalDate fromDate,
+        LocalDate toDate,
+        String classification,
+        String viewMode,
+        String source,
+        List<String> departments,
+        String specialization,
+        String doctor,
+        String wardName,
+        String status,
+        String admissionType,
+        String feeType,
+        String address
+    ) {
         String normClass = normalizeClassification(classification);
-        String normView = "SUMMARY".equalsIgnoreCase(viewMode) ? "SUMMARY" : "DETAIL";
+        String normView = normalizeViewMode(viewMode);
+        String normSource = normalizeSource(source);
+        String specNeedle = safeTrimLower(specialization);
+        String docNeedle = safeTrimLower(doctor);
+        String wardNeedle = safeTrimLower(wardName);
+        String statusNeedle = safeTrimLower(status);
+        String admTypeNeedle = safeTrimLower(admissionType);
+        String feeTypeNeedle = safeTrimLower(feeType);
         List<String> addressTokens = splitAddressTokens(address);
 
         LocalDateTime fromDt = fromDate != null ? fromDate.atStartOfDay() : null;
@@ -66,6 +95,15 @@ public class IpReportService {
             .filter(a -> deptFilter.isEmpty()
                 || deptFilter.contains(safeLower(a.getSpecialization()))
                 || deptFilter.contains(safeLower(a.getSubDepartment())))
+            .filter(a -> matchesSource(a, normSource))
+            .filter(a -> specNeedle.isEmpty()
+                || specNeedle.equals(safeLower(a.getSpecialization()))
+                || specNeedle.equals(safeLower(a.getSubDepartment())))
+            .filter(a -> docNeedle.isEmpty() || docNeedle.equals(safeLower(a.getDoctor())))
+            .filter(a -> wardNeedle.isEmpty() || wardNeedle.equals(safeLower(a.getWardName())))
+            .filter(a -> statusNeedle.isEmpty() || "all".equals(statusNeedle) || statusNeedle.equals(safeLower(a.getStatus())))
+            .filter(a -> admTypeNeedle.isEmpty() || admTypeNeedle.equals(safeLower(a.getAdmissionType())))
+            .filter(a -> feeTypeNeedle.isEmpty() || feeTypeNeedle.equals(safeLower(a.getFeeType())))
             .filter(a -> matchesClassificationFilter(a, normClass))
             .filter(a -> matchesAddressFilter(a, addressTokens))
             .map(IpAdmissionResponse::from)
@@ -75,6 +113,18 @@ public class IpReportService {
         long admittedCount = filtered.stream().filter(r -> "ADMITTED".equals(r.status())).count();
         long dischargedCount = filtered.stream().filter(r -> "DISCHARGED".equals(r.status())).count();
         long cancelledCount = filtered.stream().filter(r -> "CANCELLED".equals(r.status())).count();
+        long actualCount = filtered.stream().filter(r -> !"SYSTEM".equalsIgnoreCase(r.dataSource())).count();
+        long systemCount = filtered.stream().filter(r -> "SYSTEM".equalsIgnoreCase(r.dataSource())).count();
+        long maleCount = filtered.stream().filter(r -> "Male".equalsIgnoreCase(r.gender())).count();
+        long femaleCount = filtered.stream().filter(r -> "Female".equalsIgnoreCase(r.gender())).count();
+        long admittedMaleCount = filtered.stream()
+            .filter(r -> "ADMITTED".equals(r.status()) && "Male".equalsIgnoreCase(r.gender())).count();
+        long admittedFemaleCount = filtered.stream()
+            .filter(r -> "ADMITTED".equals(r.status()) && "Female".equalsIgnoreCase(r.gender())).count();
+        long dischargedMaleCount = filtered.stream()
+            .filter(r -> "DISCHARGED".equals(r.status()) && "Male".equalsIgnoreCase(r.gender())).count();
+        long dischargedFemaleCount = filtered.stream()
+            .filter(r -> "DISCHARGED".equals(r.status()) && "Female".equalsIgnoreCase(r.gender())).count();
 
         Function<IpAdmissionResponse, String> grouper = groupExtractor(normClass);
         List<IpReportResponse.IpReportSummaryRow> summaryRows = filtered.stream()
@@ -89,7 +139,9 @@ public class IpReportService {
                 long adm = items.stream().filter(r -> "ADMITTED".equals(r.status())).count();
                 long dis = items.stream().filter(r -> "DISCHARGED".equals(r.status())).count();
                 long can = items.stream().filter(r -> "CANCELLED".equals(r.status())).count();
-                return new IpReportResponse.IpReportSummaryRow(e.getKey(), adm, dis, can, items.size());
+                long male = items.stream().filter(r -> "Male".equalsIgnoreCase(r.gender())).count();
+                long female = items.stream().filter(r -> "Female".equalsIgnoreCase(r.gender())).count();
+                return new IpReportResponse.IpReportSummaryRow(e.getKey(), adm, dis, can, male, female, items.size());
             })
             .sorted(Comparator.comparingLong(IpReportResponse.IpReportSummaryRow::totalCount).reversed()
                 .thenComparing(IpReportResponse.IpReportSummaryRow::label))
@@ -102,6 +154,14 @@ public class IpReportService {
             admittedCount,
             dischargedCount,
             cancelledCount,
+            actualCount,
+            systemCount,
+            maleCount,
+            femaleCount,
+            admittedMaleCount,
+            admittedFemaleCount,
+            dischargedMaleCount,
+            dischargedFemaleCount,
             summaryRows,
             filtered
         );
@@ -180,16 +240,43 @@ public class IpReportService {
     private Function<IpAdmissionResponse, String> groupExtractor(String classification) {
         return switch (classification) {
             case "SPECIALIZATION_WISE", "DEPT_WISE" -> IpAdmissionResponse::specialization;
+            case "DOCTOR_WISE" -> IpAdmissionResponse::doctor;
+            case "WARD_WISE", "ON_BED_STATUS", "BED_STATUS_DATES", "WARD_WISE_ON_BED", "NEW_BORN" ->
+                IpAdmissionResponse::wardName;
+            case "ADMISSION_TYPE_WISE" -> IpAdmissionResponse::admissionType;
+            case "BED_TYPE_WISE" -> IpAdmissionResponse::bedType;
+            case "FEE_TYPE_WISE" -> IpAdmissionResponse::feeType;
+            case "PATIENT_TYPE_WISE" -> IpAdmissionResponse::patientType;
             case "SUB_DEPT_ADMISSIONS", "SUB_DEPT_DISCHARGES" ->
                 r -> r.subDepartment() != null && !r.subDepartment().isBlank() ? r.subDepartment() : r.specialization();
             case "DISTRICT_WISE" -> IpAdmissionResponse::city;
             case "STATE_WISE" -> IpAdmissionResponse::state;
             case "COUNTRY_WISE" -> IpAdmissionResponse::country;
-            case "ON_BED_STATUS", "BED_STATUS_DATES", "WARD_WISE_ON_BED" -> IpAdmissionResponse::wardName;
             case "DISCHARGE_PATIENTS" -> IpAdmissionResponse::specialization;
-            case "NEW_BORN" -> IpAdmissionResponse::wardName;
             default -> IpAdmissionResponse::specialization;
         };
+    }
+
+    private boolean matchesSource(IpAdmission a, String normSource) {
+        if ("ALL".equals(normSource)) return true;
+        String src = (a.getDataSource() == null || a.getDataSource().isBlank()) ? "ACTUAL" : a.getDataSource();
+        return normSource.equalsIgnoreCase(src);
+    }
+
+    private String normalizeSource(String source) {
+        if (source == null || source.isBlank()) return "ALL";
+        String upper = source.trim().toUpperCase();
+        return ("ACTUAL".equals(upper) || "SYSTEM".equals(upper)) ? upper : "ALL";
+    }
+
+    private String normalizeViewMode(String viewMode) {
+        if (viewMode == null || viewMode.isBlank()) return "BOTH";
+        String upper = viewMode.trim().toUpperCase();
+        return ("SUMMARY".equals(upper) || "DETAIL".equals(upper) || "BOTH".equals(upper)) ? upper : "BOTH";
+    }
+
+    private String safeTrimLower(String val) {
+        return val == null ? "" : val.trim().toLowerCase();
     }
 
     private String normalizeClassification(String classification) {

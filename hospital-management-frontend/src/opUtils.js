@@ -500,3 +500,14 @@ export function sanitizeMobileInput(value) {
 export function isValidIndianMobile(value) {
   return /^[6-9][0-9]{9}$/.test(String(value || '').trim());
 }
+
+export function getCurrentDateTimeLocal() {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function formatDateTimePayload(value) {
+  if (!value) return null;
+  return value.length === 16 ? `${value}:00` : value.slice(0, 19);
+}

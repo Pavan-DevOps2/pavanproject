@@ -67,7 +67,7 @@ public class Patient {
         if (registrationDate == null) registrationDate = LocalDate.now();
         if (ageUnit == null || ageUnit.isBlank()) ageUnit = "Y";
         if (dataSource == null) dataSource = "ACTUAL";
-        createdAt = LocalDateTime.now();
+        if (createdAt == null) createdAt = LocalDateTime.now();
         String actor = com.hospital.management.security.SecurityUtils.currentUsernameOrSystem();
         if (createdBy == null || createdBy.isBlank()) createdBy = actor;
         if (updatedBy == null || updatedBy.isBlank()) updatedBy = createdBy;

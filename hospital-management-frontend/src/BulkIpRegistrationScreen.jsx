@@ -9,7 +9,11 @@ import {
   Users
 } from 'lucide-react';
 import { generateBulkIpAdmissions, getBulkIpSummary } from './api';
-import { extractErrorMessage } from './opUtils';
+import {
+  extractErrorMessage,
+  formatDateTimePayload,
+  getCurrentDateTimeLocal
+} from './opUtils';
 
 export default function BulkIpRegistrationScreen() {
   const [summary, setSummary] = useState({
@@ -19,12 +23,15 @@ export default function BulkIpRegistrationScreen() {
     departments: []
   });
   const [counts, setCounts] = useState({});
+  const [admitDateTime, setAdmitDateTime] = useState(getCurrentDateTimeLocal);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [result, setResult] = useState(null);
 
-  const loadSummary = () => {
-    getBulkIpSummary()
+  const selectedAdmitDate = admitDateTime ? admitDateTime.slice(0, 10) : '';
+
+  const loadSummary = (targetDate = selectedAdmitDate) => {
+    getBulkIpSummary(targetDate ? { date: targetDate } : {})
       .then(({ data }) => {
         setSummary(data);
         setCounts(prev => {
@@ -41,8 +48,8 @@ export default function BulkIpRegistrationScreen() {
   };
 
   useEffect(() => {
-    loadSummary();
-  }, []);
+    loadSummary(selectedAdmitDate);
+  }, [selectedAdmitDate]);
 
   const updateCount = (dept, field, raw) => {
     const val = Math.max(0, Math.min(500, Number.parseInt(raw || '0', 10) || 0));
@@ -57,12 +64,17 @@ export default function BulkIpRegistrationScreen() {
   const totalFemale = deptRows.reduce((s, d) => s + (counts[d.department]?.femaleCount || 0), 0);
   const grandTotal = totalMale + totalFemale;
 
-  const handleClear = () => {
+  const resetCounts = () => {
     const reset = {};
     for (const d of deptRows) {
       reset[d.department] = { maleCount: 0, femaleCount: 0 };
     }
     setCounts(reset);
+  };
+
+  const handleClear = () => {
+    resetCounts();
+    setAdmitDateTime(getCurrentDateTimeLocal());
     setNotice('');
   };
 
@@ -76,6 +88,7 @@ export default function BulkIpRegistrationScreen() {
     setNotice('');
     try {
       const payload = {
+        admitDateTime: formatDateTimePayload(admitDateTime),
         items: deptRows.map(d => ({
           department: d.department,
           maleCount: counts[d.department]?.maleCount || 0,
@@ -87,8 +100,8 @@ export default function BulkIpRegistrationScreen() {
       setNotice(
         `Admitted ${data.totalAdmitted} Bulk OP patients as Inpatients (${data.totalMaleAdmitted} Male, ${data.totalFemaleAdmitted} Female).`
       );
-      handleClear();
-      loadSummary();
+      resetCounts();
+      loadSummary(selectedAdmitDate);
     } catch (err) {
       setNotice(extractErrorMessage(err, 'Failed to generate Bulk IP admissions.'));
     } finally {
@@ -180,12 +193,21 @@ export default function BulkIpRegistrationScreen() {
         {notice && <div className={`notice ${result && !notice.toLowerCase().includes('not enough') && !notice.toLowerCase().includes('failed') ? 'success' : ''}`}>{notice}</div>}
 
         <form onSubmit={handleSubmit}>
+          <div className="form-grid" style={{ marginBottom: 16 }}>
+            <div className="field">
+              <label>Admission Date &amp; Time</label>
+              <input
+                type="datetime-local"
+                value={admitDateTime}
+                onChange={e => setAdmitDateTime(e.target.value)}
+              />
+            </div>
+          </div>
           <div className="table-wrap">
             <table className="bulk-matrix">
               <thead>
                 <tr>
                   <th>Department</th>
-                  <th>Eligible Bulk OP (M / F)</th>
                   <th>Available Beds</th>
                   <th>Male Patients</th>
                   <th>Female Patients</th>
@@ -203,10 +225,6 @@ export default function BulkIpRegistrationScreen() {
                         {d.department === 'Pediatrics' && (
                           <small className="doc-list">Age limit: up to 14 years</small>
                         )}
-                      </td>
-                      <td>
-                        <span className="badge reg-new">{d.eligibleOpMale} M</span>{' '}
-                        <span className="badge reg-old">{d.eligibleOpFemale} F</span>
                       </td>
                       <td>
                         <b>{d.availableTotalBeds}</b>{' '}
@@ -243,7 +261,7 @@ export default function BulkIpRegistrationScreen() {
               </tbody>
               <tfoot>
                 <tr className="matrix-total-row">
-                  <td colSpan="3">
+                  <td colSpan="2">
                     <b>Batch Totals</b>
                   </td>
                   <td>

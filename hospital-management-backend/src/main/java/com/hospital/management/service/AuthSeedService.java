@@ -67,6 +67,7 @@ public class AuthSeedService {
             new PermSeed("LAB_VERIFY", "LAB", "Verify & Release Lab Reports", "Pathologist authorization and release of lab reports"),
             new PermSeed("LAB_MASTERS", "LAB", "Central Lab Masters", "Configure lab departments, samples, tests, parameters, templates"),
             new PermSeed("LAB_REPORTS", "REPORTS", "OP & IP Laboratory Reports", "View lab register, department/test analytics, print verified reports"),
+            new PermSeed("REPORT_PATIENT_SOURCE", "REPORTS", "Patient List Source", "Filter Actual vs System patient source across all reports"),
             new PermSeed("ADMIN_MASTER", "ADMIN", "Hospital Setup Masters", "Manage OP specializations, IP wards/beds, address masters"),
             new PermSeed("ADMIN_USERS", "ADMIN", "User & Role Security Management", "Create staff users, manage roles/permissions, view login audits")
         );

@@ -100,7 +100,7 @@ export const getAddresses = (includeInactive = false, masterOnly = true) =>
 export const createAddress = data => api.post('/addresses', data);
 export const updateAddress = (id, data) => api.put(`/addresses/${id}`, data);
 export const toggleAddressStatus = id => api.patch(`/addresses/${id}/status`);
-export const getBulkPoolSummary = () => api.get('/bulk-patients/pool');
+export const getBulkPoolSummary = (params = {}) => api.get('/bulk-patients/pool', { params });
 export const generateBulkPatients = data => api.post('/bulk-patients/generate', data);
 
 export const lookupOpForIp = query => api.get('/ip/lookup-op', { params: { query } });
@@ -133,7 +133,8 @@ export const toggleIpBedStatus = id => api.patch(`/ip/management/beds/${id}/stat
 export const deleteIpWard = wardId => api.delete(`/ip/management/wards/${wardId}`);
 export const deleteIpBed = bedId => api.delete(`/ip/management/beds/${bedId}`);
 
-export const getBulkIpSummary = () => api.get('/ip/bulk-admissions/summary');
+export const getBulkIpSummary = (params = {}) =>
+  api.get('/ip/bulk-admissions/summary', { params });
 export const generateBulkIpAdmissions = data =>
   api.post('/ip/bulk-admissions/generate', data);
 export const getBulkInvestigationSummary = (params = {}) =>
