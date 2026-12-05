@@ -7,6 +7,7 @@ import com.hospital.management.dto.IpTransferResponse;
 import com.hospital.management.dto.OpLookupResponse;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpBedTransfer;
+import com.hospital.management.entity.IpWard;
 import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.Patient;
 import com.hospital.management.entity.WardBed;
@@ -246,5 +247,28 @@ class IpAdmissionServiceTest {
         assertEquals("AVAILABLE", available.status());
 
         assertThrows(ResponseStatusException.class, () -> service.updateBedStatus(9L, "INVALID_STATUS"));
+    }
+
+    @Test
+    void getBedStatusIncludesWardSpecialization() {
+        IpWard medWard = new IpWard();
+        medWard.setWardName("MED-WARD-1");
+        medWard.setDepartmentName("General Medicine");
+
+        WardBed b = new WardBed();
+        b.setId(1L);
+        b.setWardName("MED-WARD-1");
+        b.setBedNumber("MW-01");
+        b.setBedType("GENERAL BED");
+        b.setStatus("AVAILABLE");
+
+        when(wardRepository.findAllByOrderByWardNameAsc()).thenReturn(List.of(medWard));
+        when(wardBedRepository.findAllByOrderByWardNameAscBedNumberAsc()).thenReturn(List.of(b));
+        when(admissionRepository.search("", "ADMITTED")).thenReturn(List.of());
+
+        var status = service.getBedStatus(null, null, null);
+        assertEquals(1, status.wards().size());
+        assertEquals("MED-WARD-1", status.wards().get(0).wardName());
+        assertEquals("General Medicine", status.wards().get(0).specialization());
     }
 }

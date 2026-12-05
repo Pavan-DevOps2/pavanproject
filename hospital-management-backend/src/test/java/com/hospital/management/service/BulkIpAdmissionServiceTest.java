@@ -6,12 +6,14 @@ import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpDepartment;
 import com.hospital.management.entity.IpWard;
 import com.hospital.management.entity.OpConsultation;
+import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.Patient;
 import com.hospital.management.entity.WardBed;
 import com.hospital.management.repository.IpAdmissionRepository;
 import com.hospital.management.repository.IpDepartmentRepository;
 import com.hospital.management.repository.IpWardRepository;
 import com.hospital.management.repository.OpConsultationRepository;
+import com.hospital.management.repository.OpDepartmentRepository;
 import com.hospital.management.repository.WardBedRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -248,5 +250,27 @@ class BulkIpAdmissionServiceTest {
         assertEquals(1, res.totalAdmitted());
         assertEquals(customTime, res.admittedPatients().get(0).admitDateTime());
         assertEquals(customTime, res.admittedPatients().get(0).createdAt());
+    }
+
+    @Test
+    void summaryUsesOnlyActiveOpDepartmentsWhenRepositoryIsPresent() {
+        OpDepartmentRepository opDeptRepo = mock(OpDepartmentRepository.class);
+        service.setOpDepartmentRepository(opDeptRepo);
+
+        OpDepartment opMed = new OpDepartment();
+        opMed.setId(1L);
+        opMed.setName("General Medicine");
+        opMed.setActive(true);
+
+        when(opDeptRepo.findByActiveTrueOrderByNameAsc()).thenReturn(List.of(opMed));
+        when(admissionRepository.findByStatus("ADMITTED")).thenReturn(List.of());
+        when(consultationRepository.findByDataSourceWithPatient("SYSTEM")).thenReturn(List.of());
+        when(wardRepository.findAllByOrderByWardNameAsc()).thenReturn(List.of());
+        when(wardBedRepository.findAllByOrderByWardNameAscBedNumberAsc()).thenReturn(List.of());
+
+        var summary = service.getSummary(true, LocalDate.now());
+        assertEquals(1, summary.departments().size());
+        assertEquals("General Medicine", summary.departments().get(0).department());
+        verify(departmentRepository, never()).findAllByOrderByNameAsc();
     }
 }

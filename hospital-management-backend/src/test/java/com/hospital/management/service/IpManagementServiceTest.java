@@ -5,9 +5,11 @@ import com.hospital.management.dto.DepartmentRequest;
 import com.hospital.management.dto.WardRequest;
 import com.hospital.management.entity.IpDepartment;
 import com.hospital.management.entity.IpWard;
+import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.WardBed;
 import com.hospital.management.repository.IpDepartmentRepository;
 import com.hospital.management.repository.IpWardRepository;
+import com.hospital.management.repository.OpDepartmentRepository;
 import com.hospital.management.repository.WardBedRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -167,5 +169,24 @@ class IpManagementServiceTest {
         assertEquals("DISABLED", disabledBed.getStatus());
         WardBed enabledBed = service.toggleBedStatus(10L);
         assertEquals("AVAILABLE", enabledBed.getStatus());
+    }
+
+    @Test
+    void createsWardMappedDirectlyToOpDepartmentSpecialization() {
+        OpDepartmentRepository opDeptRepo = mock(OpDepartmentRepository.class);
+        service.setOpDepartmentRepository(opDeptRepo);
+
+        OpDepartment opSpec = new OpDepartment();
+        opSpec.setId(7L);
+        opSpec.setName("Cardiology");
+        opSpec.setActive(true);
+
+        when(wardRepository.existsByWardNameIgnoreCase("CARDIO-WARD-1")).thenReturn(false);
+        when(opDeptRepo.findByNameIgnoreCase("cardiology")).thenReturn(Optional.of(opSpec));
+        when(wardRepository.save(any(IpWard.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        IpWard created = service.createWard(new WardRequest("Cardio-Ward-1", "cardiology", "1st Floor"));
+        assertEquals("CARDIO-WARD-1", created.getWardName());
+        assertEquals("Cardiology", created.getDepartmentName());
     }
 }

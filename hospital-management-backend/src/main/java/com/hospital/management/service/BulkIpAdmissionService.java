@@ -8,13 +8,17 @@ import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpDepartment;
 import com.hospital.management.entity.IpWard;
 import com.hospital.management.entity.OpConsultation;
+import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.Patient;
 import com.hospital.management.entity.WardBed;
 import com.hospital.management.repository.IpAdmissionRepository;
 import com.hospital.management.repository.IpDepartmentRepository;
 import com.hospital.management.repository.IpWardRepository;
 import com.hospital.management.repository.OpConsultationRepository;
+import com.hospital.management.repository.OpDepartmentRepository;
+import com.hospital.management.repository.PatientRepository;
 import com.hospital.management.repository.WardBedRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +54,7 @@ public class BulkIpAdmissionService {
     private final IpWardRepository wardRepository;
     private final WardBedRepository wardBedRepository;
     private final IpAdmissionService ipAdmissionService;
+    private OpDepartmentRepository opDepartmentRepository;
 
     public BulkIpAdmissionService(
         OpConsultationRepository consultationRepository,
@@ -65,6 +70,11 @@ public class BulkIpAdmissionService {
         this.wardRepository = wardRepository;
         this.wardBedRepository = wardBedRepository;
         this.ipAdmissionService = ipAdmissionService;
+    }
+
+    @Autowired(required = false)
+    public void setOpDepartmentRepository(OpDepartmentRepository opDepartmentRepository) {
+        this.opDepartmentRepository = opDepartmentRepository;
     }
 
     @Transactional(readOnly = true)
@@ -84,22 +94,18 @@ public class BulkIpAdmissionService {
         long totalFemale = eligible.stream().filter(c -> isGender(c.getPatient(), "Female")).count();
 
         Map<String, String> wardToDept = buildWardToDepartmentMap();
-        List<IpDepartment> depts = departmentRepository.findAllByOrderByNameAsc().stream()
-            .filter(IpDepartment::isActive)
-            .toList();
-        Set<String> activeDeptNames = new HashSet<>();
-        for (IpDepartment d : depts) {
-            activeDeptNames.add(d.getName().toLowerCase());
-        }
+        List<String> activeSpecNames = collectActiveDepartmentOrSpecializationNames();
+        Set<String> activeDeptNames = activeSpecNames.stream()
+            .map(String::toLowerCase)
+            .collect(java.util.stream.Collectors.toSet());
 
         List<WardBed> availableBeds = wardBedRepository.findAllByOrderByWardNameAscBedNumberAsc().stream()
             .filter(b -> "AVAILABLE".equalsIgnoreCase(b.getStatus()))
             .filter(b -> activeDeptNames.contains(wardToDept.getOrDefault(b.getWardName(), "").toLowerCase()))
             .toList();
 
-        List<BulkIpSummaryResponse.DepartmentAvailability> deptList = depts.stream()
-            .map(d -> {
-                String deptName = d.getName();
+        List<BulkIpSummaryResponse.DepartmentAvailability> deptList = activeSpecNames.stream()
+            .map(deptName -> {
                 long opMale = eligible.stream()
                     .filter(c -> deptName.equalsIgnoreCase(c.getSpecialization()) && isGender(c.getPatient(), "Male"))
                     .count();
@@ -125,6 +131,18 @@ public class BulkIpAdmissionService {
             .toList();
 
         return new BulkIpSummaryResponse(totalMale, totalFemale, availableBeds.size(), deptList);
+    }
+
+    private List<String> collectActiveDepartmentOrSpecializationNames() {
+        if (opDepartmentRepository != null) {
+            return opDepartmentRepository.findByActiveTrueOrderByNameAsc().stream()
+                .map(OpDepartment::getName)
+                .toList();
+        }
+        return departmentRepository.findAllByOrderByNameAsc().stream()
+            .filter(IpDepartment::isActive)
+            .map(IpDepartment::getName)
+            .toList();
     }
 
     @Transactional
@@ -165,14 +183,25 @@ public class BulkIpAdmissionService {
         for (BulkIpGenerationRequest.DepartmentGenderCount item : request.items()) {
             String dept = item.department().trim();
             if (item.maleCount() + item.femaleCount() > 0) {
-                departmentRepository.findByNameIgnoreCase(dept).ifPresent(d -> {
-                    if (!d.isActive()) {
-                        throw new ResponseStatusException(
-                            HttpStatus.BAD_REQUEST,
-                            "Department '" + d.getName() + "' is disabled"
-                        );
-                    }
-                });
+                if (opDepartmentRepository != null) {
+                    opDepartmentRepository.findByNameIgnoreCase(dept).ifPresent(d -> {
+                        if (!d.isActive()) {
+                            throw new ResponseStatusException(
+                                HttpStatus.BAD_REQUEST,
+                                "Specialization '" + d.getName() + "' is disabled"
+                            );
+                        }
+                    });
+                } else {
+                    departmentRepository.findByNameIgnoreCase(dept).ifPresent(d -> {
+                        if (!d.isActive()) {
+                            throw new ResponseStatusException(
+                                HttpStatus.BAD_REQUEST,
+                                "Department '" + d.getName() + "' is disabled"
+                            );
+                        }
+                    });
+                }
             }
             for (int i = 0; i < item.maleCount(); i++) {
                 slots.add(new AdmissionSlot(dept, "Male"));
