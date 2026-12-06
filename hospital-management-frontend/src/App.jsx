@@ -47,7 +47,6 @@ import {
   buildDoctorsMap,
   calculateAgeFromDob,
   calculateNetAmount,
-  caseTypes,
   extractErrorMessage,
   feeTypes,
   findOpDepartment,
@@ -87,7 +86,6 @@ const blank = {
   feeType: 'Cash',
   consultationFee: '',
   charity: '',
-  caseType: 'New',
   fatherName: '',
   mobileNumber: '',
   religion: '',
@@ -115,9 +113,9 @@ function getDefaultSpecialization(opDepartments = []) {
   );
 }
 
-function Field({ label, required, children, wide = false }) {
+function Field({ label, required, children, wide = false, span2 = false }) {
   return (
-    <div className={`field ${wide ? 'wide' : ''}`}>
+    <div className={['field', wide && 'wide', span2 && 'span-2'].filter(Boolean).join(' ')}>
       <label>
         {label}
         {required && <b> *</b>}
@@ -216,9 +214,25 @@ function AppShell() {
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [noticeType, setNoticeType] = useState('');
+  const [noticeSeq, setNoticeSeq] = useState(0);
   const [registered, setRegistered] = useState(null);
+  const noticeRef = useRef(null);
   const opFormRef = useRef(null);
   const opSaveShortcutRef = useRef(null);
+
+  const showErrorNotice = msg => {
+    setRegistered(null);
+    setNoticeType('error');
+    setNotice(msg);
+    setNoticeSeq(s => s + 1);
+  };
+
+  useEffect(() => {
+    if (noticeType === 'error' && notice && noticeRef.current) {
+      noticeRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [noticeType, notice, noticeSeq]);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [totalPatients, setTotalPatients] = useState(0);
@@ -464,6 +478,7 @@ function AppShell() {
     setShowAddressSuggestions(false);
     setSelectedSavedAddress(null);
     setRegistered(null);
+    setNoticeType('');
     setNotice('Form cleared.');
   };
 
@@ -523,73 +538,101 @@ function AppShell() {
   };
 
   const saveRegistration = async (andPrint = false) => {
+    if (!(form.firstName || '').trim()) {
+      showErrorNotice('First name is required.');
+      return;
+    }
+    if (!(form.lastName || '').trim()) {
+      showErrorNotice('Last name is required.');
+      return;
+    }
+    if (form.age === '' || form.age === null || form.age === undefined) {
+      showErrorNotice('Age is required.');
+      return;
+    }
+    if (!(form.gender || '').trim()) {
+      showErrorNotice('Gender is required.');
+      return;
+    }
+    if (!(form.fatherName || '').trim()) {
+      showErrorNotice("Father's name / Husband name is required.");
+      return;
+    }
+    if (!(form.patientType || '').trim()) {
+      showErrorNotice('Patient type is required.');
+      return;
+    }
     if (!form.specialization) {
-      setRegistered(null);
-      setNotice('No active OP specialization found in OP_department.');
+      showErrorNotice('No active OP specialization found in OP_department.');
+      return;
+    }
+    if ((configuredDoctors.length > 0 || roster.hasDayRoster) && !(form.doctor || '').trim()) {
+      showErrorNotice('Doctor is required.');
+      return;
+    }
+    if (!(form.unitName || '').trim()) {
+      showErrorNotice('Unit is required.');
+      return;
+    }
+    if (!(form.feeType || '').trim()) {
+      showErrorNotice('Fee type is required.');
       return;
     }
     if (!selectedSavedAddress) {
-      setRegistered(null);
-      setNotice('Please search and select a saved address.');
+      showErrorNotice('Please search and select a saved address.');
       return;
     }
     let dobIso = null;
     if (form.dateOfBirth && form.dateOfBirth.trim()) {
       dobIso = parseDdMmYyyyToIso(form.dateOfBirth);
       if (!dobIso) {
-        setRegistered(null);
-        setNotice('Enter Date of birth in dd/mm/yyyy format.');
+        showErrorNotice('Enter Date of birth in dd/mm/yyyy format.');
         return;
       }
     }
     const cleanMobile = (form.mobileNumber || '').trim();
     if (cleanMobile && !isValidIndianMobile(cleanMobile)) {
-      setRegistered(null);
-      setNotice('Mobile Number must be 10 digits starting from 6.');
+      showErrorNotice('Mobile Number must be 10 digits starting from 6.');
       return;
     }
     const cleanAadhar = (form.aadharNumber || '').replace(/\D/g, '');
     if (cleanAadhar && cleanAadhar.length !== 12) {
-      setRegistered(null);
-      setNotice('Please enter a valid 12-digit Aadhar ID.');
+      showErrorNotice('Please enter a valid 12-digit Aadhar ID.');
       return;
     }
     const cleanAbha = form.hasAbha ? form.abhaId.trim() : '';
     if (form.hasAbha && !/^[a-zA-Z0-9._@-]{4,32}$/.test(cleanAbha)) {
-      setRegistered(null);
-      setNotice('Please enter a valid ABHA ID (4-32 characters).');
+      showErrorNotice('Please enter a valid ABHA ID (4-32 characters).');
       return;
     }
     const cleanMlcNumber = form.mlc ? form.mlcNumber.trim() : '';
     if (form.mlc && !cleanMlcNumber) {
-      setRegistered(null);
-      setNotice('Please enter MLC number or details.');
+      showErrorNotice('Please enter MLC number or details.');
       return;
     }
     const ageErr = getAgeErrorMessage(selectedDept, form.age, form.ageUnit);
     if (ageErr) {
-      setRegistered(null);
-      setNotice(ageErr);
+      showErrorNotice(ageErr);
       return;
     }
     const feeNum = Number(form.consultationFee || 0);
     const charityNum = Number(form.charity || 0);
     if (feeNum < 0 || charityNum < 0) {
-      setRegistered(null);
-      setNotice('Fee and Discount cannot be negative.');
+      showErrorNotice('Fee and Discount cannot be negative.');
       return;
     }
     if (charityNum > feeNum) {
-      setRegistered(null);
-      setNotice('Discount cannot exceed Fee.');
+      showErrorNotice('Discount cannot exceed Fee.');
       return;
     }
     setBusy(true);
+    setNoticeType('');
     setNotice('');
     setRegistered(null);
     try {
       const payload = {
         ...form,
+        caseType: null,
         middleName: null,
         motherName: null,
         area: form.locality,
@@ -610,9 +653,13 @@ function AppShell() {
       const { data } = await registerPatient(payload);
       setRegistered(data);
       refreshCounts();
+      setNoticeType('success');
       setNotice('Patient registered successfully.');
       if (andPrint) {
-        printOpTicket(data, null, setNotice);
+        printOpTicket(data, null, msg => {
+          setNoticeType('');
+          setNotice(msg);
+        });
       }
       const today = getTodayDayOfWeek();
       const defaultSpec = getDefaultSpecialization(opDepartments);
@@ -634,7 +681,7 @@ function AppShell() {
       setShowAddressSuggestions(false);
       setSelectedSavedAddress(null);
     } catch (err) {
-      setNotice(
+      showErrorNotice(
         extractErrorMessage(
           err,
           'Unable to register patient. Check that backend and Docker MySQL are running.'
@@ -647,7 +694,6 @@ function AppShell() {
 
   const triggerRegistrationSave = (andPrint = false) => {
     if (busy) return;
-    if (opFormRef.current && !opFormRef.current.reportValidity()) return;
     saveRegistration(andPrint);
   };
 
@@ -688,9 +734,11 @@ function AppShell() {
       setEditingPatient(null);
       setEditForm(null);
       setEditNotice('');
+      setNoticeType('');
       setNotice('');
       return;
     }
+    setNoticeType('');
     setNotice('');
     setEditingPatient(null);
     setEditForm(null);
@@ -699,7 +747,7 @@ function AppShell() {
       const { data } = await searchPatients(trimmed);
       setResults(data);
     } catch {
-      setNotice('Search failed. Check backend connection.');
+      showErrorNotice('Search failed. Check backend connection.');
     }
   };
 
@@ -845,6 +893,7 @@ function AppShell() {
       setEditingPatient(null);
       setEditForm(null);
       setRegistered(data);
+      setNoticeType('success');
       setNotice(`Updated patient ${data.pmrn} (${formatPatientName(data)}).`);
     } catch (err) {
       setEditNotice(extractErrorMessage(err, 'Unable to update patient details.'));
@@ -865,10 +914,13 @@ function AppShell() {
         'firstName',
         'lastName',
         'age',
+        'gender',
+        'fatherName',
         'patientType',
         'specialization',
         'doctor',
-        'unitName'
+        'unitName',
+        'feeType'
       ].includes(name)}
     >
       {opts ? (
@@ -1197,11 +1249,13 @@ function AppShell() {
           )}
 
           {(tab === 'register' || tab === 'search') && notice && (
-            <div className={`notice ${registered ? 'success' : ''}`}>{notice}</div>
+            <div ref={noticeRef} className={`notice ${noticeType || (registered ? 'success' : '')}`}>
+              {notice}
+            </div>
           )}
 
           {tab === 'register' && (
-            <form ref={opFormRef} className="card form-card" onSubmit={submit}>
+            <form ref={opFormRef} className="card form-card" onSubmit={submit} noValidate>
               <div className="section-title">
                 <div className="section-icon">
                   <Users size={18} />
@@ -1474,7 +1528,6 @@ function AppShell() {
                 {control('feeType', 'Fee type', feeTypes)}
               </div>
               <div className="four-col-grid">
-                {control('caseType', 'Case type', caseTypes)}
                 <Field label="Fee">
                   <input
                     type="number"
@@ -1623,10 +1676,10 @@ function AppShell() {
                 {control('state', 'State')}
                 {control('country', 'Country')}
                 {control('pin', 'Pin')}
-                <Field label="Remarks / patient background" wide>
+                <Field label="Remarks / patient background" span2>
                   <textarea
                     name="remarks"
-                    rows="3"
+                    rows="2"
                     value={form.remarks}
                     onChange={update}
                     placeholder="Optional notes"

@@ -2,6 +2,8 @@ package com.hospital.management.service;
 
 import com.hospital.management.dto.IpDischargeSummaryRequest;
 import com.hospital.management.dto.IpDischargeSummaryResponse;
+import com.hospital.management.dto.IpDischargeWorklistItemResponse;
+import com.hospital.management.dto.IpDischargeWorklistPageResponse;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpCharge;
 import com.hospital.management.entity.IpDischargeSummary;
@@ -11,6 +13,8 @@ import com.hospital.management.repository.IpChargeRepository;
 import com.hospital.management.repository.IpDischargeSummaryRepository;
 import com.hospital.management.repository.IpFinalBillRepository;
 import com.hospital.management.security.SecurityUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +32,14 @@ import java.util.Set;
 public class IpDischargeSummaryService {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.BASIC_ISO_DATE;
+    private static final int DEFAULT_WORKLIST_SIZE = 20;
+    private static final int MAX_WORKLIST_SIZE = 50;
+    private static final Set<String> VALID_WORKLIST_ADMISSION_STATUSES = Set.of(
+        "ADMITTED", "DISCHARGED", "ALL"
+    );
+    private static final Set<String> VALID_WORKLIST_SUMMARY_STATUSES = Set.of(
+        "ALL", "NOT_STARTED", "DRAFT", "READY_FOR_DISCHARGE", "FINALIZED"
+    );
     private static final Set<String> VALID_CONDITIONS = Set.of(
         "IMPROVED", "STABLE", "RECOVERED", "REFERRED", "DAMA", "LAMA", "EXPIRED"
     );
@@ -60,6 +72,62 @@ public class IpDischargeSummaryService {
         return summaryRepository.search(query, status).stream()
             .map(s -> toResponse(s.getIpAdmission(), s))
             .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public IpDischargeWorklistPageResponse searchWorklist(
+        String query,
+        String admissionStatus,
+        String summaryStatus,
+        LocalDate fromDate,
+        LocalDate toDate,
+        int page,
+        int size
+    ) {
+        String normalizedAdmissionStatus = trimOrDefault(admissionStatus, "ADMITTED").toUpperCase();
+        if (!VALID_WORKLIST_ADMISSION_STATUSES.contains(normalizedAdmissionStatus)) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Invalid admissionStatus: " + admissionStatus
+            );
+        }
+
+        String normalizedSummaryStatus = trimOrDefault(summaryStatus, "ALL").toUpperCase();
+        if (!VALID_WORKLIST_SUMMARY_STATUSES.contains(normalizedSummaryStatus)) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Invalid summaryStatus: " + summaryStatus
+            );
+        }
+
+        if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "fromDate cannot be after toDate"
+            );
+        }
+
+        int safePage = Math.max(0, page);
+        int safeSize = size <= 0 ? DEFAULT_WORKLIST_SIZE : Math.min(size, MAX_WORKLIST_SIZE);
+
+        LocalDateTime fromDateTime = fromDate != null ? fromDate.atStartOfDay() : null;
+        LocalDateTime toDateExclusive = toDate != null ? toDate.plusDays(1).atStartOfDay() : null;
+        String trimmedQuery = trimToNull(query);
+        String queryPattern = trimmedQuery != null ? "%" + trimmedQuery.toLowerCase() + "%" : null;
+
+        Page<IpDischargeWorklistItemResponse> result = summaryRepository.searchWorklist(
+            queryPattern,
+            normalizedAdmissionStatus,
+            normalizedSummaryStatus,
+            fromDateTime,
+            toDateExclusive,
+            PageRequest.of(safePage, safeSize)
+        );
+
+        return new IpDischargeWorklistPageResponse(
+            result.getContent(),
+            result.getNumber(),
+            result.getSize(),
+            result.getTotalElements(),
+            result.getTotalPages()
+        );
     }
 
     @Transactional(readOnly = true)

@@ -4,9 +4,16 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "ip_admissions", uniqueConstraints = {
-    @UniqueConstraint(name = "uk_ip_admission_ipid", columnNames = "ipid")
-})
+@Table(
+    name = "ip_admissions",
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_ip_admission_ipid", columnNames = "ipid")
+    },
+    indexes = {
+        @Index(name = "idx_ip_adm_status_admit_dt", columnList = "status, admitDateTime"),
+        @Index(name = "idx_ip_adm_status_discharge_dt", columnList = "status, dischargeDateTime")
+    }
+)
 public class IpAdmission {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

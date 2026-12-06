@@ -450,7 +450,7 @@ export function printOpTicket(
     ['Fee', formatMoney(visit?.consultationFee ?? patient.consultationFee)],
     ['Discount', formatMoney(visit?.charity ?? patient.charity)],
     ['Net Amount', formatMoney(visit?.netAmount ?? patient.netAmount)],
-    ['Case Type', visit?.caseType || patient.caseType || '—'],
+    ...((visit?.caseType || patient.caseType) ? [['Case Type', visit?.caseType || patient.caseType]] : []),
     ['Mobile', patient.mobileNumber || ''],
     [
       'Address',

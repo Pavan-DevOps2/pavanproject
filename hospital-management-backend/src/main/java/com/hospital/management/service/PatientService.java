@@ -127,13 +127,14 @@ public class PatientService {
         p.setLastName(r.lastName().trim());
         p.setAge(r.age());
         p.setAgeUnit(ageUnit);
-        p.setGender(r.gender());
+        p.setGender(trimToNull(r.gender()));
         p.setDateOfBirth(r.dateOfBirth());
         p.setPatientType(r.patientType().trim());
         p.setSpecialization(opDepartment.getName());
         p.setDoctor(r.doctor().trim());
         p.setUnitName(r.unitName().trim());
-        p.setFeeType(trimToNull(r.feeType()) != null ? r.feeType().trim() : "Cash");
+        String feeType = trimToNull(r.feeType());
+        p.setFeeType(feeType != null ? feeType : "Cash");
         p.setConsultationFee(fees.consultationFee());
         p.setCharity(fees.charity());
         p.setNetAmount(fees.netAmount());
@@ -259,7 +260,7 @@ public class PatientService {
         p.setLastName(r.lastName().trim());
         p.setAge(r.age());
         p.setAgeUnit(ageUnit);
-        p.setGender(r.gender());
+        p.setGender(trimToNull(r.gender()));
         p.setDateOfBirth(r.dateOfBirth());
         p.setPatientType(r.patientType().trim());
         p.setFatherName(trimToNull(r.fatherName()));

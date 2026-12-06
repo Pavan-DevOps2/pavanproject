@@ -144,7 +144,7 @@ class PatientControllerTest {
         PatientRequest invalidPrefix = new PatientRequest(
             "Mr", "Pavan", null, "K", 30, "Y", "Male", null,
             "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
-            BigDecimal.ZERO, BigDecimal.ZERO, "New", null, null, "5876543210",
+            BigDecimal.ZERO, BigDecimal.ZERO, null, "Suresh", null, "5876543210",
             null, "Hyderabad", null, null, null, null, null, null, "Telangana", "India",
             null, null, null, null, null, false, null
         );
@@ -157,7 +157,7 @@ class PatientControllerTest {
         PatientRequest invalidLength = new PatientRequest(
             "Mr", "Pavan", null, "K", 30, "Y", "Male", null,
             "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "Cash",
-            BigDecimal.ZERO, BigDecimal.ZERO, "New", null, null, "987654321",
+            BigDecimal.ZERO, BigDecimal.ZERO, null, "Suresh", null, "987654321",
             null, "Hyderabad", null, null, null, null, null, null, "Telangana", "India",
             null, null, null, null, null, false, null
         );
@@ -166,5 +166,23 @@ class PatientControllerTest {
                 .content(objectMapper.writeValueAsString(invalidLength)))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.errors.mobileNumber").exists());
+    }
+
+    @Test
+    void registerRejectsBlankGenderFatherNameAndFeeType() throws Exception {
+        PatientRequest missingMandatory = new PatientRequest(
+            "Mr", "Pavan", null, "K", 30, "Y", "  ", null,
+            "General", "General Medicine", "Dr. Ramesh Kumar", "Unit 1", "",
+            BigDecimal.ZERO, BigDecimal.ZERO, null, "   ", null, "9876543210",
+            null, "Hyderabad", null, null, null, null, null, null, "Telangana", "India",
+            null, null, null, null, null, false, null
+        );
+        mockMvc.perform(post("/api/patients")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(missingMandatory)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors.gender").exists())
+            .andExpect(jsonPath("$.errors.fatherName").exists())
+            .andExpect(jsonPath("$.errors.feeType").exists());
     }
 }

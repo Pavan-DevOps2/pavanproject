@@ -116,6 +116,8 @@ export const dischargeIpPatient = (ipid, toBeAvailable = false, nextBedStatus = 
   });
 export const searchIpDischargeSummaries = (query = '', status = 'ALL') =>
   api.get('/ip/discharge-summary', { params: { query, status } });
+export const getIpDischargeWorklist = (params = {}) =>
+  api.get('/ip/discharge-summary/worklist', { params });
 export const getIpDischargeSummary = ipid =>
   api.get(`/ip/discharge-summary/${encodeURIComponent(ipid)}`);
 export const saveIpDischargeSummary = data => api.post('/ip/discharge-summary', data);

@@ -2,11 +2,14 @@ package com.hospital.management.controller;
 
 import com.hospital.management.dto.IpDischargeSummaryRequest;
 import com.hospital.management.dto.IpDischargeSummaryResponse;
+import com.hospital.management.dto.IpDischargeWorklistPageResponse;
 import com.hospital.management.service.IpDischargeSummaryService;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -26,6 +29,20 @@ public class IpDischargeSummaryController {
         @RequestParam(defaultValue = "ALL") String status
     ) {
         return service.search(query, status);
+    }
+
+    @GetMapping("/worklist")
+    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS')")
+    public IpDischargeWorklistPageResponse searchWorklist(
+        @RequestParam(defaultValue = "") String query,
+        @RequestParam(defaultValue = "ADMITTED") String admissionStatus,
+        @RequestParam(defaultValue = "ALL") String summaryStatus,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "20") int size
+    ) {
+        return service.searchWorklist(query, admissionStatus, summaryStatus, fromDate, toDate, page, size);
     }
 
     @GetMapping("/{ipid}")
