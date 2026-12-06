@@ -258,9 +258,11 @@ class BulkInvestigationServiceTest {
         when(reportMappingRepository.findByTestIdDetailed(9L)).thenReturn(List.of());
         when(parameterRepository.findByTestIdOrdered(9L, false)).thenReturn(List.of());
 
+        LocalDateTime customTime = LocalDateTime.of(2026, 12, 3, 9, 15);
         BulkInvestigationGenerateResponse response = bulkInvestigationService.generate(
             new BulkInvestigationGenerateRequest(
-                "IP", List.of(9L), List.of(20L), 1, "ALL", null, null, null, null, true, null, null
+                "IP", List.of(9L), List.of(20L), 1, "ALL", null, null, null, null, true, null, null,
+                customTime
             )
         );
 
@@ -269,10 +271,12 @@ class BulkInvestigationServiceTest {
             chg.getUnitPrice().compareTo(BigDecimal.ZERO) == 0
                 && chg.getNetAmount().compareTo(BigDecimal.ZERO) == 0
                 && "LAB".equals(chg.getSourceType())
+                && customTime.equals(chg.getChargeDate())
         ));
         LabOrderResponse orderRes = response.generatedOrders().get(0);
         assertEquals("FREE", orderRes.billingStatus());
         assertEquals("VERIFIED", orderRes.status());
+        assertEquals(customTime, orderRes.orderDateTime());
         assertEquals("No pathogenic organism isolated", orderRes.tests().get(0).cultureOrganism());
     }
 }

@@ -4,8 +4,10 @@ import com.hospital.management.dto.IpAdmissionRequest;
 import com.hospital.management.dto.IpAdmissionResponse;
 import com.hospital.management.dto.IpTransferRequest;
 import com.hospital.management.dto.IpTransferResponse;
+import com.hospital.management.dto.OpLookupResponse;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpBedTransfer;
+import com.hospital.management.entity.IpWard;
 import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.Patient;
 import com.hospital.management.entity.WardBed;
@@ -60,6 +62,12 @@ class IpAdmissionServiceTest {
         p.setLastName("Sharma");
         p.setAge(age);
         p.setGender("Male");
+        p.setMaritalStatus("Married");
+        p.setAadharNumber("123456789012");
+        p.setAbhaId("12-3456-7890-1234");
+        p.setMlc(true);
+        p.setMlcNumber("MLC-2026-01");
+        p.setMobileNumber("9876543210");
         p.setAddress("Madhapur");
         p.setCity("Hyderabad");
         p.setState("Telangana");
@@ -105,7 +113,8 @@ class IpAdmissionServiceTest {
             "General Medicine", null, "Dr. Ramesh Kumar", "General", "NORMAL", "CASH",
             "GENERAL BED", "EMERGENCY-1", "EME-01",
             null, "Suresh Sharma", "Brother", "Indian", "172", "70", "Married",
-            "9876543210", "9876543211", "Madhapur", "Madhapur", "Hyderabad", "Telangana", "India", "Admitted"
+            "9876543210", "9876543211", "Madhapur", "Madhapur", "Hyderabad", "Telangana", "India", "Admitted",
+            "123456789012", "12-3456-7890-1234", true, "MLC-2026-01"
         );
 
         IpAdmissionResponse res = service.admit(req);
@@ -193,9 +202,73 @@ class IpAdmissionServiceTest {
             "General Medicine", null, "Dr. Ramesh Kumar", "General", "NORMAL", "CASH",
             "GENERAL BED", "EMERGENCY-1", "EME-01",
             null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null
+            null, null, null, null, null, null, null, null,
+            null, null, null, null
         );
 
         assertThrows(ResponseStatusException.class, () -> service.admit(req));
+    }
+
+    @Test
+    void lookupOpIncludesOpEnteredMaritalStatus() {
+        OpConsultation op = sampleConsultation(32);
+        when(consultationRepository.searchForIpLookup("OP-202612010001")).thenReturn(List.of(op));
+
+        List<OpLookupResponse> results = service.lookupOp("OP-202612010001");
+
+        assertEquals(1, results.size());
+        assertEquals("Married", results.get(0).maritalStatus());
+        assertEquals("123456789012", results.get(0).aadharNumber());
+        assertEquals("12-3456-7890-1234", results.get(0).abhaId());
+        assertEquals(true, results.get(0).mlc());
+        assertEquals("MLC-2026-01", results.get(0).mlcNumber());
+        assertEquals("9876543210", results.get(0).mobileNumber());
+    }
+
+    @Test
+    void supportsCleaningAndMaintenanceBedStatuses() {
+        WardBed bed = new WardBed();
+        bed.setId(9L);
+        bed.setWardName("SURGICAL WARD");
+        bed.setBedNumber("SURG-05");
+        bed.setBedType("GENERAL BED");
+        bed.setStatus("TO_BE_AVAILABLE");
+
+        when(wardBedRepository.findById(9L)).thenReturn(Optional.of(bed));
+        when(wardBedRepository.save(any(WardBed.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var cleaning = service.updateBedStatus(9L, "cleaning");
+        assertEquals("CLEANING", cleaning.status());
+
+        var maintenance = service.updateBedStatus(9L, "MAINTENANCE");
+        assertEquals("MAINTENANCE", maintenance.status());
+
+        var available = service.updateBedStatus(9L, "AVAILABLE");
+        assertEquals("AVAILABLE", available.status());
+
+        assertThrows(ResponseStatusException.class, () -> service.updateBedStatus(9L, "INVALID_STATUS"));
+    }
+
+    @Test
+    void getBedStatusIncludesWardSpecialization() {
+        IpWard medWard = new IpWard();
+        medWard.setWardName("MED-WARD-1");
+        medWard.setDepartmentName("General Medicine");
+
+        WardBed b = new WardBed();
+        b.setId(1L);
+        b.setWardName("MED-WARD-1");
+        b.setBedNumber("MW-01");
+        b.setBedType("GENERAL BED");
+        b.setStatus("AVAILABLE");
+
+        when(wardRepository.findAllByOrderByWardNameAsc()).thenReturn(List.of(medWard));
+        when(wardBedRepository.findAllByOrderByWardNameAscBedNumberAsc()).thenReturn(List.of(b));
+        when(admissionRepository.search("", "ADMITTED")).thenReturn(List.of());
+
+        var status = service.getBedStatus(null, null, null);
+        assertEquals(1, status.wards().size());
+        assertEquals("MED-WARD-1", status.wards().get(0).wardName());
+        assertEquals("General Medicine", status.wards().get(0).specialization());
     }
 }

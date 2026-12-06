@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -30,6 +30,7 @@ import {
   formatAgeDisplay,
   formatAgeRange,
   formatDateTime,
+  formatIsoToDdMmYyyy,
   formatLiveDateTime,
   formatPatientName,
   getAgeErrorMessage,
@@ -75,7 +76,7 @@ function buildConsultationDefaults(patient, opDepartments = [], schedules = [], 
       : roster.availableUnits.includes(latest?.unitName)
         ? latest.unitName
         : roster.autoUnit,
-    feeType: latest?.feeType || 'Cash',
+    feeType: 'Cash',
     caseType: 'Follow-up'
   };
 }
@@ -109,6 +110,8 @@ export default function OldRegistration({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [savedVisit, setSavedVisit] = useState(null);
+  const oldFormRef = useRef(null);
+  const oldSaveShortcutRef = useRef(null);
 
   useEffect(() => {
     if (propDepts.length > 0) {
@@ -146,10 +149,17 @@ export default function OldRegistration({
 
   const handleSearch = async e => {
     e.preventDefault();
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setResults([]);
+      setHasSearched(false);
+      setNotice('');
+      return;
+    }
     setSearching(true);
     setNotice('');
     try {
-      const { data } = await searchPatients(query.trim());
+      const { data } = await searchPatients(trimmed);
       setResults(data);
       setHasSearched(true);
     } catch (err) {
@@ -217,8 +227,7 @@ export default function OldRegistration({
     }
   };
 
-  const handleSubmit = async e => {
-    e.preventDefault();
+  const saveConsultation = async (andPrint = false) => {
     if (!selectedPatient) return;
     const chosenDept = findOpDepartment(departments, consultationForm.specialization);
     const ageErr = getAgeErrorMessage(chosenDept, selectedPatient.age, selectedPatient.ageUnit || 'Y');
@@ -243,10 +252,13 @@ export default function OldRegistration({
       const { data } = await registerOldConsultation(selectedPatient.id, payload);
       setSelectedPatient(data.patient);
       setSavedVisit(data.consultation);
-      setConsultationForm(buildConsultationDefaults(data.patient, departments));
+      setConsultationForm(buildConsultationDefaults(data.patient, departments, schedules));
       setNotice(
         `New consultation saved. Existing PMRN ${data.patient.pmrn} kept unchanged; new OPID ${data.consultation.opid} generated.`
       );
+      if (andPrint) {
+        printOpTicket(data.patient, data.consultation, setNotice);
+      }
       if (onConsultationCreated) onConsultationCreated(data);
     } catch (err) {
       setNotice(
@@ -258,6 +270,40 @@ export default function OldRegistration({
     } finally {
       setBusy(false);
     }
+  };
+
+  const triggerConsultationSave = (andPrint = false) => {
+    if (busy || !selectedPatient) return;
+    if (oldFormRef.current && !oldFormRef.current.reportValidity()) return;
+    saveConsultation(andPrint);
+  };
+
+  oldSaveShortcutRef.current = triggerConsultationSave;
+
+  useEffect(() => {
+    if (!selectedPatient) return;
+    const onKeyDown = e => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const key = e.key.toLowerCase();
+        if (key === 's') {
+          e.preventDefault();
+          oldSaveShortcutRef.current?.(false);
+        } else if (key === 'p') {
+          e.preventDefault();
+          oldSaveShortcutRef.current?.(true);
+        }
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        oldSaveShortcutRef.current?.(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedPatient]);
+
+  const handleSubmit = e => {
+    e.preventDefault();
+    triggerConsultationSave(false);
   };
 
   const changePatient = () => {
@@ -348,7 +394,7 @@ export default function OldRegistration({
           <div className="empty">
             {hasSearched
               ? 'No matching patients found. Try searching with another Name, PMRN, or OPID.'
-              : 'Enter a patient Name, PMRN, or OPID above (or click Search to list existing patients).'}
+              : 'Enter a patient Name, PMRN, or OPID above to search.'}
           </div>
         )}
       </div>
@@ -433,10 +479,25 @@ export default function OldRegistration({
           <ReadOnlyField label="Last name" value={selectedPatient.lastName} />
           <ReadOnlyField label="Age" value={formatAgeDisplay(selectedPatient.age, selectedPatient.ageUnit)} />
           <ReadOnlyField label="Gender" value={selectedPatient.gender} />
-          <ReadOnlyField label="Date of birth" value={selectedPatient.dateOfBirth} />
+          <ReadOnlyField label="Date of birth" value={formatIsoToDdMmYyyy(selectedPatient.dateOfBirth)} />
+          {selectedPatient.aadharNumber && (
+            <ReadOnlyField label="Aadhar ID" value={selectedPatient.aadharNumber} />
+          )}
+          {selectedPatient.abhaId && (
+            <ReadOnlyField label="ABHA ID" value={selectedPatient.abhaId} />
+          )}
+          {selectedPatient.mlc && (
+            <ReadOnlyField
+              label="MLC"
+              value={selectedPatient.mlcNumber ? `Yes (${selectedPatient.mlcNumber})` : 'Yes'}
+            />
+          )}
           <ReadOnlyField label="Father's name / Husband name" value={selectedPatient.fatherName} />
           <ReadOnlyField label="Mobile Number" value={selectedPatient.mobileNumber} />
           <ReadOnlyField label="Religion" value={selectedPatient.religion} />
+          {selectedPatient.maritalStatus && (
+            <ReadOnlyField label="Marital Status" value={selectedPatient.maritalStatus} />
+          )}
           <ReadOnlyField
             label="Original reg. date & time"
             value={formatDateTime(selectedPatient.registrationDate, selectedPatient.createdAt)}
@@ -471,7 +532,7 @@ export default function OldRegistration({
           </div>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form ref={oldFormRef} onSubmit={handleSubmit}>
           <div className="section-title">
             <div className="section-icon">
               <Activity size={18} />
@@ -593,11 +654,38 @@ export default function OldRegistration({
           </div>
 
           <div className="form-actions">
-            <button type="button" className="btn light" onClick={resetConsultation}>
-              <RotateCcw size={16} /> Reset consultation
+            <button
+              type="submit"
+              disabled={busy}
+              className="btn outline"
+              accessKey="s"
+              title="Shortcut: Alt + S"
+            >
+              <Save size={16} />
+              <span>
+                {busy ? 'Saving...' : (
+                  <>
+                    <u style={{ textUnderlineOffset: 3 }}>S</u>ave
+                  </>
+                )}
+              </span>
             </button>
-            <button disabled={busy} className="btn primary">
-              <Save size={16} /> {busy ? 'Saving...' : 'Save new consultation'}
+            <button
+              type="button"
+              disabled={busy}
+              className="btn primary"
+              accessKey="p"
+              title="Shortcut: Alt + P"
+              onClick={() => triggerConsultationSave(true)}
+            >
+              <Printer size={16} />
+              <span>
+                {busy ? 'Saving...' : (
+                  <>
+                    Save &amp; <u style={{ textUnderlineOffset: 3 }}>P</u>rint
+                  </>
+                )}
+              </span>
             </button>
           </div>
         </form>

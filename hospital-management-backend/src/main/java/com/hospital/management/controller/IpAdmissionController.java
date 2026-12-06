@@ -7,6 +7,7 @@ import com.hospital.management.dto.IpReportResponse;
 import com.hospital.management.dto.IpTransferRequest;
 import com.hospital.management.dto.IpTransferResponse;
 import com.hospital.management.dto.OpLookupResponse;
+import com.hospital.management.security.SecurityUtils;
 import com.hospital.management.service.IpAdmissionService;
 import com.hospital.management.service.IpReportService;
 import jakarta.validation.Valid;
@@ -44,7 +45,7 @@ public class IpAdmissionController {
     }
 
     @GetMapping("/admissions")
-    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'IP_DISCHARGE_SUMMARY', 'IP_ROUNDS', 'IP_DIET_SERVICES', 'NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public List<IpAdmissionResponse> searchAdmissions(
         @RequestParam(defaultValue = "") String query,
         @RequestParam(defaultValue = "ALL") String status
@@ -53,7 +54,7 @@ public class IpAdmissionController {
     }
 
     @GetMapping("/admissions/{ipid}")
-    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'IP_DISCHARGE_SUMMARY', 'IP_ROUNDS', 'IP_DIET_SERVICES', 'NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public IpAdmissionResponse getByIpid(@PathVariable String ipid) {
         return ipService.getByIpid(ipid);
     }
@@ -68,8 +69,12 @@ public class IpAdmissionController {
     @PreAuthorize("hasAuthority('IP_ADMIT')")
     public IpAdmissionResponse discharge(
         @PathVariable String ipid,
-        @RequestParam(defaultValue = "false") boolean toBeAvailable
+        @RequestParam(defaultValue = "false") boolean toBeAvailable,
+        @RequestParam(required = false) String nextBedStatus
     ) {
+        if (nextBedStatus != null && !nextBedStatus.isBlank()) {
+            return ipService.discharge(ipid, nextBedStatus);
+        }
         return ipService.discharge(ipid, toBeAvailable);
     }
 
@@ -87,7 +92,7 @@ public class IpAdmissionController {
     }
 
     @GetMapping("/beds")
-    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'IP_DISCHARGE_SUMMARY', 'IP_ROUNDS', 'IP_DIET_SERVICES', 'NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
     public BedStatusResponse bedStatus(
         @RequestParam(required = false) String wardName,
         @RequestParam(required = false) String status,
@@ -111,10 +116,20 @@ public class IpAdmissionController {
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
         @RequestParam(defaultValue = "DEPT_WISE") String classification,
-        @RequestParam(defaultValue = "DETAIL") String viewMode,
+        @RequestParam(defaultValue = "BOTH") String viewMode,
+        @RequestParam(defaultValue = "ALL") String source,
         @RequestParam(required = false) List<String> departments,
+        @RequestParam(required = false) String specialization,
+        @RequestParam(required = false) String doctor,
+        @RequestParam(required = false) String wardName,
+        @RequestParam(required = false) String status,
+        @RequestParam(required = false) String admissionType,
+        @RequestParam(required = false) String feeType,
         @RequestParam(required = false) String address
     ) {
-        return ipReportService.generateReport(fromDate, toDate, classification, viewMode, departments, address);
+        return ipReportService.generateReport(
+            fromDate, toDate, classification, viewMode, SecurityUtils.resolveReportSource(source), departments,
+            specialization, doctor, wardName, status, admissionType, feeType, address
+        );
     }
 }

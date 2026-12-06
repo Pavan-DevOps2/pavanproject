@@ -8,13 +8,17 @@ import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpDepartment;
 import com.hospital.management.entity.IpWard;
 import com.hospital.management.entity.OpConsultation;
+import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.Patient;
 import com.hospital.management.entity.WardBed;
 import com.hospital.management.repository.IpAdmissionRepository;
 import com.hospital.management.repository.IpDepartmentRepository;
 import com.hospital.management.repository.IpWardRepository;
 import com.hospital.management.repository.OpConsultationRepository;
+import com.hospital.management.repository.OpDepartmentRepository;
+import com.hospital.management.repository.PatientRepository;
 import com.hospital.management.repository.WardBedRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +54,7 @@ public class BulkIpAdmissionService {
     private final IpWardRepository wardRepository;
     private final WardBedRepository wardBedRepository;
     private final IpAdmissionService ipAdmissionService;
+    private OpDepartmentRepository opDepartmentRepository;
 
     public BulkIpAdmissionService(
         OpConsultationRepository consultationRepository,
@@ -67,34 +72,40 @@ public class BulkIpAdmissionService {
         this.ipAdmissionService = ipAdmissionService;
     }
 
+    @Autowired(required = false)
+    public void setOpDepartmentRepository(OpDepartmentRepository opDepartmentRepository) {
+        this.opDepartmentRepository = opDepartmentRepository;
+    }
+
     @Transactional(readOnly = true)
     public BulkIpSummaryResponse getSummary() {
-        return getSummary(true);
+        return getSummary(true, LocalDate.now());
     }
 
     @Transactional(readOnly = true)
     public BulkIpSummaryResponse getSummary(boolean todayOnly) {
-        List<OpConsultation> eligible = getEligibleBulkOpConsultations(todayOnly);
+        return getSummary(todayOnly, LocalDate.now());
+    }
+
+    @Transactional(readOnly = true)
+    public BulkIpSummaryResponse getSummary(boolean todayOnly, LocalDate targetDate) {
+        List<OpConsultation> eligible = getEligibleBulkOpConsultations(todayOnly, targetDate);
         long totalMale = eligible.stream().filter(c -> isGender(c.getPatient(), "Male")).count();
         long totalFemale = eligible.stream().filter(c -> isGender(c.getPatient(), "Female")).count();
 
         Map<String, String> wardToDept = buildWardToDepartmentMap();
-        List<IpDepartment> depts = departmentRepository.findAllByOrderByNameAsc().stream()
-            .filter(IpDepartment::isActive)
-            .toList();
-        Set<String> activeDeptNames = new HashSet<>();
-        for (IpDepartment d : depts) {
-            activeDeptNames.add(d.getName().toLowerCase());
-        }
+        List<String> activeSpecNames = collectActiveDepartmentOrSpecializationNames();
+        Set<String> activeDeptNames = activeSpecNames.stream()
+            .map(String::toLowerCase)
+            .collect(java.util.stream.Collectors.toSet());
 
         List<WardBed> availableBeds = wardBedRepository.findAllByOrderByWardNameAscBedNumberAsc().stream()
             .filter(b -> "AVAILABLE".equalsIgnoreCase(b.getStatus()))
             .filter(b -> activeDeptNames.contains(wardToDept.getOrDefault(b.getWardName(), "").toLowerCase()))
             .toList();
 
-        List<BulkIpSummaryResponse.DepartmentAvailability> deptList = depts.stream()
-            .map(d -> {
-                String deptName = d.getName();
+        List<BulkIpSummaryResponse.DepartmentAvailability> deptList = activeSpecNames.stream()
+            .map(deptName -> {
                 long opMale = eligible.stream()
                     .filter(c -> deptName.equalsIgnoreCase(c.getSpecialization()) && isGender(c.getPatient(), "Male"))
                     .count();
@@ -122,6 +133,18 @@ public class BulkIpAdmissionService {
         return new BulkIpSummaryResponse(totalMale, totalFemale, availableBeds.size(), deptList);
     }
 
+    private List<String> collectActiveDepartmentOrSpecializationNames() {
+        if (opDepartmentRepository != null) {
+            return opDepartmentRepository.findByActiveTrueOrderByNameAsc().stream()
+                .map(OpDepartment::getName)
+                .toList();
+        }
+        return departmentRepository.findAllByOrderByNameAsc().stream()
+            .filter(IpDepartment::isActive)
+            .map(IpDepartment::getName)
+            .toList();
+    }
+
     @Transactional
     public synchronized BulkIpGenerationResponse generate(BulkIpGenerationRequest request) {
         return generate(request, true);
@@ -139,7 +162,12 @@ public class BulkIpAdmissionService {
             );
         }
 
-        List<OpConsultation> eligible = new ArrayList<>(getEligibleBulkOpConsultations(todayOnly));
+        LocalDateTime targetDateTime = request.admitDateTime() != null
+            ? request.admitDateTime()
+            : LocalDateTime.now();
+        LocalDate targetDate = targetDateTime.toLocalDate();
+
+        List<OpConsultation> eligible = new ArrayList<>(getEligibleBulkOpConsultations(todayOnly, targetDate));
         Random rng = ThreadLocalRandom.current();
         Collections.shuffle(eligible, rng);
 
@@ -155,14 +183,25 @@ public class BulkIpAdmissionService {
         for (BulkIpGenerationRequest.DepartmentGenderCount item : request.items()) {
             String dept = item.department().trim();
             if (item.maleCount() + item.femaleCount() > 0) {
-                departmentRepository.findByNameIgnoreCase(dept).ifPresent(d -> {
-                    if (!d.isActive()) {
-                        throw new ResponseStatusException(
-                            HttpStatus.BAD_REQUEST,
-                            "Department '" + d.getName() + "' is disabled"
-                        );
-                    }
-                });
+                if (opDepartmentRepository != null) {
+                    opDepartmentRepository.findByNameIgnoreCase(dept).ifPresent(d -> {
+                        if (!d.isActive()) {
+                            throw new ResponseStatusException(
+                                HttpStatus.BAD_REQUEST,
+                                "Specialization '" + d.getName() + "' is disabled"
+                            );
+                        }
+                    });
+                } else {
+                    departmentRepository.findByNameIgnoreCase(dept).ifPresent(d -> {
+                        if (!d.isActive()) {
+                            throw new ResponseStatusException(
+                                HttpStatus.BAD_REQUEST,
+                                "Department '" + d.getName() + "' is disabled"
+                            );
+                        }
+                    });
+                }
             }
             for (int i = 0; i < item.maleCount(); i++) {
                 slots.add(new AdmissionSlot(dept, "Male"));
@@ -176,7 +215,6 @@ public class BulkIpAdmissionService {
         Set<Long> usedPatientIds = new HashSet<>();
         Set<Long> usedBedIds = new HashSet<>();
         List<IpAdmissionResponse> admittedList = new ArrayList<>(requestedTotal);
-        LocalDate today = LocalDate.now();
         int totalMale = 0;
         int totalFemale = 0;
 
@@ -205,7 +243,7 @@ public class BulkIpAdmissionService {
             }
 
             Patient patient = chosenOp.getPatient();
-            String ipid = ipAdmissionService.generateNextIpid(today);
+            String ipid = ipAdmissionService.generateNextIpid(targetDate);
             String doctor = dept.equalsIgnoreCase(chosenOp.getSpecialization()) && chosenOp.getDoctor() != null
                 ? chosenOp.getDoctor()
                 : pickDoctor(dept, rng);
@@ -215,7 +253,8 @@ public class BulkIpAdmissionService {
             admission.setPatient(patient);
             admission.setOpid(chosenOp.getOpid());
             admission.setPmrn(patient.getPmrn());
-            admission.setAdmitDateTime(LocalDateTime.now());
+            admission.setAdmitDateTime(targetDateTime);
+            admission.setCreatedAt(targetDateTime);
             admission.setStatus("ADMITTED");
             admission.setDataSource("SYSTEM");
             admission.setUnitName(chosenOp.getUnitName() != null ? chosenOp.getUnitName() : "Unit 1");
@@ -266,16 +305,16 @@ public class BulkIpAdmissionService {
         );
     }
 
-    private List<OpConsultation> getEligibleBulkOpConsultations(boolean todayOnly) {
+    private List<OpConsultation> getEligibleBulkOpConsultations(boolean todayOnly, LocalDate targetDate) {
         Set<Long> activeAdmittedPatientIds = new HashSet<>();
         for (IpAdmission active : admissionRepository.findByStatus("ADMITTED")) {
             activeAdmittedPatientIds.add(active.getPatient().getId());
         }
 
-        LocalDate today = LocalDate.now();
+        LocalDate filterDate = targetDate != null ? targetDate : LocalDate.now();
         Map<Long, OpConsultation> latestByPatient = new LinkedHashMap<>();
         for (OpConsultation c : consultationRepository.findByDataSourceWithPatient("SYSTEM")) {
-            if (todayOnly && !today.equals(c.getRegistrationDate())) {
+            if (todayOnly && !filterDate.equals(c.getRegistrationDate())) {
                 continue;
             }
             Long patientId = c.getPatient().getId();

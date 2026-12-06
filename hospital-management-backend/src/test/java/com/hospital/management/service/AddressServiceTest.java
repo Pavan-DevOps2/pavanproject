@@ -9,8 +9,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -65,5 +67,46 @@ class AddressServiceTest {
             () -> service.create(new AddressRequest(null, "", "", "", "", "Telangana", "India", "", null, null))
         );
         verify(repository, never()).save(any());
+    }
+
+    @Test
+    void canonicalizesExistingHierarchyCasingAndRejectsDuplicates() {
+        Address existing = new Address();
+        existing.setId(10L);
+        existing.setCountry("India");
+        existing.setState("Telangana");
+        existing.setDistrict("Rangareddy");
+        existing.setMandal("Serilingampally");
+        existing.setVillage("Madhapur");
+        existing.setLocality("Hitech City");
+        existing.setPin("500081");
+        existing.setActive(true);
+
+        when(repository.findByPmrnIsNullOrderByIdDesc()).thenReturn(List.of(existing));
+
+        // Duplicate combination (different casing & extra spaces) -> 409 Conflict
+        ResponseStatusException dupEx = assertThrows(ResponseStatusException.class, () ->
+            service.create(new AddressRequest(
+                null, "hitech   city", "madhapur", "serilingampally", "rangareddy",
+                "telangana", "india", "500081", null, null
+            ))
+        );
+        assertEquals(HttpStatus.CONFLICT, dupEx.getStatusCode());
+
+        // New village inside existing mandal reuses canonical Country/State/District/Mandal casing
+        when(repository.save(any(Address.class))).thenAnswer(inv -> {
+            Address a = inv.getArgument(0);
+            a.setId(11L);
+            return a;
+        });
+        AddressResponse created = service.create(new AddressRequest(
+            null, null, "Gopanpally", "  serilingampally ", "rangareddy",
+            "telangana", "india", "500046", null, null
+        ));
+        assertEquals("India", created.country());
+        assertEquals("Telangana", created.state());
+        assertEquals("Rangareddy", created.district());
+        assertEquals("Serilingampally", created.mandal());
+        assertEquals("Gopanpally", created.village());
     }
 }

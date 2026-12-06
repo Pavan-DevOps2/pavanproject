@@ -48,6 +48,11 @@ public class Patient {
     @JoinColumn(name = "address_id")
     private Address addressRecord;
     @Column(length=2000) private String remarks;
+    @Column(length=20) private String aadharNumber;
+    @Column(length=32) private String abhaId;
+    @Column(length=30) private String maritalStatus;
+    private Boolean mlc = false;
+    @Column(length=80) private String mlcNumber;
     @Column(length=16) private String dataSource;
     private LocalDateTime createdAt;
     @Column(length = 80) private String createdBy;
@@ -62,7 +67,7 @@ public class Patient {
         if (registrationDate == null) registrationDate = LocalDate.now();
         if (ageUnit == null || ageUnit.isBlank()) ageUnit = "Y";
         if (dataSource == null) dataSource = "ACTUAL";
-        createdAt = LocalDateTime.now();
+        if (createdAt == null) createdAt = LocalDateTime.now();
         String actor = com.hospital.management.security.SecurityUtils.currentUsernameOrSystem();
         if (createdBy == null || createdBy.isBlank()) createdBy = actor;
         if (updatedBy == null || updatedBy.isBlank()) updatedBy = createdBy;
@@ -105,6 +110,11 @@ public class Patient {
     public String getCountry(){return country;} public void setCountry(String v){country=v;}
     public Address getAddressRecord(){return addressRecord;} public void setAddressRecord(Address v){addressRecord=v;}
     public String getRemarks(){return remarks;} public void setRemarks(String v){remarks=v;}
+    public String getAadharNumber(){return aadharNumber;} public void setAadharNumber(String v){aadharNumber=v;}
+    public String getAbhaId(){return abhaId;} public void setAbhaId(String v){abhaId=v;}
+    public String getMaritalStatus(){return maritalStatus;} public void setMaritalStatus(String v){maritalStatus=v;}
+    public Boolean getMlc(){return mlc;} public void setMlc(Boolean v){mlc=v;}
+    public String getMlcNumber(){return mlcNumber;} public void setMlcNumber(String v){mlcNumber=v;}
     public String getDataSource(){return dataSource;} public void setDataSource(String v){dataSource=v;}
     public LocalDateTime getCreatedAt(){return createdAt;} public void setCreatedAt(LocalDateTime v){createdAt=v;}
     public List<OpConsultation> getConsultations(){return consultations;} public void setConsultations(List<OpConsultation> v){consultations=v;}

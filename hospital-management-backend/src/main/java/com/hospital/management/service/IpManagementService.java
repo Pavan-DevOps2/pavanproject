@@ -6,10 +6,13 @@ import com.hospital.management.dto.IpManagementOverviewResponse;
 import com.hospital.management.dto.WardRequest;
 import com.hospital.management.entity.IpDepartment;
 import com.hospital.management.entity.IpWard;
+import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.WardBed;
 import com.hospital.management.repository.IpDepartmentRepository;
 import com.hospital.management.repository.IpWardRepository;
+import com.hospital.management.repository.OpDepartmentRepository;
 import com.hospital.management.repository.WardBedRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
@@ -40,6 +43,7 @@ public class IpManagementService {
     private final IpDepartmentRepository departmentRepository;
     private final IpWardRepository wardRepository;
     private final WardBedRepository wardBedRepository;
+    private OpDepartmentRepository opDepartmentRepository;
 
     public IpManagementService(
         IpDepartmentRepository departmentRepository,
@@ -49,6 +53,11 @@ public class IpManagementService {
         this.departmentRepository = departmentRepository;
         this.wardRepository = wardRepository;
         this.wardBedRepository = wardBedRepository;
+    }
+
+    @Autowired(required = false)
+    public void setOpDepartmentRepository(OpDepartmentRepository opDepartmentRepository) {
+        this.opDepartmentRepository = opDepartmentRepository;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -150,18 +159,10 @@ public class IpManagementService {
                 HttpStatus.CONFLICT, "Ward '" + wardName + "' already exists"
             );
         }
-        IpDepartment dept = departmentRepository.findByNameIgnoreCase(deptName)
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "Department '" + deptName + "' does not exist"
-            ));
-        if (!dept.isActive()) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "Department '" + dept.getName() + "' is disabled"
-            );
-        }
+        String resolvedSpecialization = resolveActiveSpecializationName(deptName);
         IpWard ward = new IpWard();
         ward.setWardName(wardName);
-        ward.setDepartmentName(dept.getName());
+        ward.setDepartmentName(resolvedSpecialization);
         ward.setFloor(trimToNull(request.floor()));
         ward.setActive(true);
         return wardRepository.save(ward);
@@ -181,15 +182,7 @@ public class IpManagementService {
                     HttpStatus.CONFLICT, "Ward '" + wardName + "' already exists"
                 );
             });
-        IpDepartment dept = departmentRepository.findByNameIgnoreCase(deptName)
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "Department '" + deptName + "' does not exist"
-            ));
-        if (!dept.isActive()) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "Department '" + dept.getName() + "' is disabled"
-            );
-        }
+        String resolvedSpecialization = resolveActiveSpecializationName(deptName);
 
         String oldWardName = ward.getWardName();
         if (!oldWardName.equalsIgnoreCase(wardName)) {
@@ -210,9 +203,34 @@ public class IpManagementService {
         }
 
         ward.setWardName(wardName);
-        ward.setDepartmentName(dept.getName());
+        ward.setDepartmentName(resolvedSpecialization);
         ward.setFloor(trimToNull(request.floor()));
         return wardRepository.save(ward);
+    }
+
+    private String resolveActiveSpecializationName(String specializationName) {
+        if (opDepartmentRepository != null) {
+            var opOpt = opDepartmentRepository.findByNameIgnoreCase(specializationName);
+            if (opOpt.isPresent()) {
+                OpDepartment opDept = opOpt.get();
+                if (!opDept.isActive()) {
+                    throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Specialization '" + opDept.getName() + "' is disabled"
+                    );
+                }
+                return opDept.getName();
+            }
+        }
+        IpDepartment ipDept = departmentRepository.findByNameIgnoreCase(specializationName)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Specialization '" + specializationName + "' does not exist"
+            ));
+        if (!ipDept.isActive()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Specialization '" + ipDept.getName() + "' is disabled"
+            );
+        }
+        return ipDept.getName();
     }
 
     @Transactional

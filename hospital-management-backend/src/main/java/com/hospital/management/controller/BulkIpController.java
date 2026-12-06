@@ -5,9 +5,12 @@ import com.hospital.management.dto.BulkIpGenerationResponse;
 import com.hospital.management.dto.BulkIpSummaryResponse;
 import com.hospital.management.service.BulkIpAdmissionService;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/ip/bulk-admissions")
@@ -20,8 +23,11 @@ public class BulkIpController {
     }
 
     @GetMapping("/summary")
-    public BulkIpSummaryResponse getSummary(@RequestParam(defaultValue = "true") boolean todayOnly) {
-        return service.getSummary(todayOnly);
+    public BulkIpSummaryResponse getSummary(
+        @RequestParam(defaultValue = "true") boolean todayOnly,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+    ) {
+        return service.getSummary(todayOnly, date);
     }
 
     @PostMapping("/generate")

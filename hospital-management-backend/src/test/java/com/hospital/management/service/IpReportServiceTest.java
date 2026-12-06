@@ -96,5 +96,44 @@ class IpReportServiceTest {
         assertEquals(1, bySavedLabel.totalCount());
         assertEquals("IP-1", bySavedLabel.detailRows().get(0).ipid());
     }
+
+    @Test
+    void filtersIpReportBySourceWardStatusAndGroupByDoctor() {
+        IpAdmission actualAdm = buildAdmission(1L, "IP-1", "Hyderabad", "Madhapur", "Kothaguda", "Serilingampally", "500084");
+        actualAdm.setDataSource("ACTUAL");
+        actualAdm.setWardName("ICU-1");
+        actualAdm.setDoctor("Dr. Rao");
+        actualAdm.setStatus("ADMITTED");
+        actualAdm.setAdmissionType("EMERGENCY");
+        actualAdm.setFeeType("CASH");
+
+        IpAdmission systemDis = buildAdmission(2L, "IP-2", "Warangal", "Kazipet", "Hanamkonda", "KazipetMandal", "506003");
+        systemDis.setDataSource("SYSTEM");
+        systemDis.setWardName("GEN-1");
+        systemDis.setDoctor("Dr. Meera");
+        systemDis.setStatus("DISCHARGED");
+        systemDis.setAdmissionType("NORMAL");
+        systemDis.setFeeType("FREE");
+
+        when(admissionRepository.findForReport(any(), any())).thenReturn(List.of(actualAdm, systemDis));
+
+        IpReportResponse all = ipReportService.generateReport(
+            null, null, "DOCTOR_WISE", "BOTH", "ALL", null,
+            null, null, null, null, null, null, null
+        );
+        assertEquals(2, all.totalCount());
+        assertEquals(1, all.actualCount());
+        assertEquals(1, all.systemCount());
+        assertEquals(1, all.admittedMaleCount());
+        assertEquals(1, all.dischargedMaleCount());
+        assertEquals(2, all.summaryRows().size());
+
+        IpReportResponse onlySystemWard = ipReportService.generateReport(
+            null, null, "WARD_WISE", "BOTH", "SYSTEM", null,
+            null, null, "GEN-1", "DISCHARGED", "NORMAL", "FREE", null
+        );
+        assertEquals(1, onlySystemWard.totalCount());
+        assertEquals("IP-2", onlySystemWard.detailRows().get(0).ipid());
+    }
 }
 

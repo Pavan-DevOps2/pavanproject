@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
   BedDouble,
   CheckCircle2,
   ClipboardList,
-  Phone,
   Printer,
   RotateCcw,
   Save,
@@ -18,7 +16,6 @@ import {
   cancelIpAdmission,
   dischargeIpPatient,
   getIpBedStatus,
-  getIpManagementOverview,
   getOpDepartments,
   getOpDoctorSchedules,
   lookupOpForIp,
@@ -28,6 +25,7 @@ import {
   buildDoctorsMap,
   collectUnitOptions,
   extractErrorMessage,
+  formatLiveDateTime,
   getTodayDayOfWeek,
   getUnitForDoctorOnDay,
   resolveDepartmentDayRoster
@@ -38,16 +36,9 @@ const IP_FEE_TYPES = ['CASH', 'CREDIT', 'INSURANCE', 'FREE'];
 const BED_TYPES = ['GENERAL BED', 'SEMI-PRIVATE', 'PRIVATE', 'ICU', 'NICU'];
 const MARITAL_STATUSES = ['', 'Single', 'Married', 'Widowed', 'Divorced'];
 
-const nowLocalInput = () => {
-  const d = new Date();
-  const pad = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-
 const blankAdmission = {
   opid: '',
   pmrn: '',
-  admitDateTime: nowLocalInput(),
   unitName: '',
   specialization: 'General Medicine',
   subDepartment: 'General Medicine',
@@ -60,17 +51,19 @@ const blankAdmission = {
   bedNumber: '',
   title: '',
   firstName: '',
-  middleName: '',
   lastName: '',
   age: '',
   gender: '',
-  husbandName: '',
   fatherName: '',
-  nextOfKin: '',
   nationality: 'Indian',
   heightCm: '',
   weightKg: '',
   maritalStatus: '',
+  aadharNumber: '',
+  hasAbha: false,
+  abhaId: '',
+  mlc: false,
+  mlcNumber: '',
   mobileNumber: '',
   emergencyContact: '',
   address: '',
@@ -83,11 +76,9 @@ const blankAdmission = {
 
 export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted }) {
   const [form, setForm] = useState(blankAdmission);
-  const [subTab, setSubTab] = useState('personal');
   const [opQuery, setOpQuery] = useState('');
   const [opMatches, setOpMatches] = useState([]);
   const [bedData, setBedData] = useState({ wards: [], beds: [] });
-  const [departments, setDepartments] = useState([]);
   const [opDepartments, setOpDepartments] = useState([]);
   const [doctorSchedules, setDoctorSchedules] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -97,15 +88,16 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [ipSearchQuery, setIpSearchQuery] = useState('');
   const [ipResults, setIpResults] = useState([]);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const loadBeds = () => {
     getIpBedStatus({ status: 'AVAILABLE' })
       .then(({ data }) => setBedData(data))
-      .catch(() => {});
-    getIpManagementOverview()
-      .then(({ data }) =>
-        setDepartments((data.departments || []).filter(d => d.active).map(d => d.name))
-      )
       .catch(() => {});
     getOpDepartments()
       .then(({ data }) => setOpDepartments(data || []))
@@ -121,22 +113,36 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
 
   useEffect(() => {
     if (preselectedBed) {
+      const matchedWard = (bedData.wards || []).find(w => w.wardName === preselectedBed.wardName);
       setForm(prev => ({
         ...prev,
+        specialization: matchedWard?.specialization || prev.specialization,
+        subDepartment: matchedWard?.specialization || prev.subDepartment,
         bedType: preselectedBed.bedType || prev.bedType,
         wardName: preselectedBed.wardName || '',
         bedNumber: preselectedBed.bedNumber || ''
       }));
     }
-  }, [preselectedBed]);
+  }, [preselectedBed, bedData.wards]);
 
-  const wardNames = useMemo(() => (bedData.wards || []).map(w => w.wardName), [bedData.wards]);
+  const wardNames = useMemo(() => {
+    const allWards = bedData.wards || [];
+    if (!form.specialization) return allWards.map(w => w.wardName);
+    const targetSpec = form.specialization.trim().toLowerCase();
+    return allWards
+      .filter(w => (w.specialization || '').trim().toLowerCase() === targetSpec)
+      .map(w => w.wardName);
+  }, [bedData.wards, form.specialization]);
   const doctorsMap = useMemo(() => buildDoctorsMap(opDepartments), [opDepartments]);
 
   const specializationOptions = useMemo(() => {
-    const merged = new Set([...opDepartments.map(d => d.name), ...departments]);
+    const names = opDepartments.map(d => d.name).filter(Boolean);
+    const merged = new Set(names);
+    if (form.specialization && !merged.has(form.specialization)) {
+      merged.add(form.specialization);
+    }
     return Array.from(merged);
-  }, [opDepartments, departments]);
+  }, [opDepartments, form.specialization]);
 
   const todayDay = getTodayDayOfWeek();
   const ipRoster = useMemo(
@@ -174,9 +180,15 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
 
   const handleOpSearch = async e => {
     e.preventDefault();
+    const trimmed = opQuery.trim();
+    if (!trimmed) {
+      setOpMatches([]);
+      setNotice('');
+      return;
+    }
     setNotice('');
     try {
-      const { data } = await lookupOpForIp(opQuery.trim());
+      const { data } = await lookupOpForIp(trimmed);
       if (data.length === 0) {
         setOpMatches([]);
         setNotice('No Outpatient record found for that OPID, PMRN, or Name.');
@@ -193,30 +205,48 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
 
   const applyOpRecord = op => {
     setAdmittedRecord(null);
-    setForm(prev => ({
-      ...prev,
-      opid: op.opid || '',
-      pmrn: op.pmrn || '',
-      unitName: op.unitName || '',
-      specialization: op.specialization || 'General Medicine',
-      subDepartment: op.specialization || 'General Medicine',
-      doctor: op.doctor || '',
-      patientType: op.patientType || 'General',
-      feeType: (op.feeType || 'CASH').toUpperCase(),
-      title: op.title || '',
+    const nextSpec = op.specialization || 'General Medicine';
+    setForm(prev => {
+      const currentWardValid =
+        !prev.wardName ||
+        (bedData.wards || []).some(
+          w =>
+            w.wardName === prev.wardName &&
+            (w.specialization || '').trim().toLowerCase() === nextSpec.trim().toLowerCase()
+        );
+      return {
+        ...prev,
+        opid: op.opid || '',
+        pmrn: op.pmrn || '',
+        unitName: op.unitName || '',
+        specialization: nextSpec,
+        subDepartment: nextSpec,
+        doctor: op.doctor || '',
+        patientType: op.patientType || 'General',
+        admissionType: op.mlc ? 'MLC' : 'NORMAL',
+        feeType: 'CASH',
+        wardName: currentWardValid ? prev.wardName : '',
+        bedNumber: currentWardValid ? prev.bedNumber : '',
+        title: op.title || '',
       firstName: op.firstName || '',
-      middleName: op.middleName || '',
       lastName: op.lastName || '',
       age: op.age ?? '',
       gender: op.gender || '',
       fatherName: op.fatherName || '',
+      maritalStatus: op.maritalStatus || '',
+      aadharNumber: op.aadharNumber || '',
+      hasAbha: !!op.abhaId,
+      abhaId: op.abhaId || '',
+      mlc: !!op.mlc,
+      mlcNumber: op.mlcNumber || '',
       mobileNumber: op.mobileNumber || '',
       address: op.address || '',
       area: op.area || '',
       city: op.city || '',
       state: op.state || 'Telangana',
       country: op.country || 'India'
-    }));
+      };
+    });
     setNotice(`Loaded Outpatient ${op.opid} (${op.pmrn}). Select Ward and Bed Number to admit.`);
   };
 
@@ -230,6 +260,16 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
         next.bedNumber = '';
       } else if (name === 'specialization') {
         next.subDepartment = value;
+        const targetSpec = value.trim().toLowerCase();
+        const wardStillMatches = (bedData.wards || []).some(
+          w =>
+            w.wardName === next.wardName &&
+            (w.specialization || '').trim().toLowerCase() === targetSpec
+        );
+        if (!wardStillMatches) {
+          next.wardName = '';
+          next.bedNumber = '';
+        }
         const nextRoster = resolveDepartmentDayRoster({
           schedules: doctorSchedules,
           specialization: value,
@@ -260,7 +300,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
   };
 
   const handleClear = () => {
-    setForm({ ...blankAdmission, admitDateTime: nowLocalInput() });
+    setForm({ ...blankAdmission });
     setOpQuery('');
     setOpMatches([]);
     setAdmittedRecord(null);
@@ -281,6 +321,30 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
       setNotice('Please select an admitting doctor.');
       return;
     }
+    const cleanMobile = (form.mobileNumber || '').trim();
+    if (!cleanMobile) {
+      setNotice('Mobile Number is mandatory.');
+      return;
+    }
+    if (!/^[0-9+() -]{7,20}$/.test(cleanMobile)) {
+      setNotice('Enter a valid Mobile Number (7-20 characters).');
+      return;
+    }
+    const cleanAadhar = (form.aadharNumber || '').replace(/\D/g, '');
+    if (cleanAadhar && cleanAadhar.length !== 12) {
+      setNotice('Please enter a valid 12-digit Aadhar ID.');
+      return;
+    }
+    const cleanAbha = form.hasAbha ? (form.abhaId || '').trim() : '';
+    if (form.hasAbha && !/^[a-zA-Z0-9._@-]{4,32}$/.test(cleanAbha)) {
+      setNotice('Please enter a valid ABHA ID (4-32 characters).');
+      return;
+    }
+    const cleanMlcNumber = form.mlc ? (form.mlcNumber || '').trim() : '';
+    if (form.mlc && !cleanMlcNumber) {
+      setNotice('Please enter MLC number or details.');
+      return;
+    }
 
     setBusy(true);
     setNotice('');
@@ -288,7 +352,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
       const payload = {
         opid: form.opid,
         pmrn: form.pmrn,
-        admitDateTime: form.admitDateTime ? `${form.admitDateTime}:00`.slice(0, 19) : null,
+        admitDateTime: null,
         unitName: form.unitName,
         specialization: form.specialization,
         subDepartment: form.subDepartment || form.specialization,
@@ -299,21 +363,25 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
         bedType: form.bedType,
         wardName: form.wardName,
         bedNumber: form.bedNumber,
-        husbandName: form.husbandName,
+        husbandName: null,
         fatherName: form.fatherName,
-        nextOfKin: form.nextOfKin,
+        nextOfKin: null,
         nationality: form.nationality,
         heightCm: form.heightCm,
         weightKg: form.weightKg,
         maritalStatus: form.maritalStatus,
-        mobileNumber: form.mobileNumber,
+        mobileNumber: cleanMobile,
         emergencyContact: form.emergencyContact,
         address: form.address,
         area: form.area,
         city: form.city,
         state: form.state,
         country: form.country,
-        remarks: form.remarks
+        remarks: form.remarks,
+        aadharNumber: cleanAadhar || null,
+        abhaId: form.hasAbha ? cleanAbha : null,
+        mlc: !!form.mlc,
+        mlcNumber: form.mlc ? cleanMlcNumber : null
       };
       const { data } = await admitIpPatient(payload);
       setAdmittedRecord(data);
@@ -451,7 +519,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
                       <b>{op.opid}</b>
                       <small>{op.pmrn}</small>
                     </td>
-                    <td>{[op.title, op.firstName, op.middleName, op.lastName].filter(Boolean).join(' ')}</td>
+                    <td>{[op.title, op.firstName, op.lastName].filter(Boolean).join(' ')}</td>
                     <td>
                       {op.age} / {op.gender}
                     </td>
@@ -485,7 +553,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
         )}
 
         <form onSubmit={handleAdmit}>
-          <div className="id-row">
+          <div className="id-row" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
             <div>
               <small>OPID</small>
               <strong>{form.opid || 'Fetch OP patient'}</strong>
@@ -498,6 +566,14 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
               <small>IP NO. (IPID)</small>
               <strong>{admittedRecord ? admittedRecord.ipid : 'Generated on Admit'}</strong>
             </div>
+            <div>
+              <small>ADMIT DATE &amp; TIME</small>
+              <strong>
+                {admittedRecord?.admitDateTime
+                  ? formatLiveDateTime(admittedRecord.admitDateTime)
+                  : formatLiveDateTime(now)}
+              </strong>
+            </div>
           </div>
 
           <div className="form-grid readonly-grid">
@@ -508,10 +584,6 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
             <div className="field readonly-field">
               <label>First name</label>
               <input value={form.firstName || '—'} readOnly disabled />
-            </div>
-            <div className="field readonly-field">
-              <label>Middle name</label>
-              <input value={form.middleName || '—'} readOnly disabled />
             </div>
             <div className="field readonly-field">
               <label>Last name</label>
@@ -529,6 +601,50 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
               <label>Pat type</label>
               <input value={form.patientType || '—'} readOnly disabled />
             </div>
+            <div className="field">
+              <label>MLC</label>
+              <div className="abha-field-wrap">
+                <div className="id-yes-no">
+                  <button
+                    type="button"
+                    className={`id-choice-btn ${!form.mlc ? 'active' : ''}`}
+                    onClick={() =>
+                      setForm(prev => ({
+                        ...prev,
+                        mlc: false,
+                        mlcNumber: '',
+                        admissionType: prev.admissionType === 'MLC' ? 'NORMAL' : prev.admissionType
+                      }))
+                    }
+                  >
+                    No
+                  </button>
+                  <button
+                    type="button"
+                    className={`id-choice-btn ${form.mlc ? 'active' : ''}`}
+                    onClick={() =>
+                      setForm(prev => ({
+                        ...prev,
+                        mlc: true,
+                        admissionType: 'MLC'
+                      }))
+                    }
+                  >
+                    Yes
+                  </button>
+                </div>
+                {form.mlc && (
+                  <input
+                    type="text"
+                    name="mlcNumber"
+                    maxLength={80}
+                    placeholder="Enter MLC No."
+                    value={form.mlcNumber}
+                    onChange={updateField}
+                  />
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="section-title" style={{ marginTop: 18 }}>
@@ -536,21 +652,15 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
               <BedDouble size={18} />
             </div>
             <div>
-              <h2>Ward & Bed Allotment</h2>
-              <p>Select Ward and Bed Number (mandatory) along with admission and fee details.</p>
+              <h2>Ward &amp; Bed Allotment</h2>
+              <p>
+                Select Specialization, Ward, Bed Number, and Doctor (mandatory) along with admission
+                and fee details.
+              </p>
             </div>
           </div>
 
           <div className="form-grid">
-            <div className="field">
-              <label>Admit Date & Time</label>
-              <input
-                type="datetime-local"
-                name="admitDateTime"
-                value={form.admitDateTime}
-                onChange={updateField}
-              />
-            </div>
             <div className="field">
               <label>Adm. Type<b> *</b></label>
               <select name="admissionType" value={form.admissionType} onChange={updateField}>
@@ -576,9 +686,21 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
               </select>
             </div>
             <div className="field">
+              <label>Specialization<b> *</b></label>
+              <select name="specialization" value={form.specialization} onChange={updateField}>
+                {specializationOptions.map(s => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
               <label>Select Ward<b> *</b></label>
               <select name="wardName" value={form.wardName} onChange={updateField} required>
-                <option value="">Select Ward</option>
+                <option value="">
+                  {wardNames.length > 0
+                    ? 'Select Ward'
+                    : `No wards created for ${form.specialization || 'selected specialization'}`}
+                </option>
                 {wardNames.map(w => (
                   <option key={w} value={w}>
                     {w}
@@ -597,57 +719,112 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
                 ))}
               </select>
             </div>
+            <div className="field">
+              <label>Doctor<b> *</b></label>
+              <select name="doctor" value={form.doctor} onChange={updateField} required>
+                <option value="">Select doctor</option>
+                {doctorOptions.map(d => (
+                  <option key={d}>{d}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>Unit</label>
+              <select name="unitName" value={form.unitName} onChange={updateField}>
+                <option value="">
+                  {ipUnitOptions.length > 0 ? 'Select unit' : 'No units created (add in Administration)'}
+                </option>
+                {ipUnitOptions.map(u => (
+                  <option key={u} value={u}>{u}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>Remarks</label>
+              <input name="remarks" value={form.remarks} onChange={updateField} />
+            </div>
           </div>
 
-          <div className="tabs" style={{ marginTop: 6 }}>
-            <button
-              type="button"
-              className={subTab === 'personal' ? 'selected' : ''}
-              onClick={() => setSubTab('personal')}
-            >
-              <Users size={15} /> Patient Personal Details
-            </button>
-            <button
-              type="button"
-              className={subTab === 'contact' ? 'selected' : ''}
-              onClick={() => setSubTab('contact')}
-            >
-              <Phone size={15} /> Patient Contact Details
-            </button>
-            <button
-              type="button"
-              className={subTab === 'doctor' ? 'selected' : ''}
-              onClick={() => setSubTab('doctor')}
-            >
-              <Activity size={15} /> Patient Doctor Allotment
-            </button>
+          <div className="section-title" style={{ marginTop: 18 }}>
+            <div className="section-icon">
+              <Users size={18} />
+            </div>
+            <div>
+              <h2>Patient Personal / Contact Details</h2>
+              <p>Verify mobile number (mandatory), identification, and address details.</p>
+            </div>
           </div>
 
-          {subTab === 'personal' && (
-            <div className="form-grid">
+          <div className="form-grid">
               <div className="field">
-                <label>Husband Name</label>
-                <input name="husbandName" value={form.husbandName} onChange={updateField} />
-              </div>
-              <div className="field">
-                <label>Father Name</label>
+                <label>Father's name / Husband name</label>
                 <input name="fatherName" value={form.fatherName} onChange={updateField} />
               </div>
               <div className="field">
-                <label>Next of Kin</label>
-                <input name="nextOfKin" value={form.nextOfKin} onChange={updateField} />
+                <label>Mobile Number<b> *</b></label>
+                <input
+                  name="mobileNumber"
+                  placeholder="Enter 10-digit Mobile number"
+                  value={form.mobileNumber}
+                  onChange={updateField}
+                  required
+                />
               </div>
               <div className="field">
-                <label>Nationality</label>
-                <input name="nationality" value={form.nationality} onChange={updateField} />
+                <label>Emergency Contact</label>
+                <input
+                  name="emergencyContact"
+                  value={form.emergencyContact}
+                  onChange={updateField}
+                />
               </div>
               <div className="field">
-                <label>Height (cms)</label>
-                <input name="heightCm" value={form.heightCm} onChange={updateField} />
+                <label>Aadhar ID</label>
+                <input
+                  type="text"
+                  name="aadharNumber"
+                  inputMode="numeric"
+                  maxLength={12}
+                  placeholder="Enter 12-digit Aadhar ID"
+                  value={form.aadharNumber}
+                  onChange={e =>
+                    setForm(prev => ({
+                      ...prev,
+                      aadharNumber: e.target.value.replace(/\D/g, '').slice(0, 12)
+                    }))
+                  }
+                />
               </div>
               <div className="field">
-                <label>Weight (Kgs)</label>
-                <input name="weightKg" value={form.weightKg} onChange={updateField} />
+                <label>ABHA ID</label>
+                <div className="abha-field-wrap">
+                  <div className="id-yes-no">
+                    <button
+                      type="button"
+                      className={`id-choice-btn ${!form.hasAbha ? 'active' : ''}`}
+                      onClick={() => setForm(prev => ({ ...prev, hasAbha: false, abhaId: '' }))}
+                    >
+                      No
+                    </button>
+                    <button
+                      type="button"
+                      className={`id-choice-btn ${form.hasAbha ? 'active' : ''}`}
+                      onClick={() => setForm(prev => ({ ...prev, hasAbha: true }))}
+                    >
+                      Yes
+                    </button>
+                  </div>
+                  {form.hasAbha && (
+                    <input
+                      type="text"
+                      name="abhaId"
+                      maxLength={32}
+                      placeholder="Enter ABHA ID"
+                      value={form.abhaId}
+                      onChange={updateField}
+                    />
+                  )}
+                </div>
               </div>
               <div className="field">
                 <label>Marital Status</label>
@@ -659,86 +836,23 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
                   ))}
                 </select>
               </div>
-            </div>
-          )}
-
-          {subTab === 'contact' && (
-            <div className="form-grid">
               <div className="field">
-                <label>Mobile Number</label>
-                <input name="mobileNumber" value={form.mobileNumber} onChange={updateField} />
+                <label>Height (cms)</label>
+                <input name="heightCm" value={form.heightCm} onChange={updateField} />
               </div>
               <div className="field">
-                <label>Emergency Contact</label>
-                <input
-                  name="emergencyContact"
-                  value={form.emergencyContact}
-                  onChange={updateField}
-                />
+                <label>Weight (Kgs)</label>
+                <input name="weightKg" value={form.weightKg} onChange={updateField} />
               </div>
               <div className="field">
-                <label>Area / Locality</label>
+                <label>Locality</label>
                 <input name="area" value={form.area} onChange={updateField} />
               </div>
-              <div className="field wide">
+              <div className="field" style={{ gridColumn: 'span 2' }}>
                 <label>Address</label>
-                <textarea name="address" rows="2" value={form.address} onChange={updateField} />
-              </div>
-              <div className="field">
-                <label>City / District</label>
-                <input name="city" value={form.city} onChange={updateField} />
-              </div>
-              <div className="field">
-                <label>State</label>
-                <input name="state" value={form.state} onChange={updateField} />
-              </div>
-              <div className="field">
-                <label>Country</label>
-                <input name="country" value={form.country} onChange={updateField} />
+                <input name="address" value={form.address} onChange={updateField} />
               </div>
             </div>
-          )}
-
-          {subTab === 'doctor' && (
-            <div className="form-grid">
-              <div className="field">
-                <label>Unit</label>
-                <select name="unitName" value={form.unitName} onChange={updateField}>
-                  <option value="">
-                    {ipUnitOptions.length > 0 ? 'Select unit' : 'No units created (add in Administration)'}
-                  </option>
-                  {ipUnitOptions.map(u => (
-                    <option key={u} value={u}>{u}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label>Specialization<b> *</b></label>
-                <select name="specialization" value={form.specialization} onChange={updateField}>
-                  {specializationOptions.map(s => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label>Doctor<b> *</b></label>
-                <select name="doctor" value={form.doctor} onChange={updateField} required>
-                  <option value="">Select doctor</option>
-                  {doctorOptions.map(d => (
-                    <option key={d}>{d}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label>Sub Department</label>
-                <input name="subDepartment" value={form.subDepartment} onChange={updateField} />
-              </div>
-              <div className="field wide">
-                <label>Remarks</label>
-                <textarea name="remarks" rows="2" value={form.remarks} onChange={updateField} />
-              </div>
-            </div>
-          )}
 
           <div className="form-actions">
             <button type="button" className="btn light" onClick={handleClear}>

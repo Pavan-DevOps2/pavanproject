@@ -262,8 +262,27 @@ public class LabOrderService {
         String verifiedBy,
         List<Long> testIds
     ) {
+        return createAutoVerifiedFreeOrder(
+            encounterType, patient, consultation, admission, orderingDoctor,
+            billRefNo, enteredBy, verifiedBy, testIds, null
+        );
+    }
+
+    @Transactional
+    public LabOrderResponse createAutoVerifiedFreeOrder(
+        String encounterType,
+        Patient patient,
+        OpConsultation consultation,
+        IpAdmission admission,
+        String orderingDoctor,
+        String billRefNo,
+        String enteredBy,
+        String verifiedBy,
+        List<Long> testIds,
+        LocalDateTime entryDateTime
+    ) {
         String encounter = normalizeEncounter(encounterType);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = entryDateTime != null ? entryDateTime : LocalDateTime.now();
         LabOrder order = new LabOrder();
         order.setLabOrderNo(nextOrderNo(encounter, now.toLocalDate()));
         order.setEncounterType(encounter);
@@ -277,6 +296,7 @@ public class LabOrderService {
         order.setBedNumber(admission != null ? admission.getBedNumber() : null);
         order.setOrderingDoctor(orderingDoctor);
         order.setOrderDateTime(now);
+        order.setCreatedAt(now);
         order.setPriority("ROUTINE");
         order.setBillingStatus("FREE");
         order.setBillRefNo(trimToNull(billRefNo));
@@ -301,6 +321,7 @@ public class LabOrderService {
             ot.setEnteredBy(effEnteredBy);
             ot.setVerifiedAt(now);
             ot.setVerifiedBy(effVerifiedBy);
+            ot.setCreatedAt(now);
             ot.setStatus("VERIFIED");
 
             if ("CULTURE".equalsIgnoreCase(ot.getTestTypeSnapshot()) || "CULTURE".equalsIgnoreCase(ot.getTemplateTypeSnapshot())) {

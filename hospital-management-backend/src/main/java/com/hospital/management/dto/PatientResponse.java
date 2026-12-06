@@ -44,6 +44,11 @@ public record PatientResponse(
     String country,
     String pin,
     String remarks,
+    String aadharNumber,
+    String abhaId,
+    String maritalStatus,
+    boolean mlc,
+    String mlcNumber,
     String dataSource,
     LocalDateTime createdAt,
     List<ConsultationResponse> consultations
@@ -96,6 +101,11 @@ public record PatientResponse(
             country,
             pin,
             p.getRemarks(),
+            p.getAadharNumber(),
+            p.getAbhaId(),
+            p.getMaritalStatus(),
+            Boolean.TRUE.equals(p.getMlc()),
+            p.getMlcNumber(),
             p.getDataSource() != null ? p.getDataSource() : "ACTUAL",
             p.getCreatedAt(),
             consultations

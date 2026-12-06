@@ -1,0 +1,69 @@
+package com.hospital.management.controller;
+
+import com.hospital.management.dto.IpDischargeSummaryRequest;
+import com.hospital.management.dto.IpDischargeSummaryResponse;
+import com.hospital.management.dto.IpDischargeWorklistPageResponse;
+import com.hospital.management.service.IpDischargeSummaryService;
+import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/ip/discharge-summary")
+public class IpDischargeSummaryController {
+
+    private final IpDischargeSummaryService service;
+
+    public IpDischargeSummaryController(IpDischargeSummaryService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS')")
+    public List<IpDischargeSummaryResponse> search(
+        @RequestParam(defaultValue = "") String query,
+        @RequestParam(defaultValue = "ALL") String status
+    ) {
+        return service.search(query, status);
+    }
+
+    @GetMapping("/worklist")
+    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS')")
+    public IpDischargeWorklistPageResponse searchWorklist(
+        @RequestParam(defaultValue = "") String query,
+        @RequestParam(defaultValue = "ADMITTED") String admissionStatus,
+        @RequestParam(defaultValue = "ALL") String summaryStatus,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "20") int size
+    ) {
+        return service.searchWorklist(query, admissionStatus, summaryStatus, fromDate, toDate, page, size);
+    }
+
+    @GetMapping("/{ipid}")
+    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS')")
+    public IpDischargeSummaryResponse getByIpid(@PathVariable String ipid) {
+        return service.getByIpid(ipid);
+    }
+
+    @PostMapping
+    @PreAuthorize("hasAuthority('IP_DISCHARGE_SUMMARY')")
+    public IpDischargeSummaryResponse saveDraft(@Valid @RequestBody IpDischargeSummaryRequest request) {
+        return service.saveDraft(request);
+    }
+
+    @PostMapping("/{ipid}/finalize")
+    @PreAuthorize("hasAuthority('IP_DISCHARGE_SUMMARY')")
+    public IpDischargeSummaryResponse finalizeSummary(
+        @PathVariable String ipid,
+        @RequestParam(defaultValue = "false") boolean dischargeNow,
+        @RequestParam(defaultValue = "CLEANING") String bedNextStatus
+    ) {
+        return service.finalizeSummary(ipid, dischargeNow, bedNextStatus);
+    }
+}

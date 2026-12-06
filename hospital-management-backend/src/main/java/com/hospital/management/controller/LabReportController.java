@@ -1,6 +1,7 @@
 package com.hospital.management.controller;
 
 import com.hospital.management.dto.LabOperationReportResponse;
+import com.hospital.management.security.SecurityUtils;
 import com.hospital.management.service.LabReportService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -45,9 +46,10 @@ public class LabReportController {
         @RequestParam(defaultValue = "labDepartment") String groupBy
     ) {
         return service.getLabReport(
-            encounterType, dataSource, fromDate, toDate, search, labDepartment, testId, investigation,
-            sampleType, testType, status, billingStatus, priority, specialization, doctor, wardName,
-            bedType, admissionStatus, patientType, unitName, feeType, address, groupBy
+            encounterType, SecurityUtils.resolveReportSource(dataSource), fromDate, toDate, search,
+            labDepartment, testId, investigation, sampleType, testType, status, billingStatus,
+            priority, specialization, doctor, wardName, bedType, admissionStatus, patientType,
+            unitName, feeType, address, groupBy
         );
     }
 }

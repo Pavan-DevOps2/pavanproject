@@ -1,0 +1,107 @@
+package com.hospital.management.dto;
+
+import com.hospital.management.entity.IpAdmission;
+import com.hospital.management.entity.IpDischargeSummary;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+public record IpDischargeSummaryResponse(
+    Long id,
+    String summaryCode,
+    String ipid,
+    String pmrn,
+    String opid,
+    String patientName,
+    Integer age,
+    String gender,
+    String mobileNumber,
+    String doctor,
+    String specialization,
+    String wardName,
+    String bedNumber,
+    String bedType,
+    LocalDateTime admitDateTime,
+    LocalDateTime dischargeDateTime,
+    String admissionStatus,
+    String admissionDiagnosis,
+    String finalDiagnosis,
+    String hospitalCourse,
+    String proceduresPerformed,
+    String conditionOnDischarge,
+    String dischargeType,
+    String dischargeMedications,
+    String dietAndActivityAdvice,
+    LocalDate followUpDate,
+    String followUpInstructions,
+    boolean nursingCleared,
+    String nursingClearedBy,
+    LocalDateTime nursingClearedAt,
+    boolean billingCleared,
+    String billingClearedBy,
+    LocalDateTime billingClearedAt,
+    boolean pharmacyCleared,
+    String remarks,
+    String status,
+    LocalDateTime finalizedAt,
+    String finalizedBy,
+    long unbilledChargesCount,
+    String latestFinalBillNo,
+    BigDecimal latestFinalBillDue,
+    boolean finalBillSettled
+) {
+    public static IpDischargeSummaryResponse from(
+        IpAdmission admission,
+        IpDischargeSummary summary,
+        long unbilledChargesCount,
+        String latestFinalBillNo,
+        BigDecimal latestFinalBillDue,
+        boolean finalBillSettled
+    ) {
+        IpAdmissionResponse adm = IpAdmissionResponse.from(admission);
+        return new IpDischargeSummaryResponse(
+            summary != null ? summary.getId() : null,
+            summary != null ? summary.getSummaryCode() : null,
+            adm.ipid(),
+            adm.pmrn(),
+            adm.opid(),
+            adm.patientName(),
+            adm.age(),
+            adm.gender(),
+            adm.mobileNumber(),
+            adm.doctor(),
+            adm.specialization(),
+            adm.wardName(),
+            adm.bedNumber(),
+            adm.bedType(),
+            adm.admitDateTime(),
+            adm.dischargeDateTime(),
+            adm.status(),
+            summary != null ? summary.getAdmissionDiagnosis() : null,
+            summary != null ? summary.getFinalDiagnosis() : null,
+            summary != null ? summary.getHospitalCourse() : null,
+            summary != null ? summary.getProceduresPerformed() : null,
+            summary != null ? summary.getConditionOnDischarge() : "STABLE",
+            summary != null ? summary.getDischargeType() : "NORMAL",
+            summary != null ? summary.getDischargeMedications() : null,
+            summary != null ? summary.getDietAndActivityAdvice() : null,
+            summary != null ? summary.getFollowUpDate() : null,
+            summary != null ? summary.getFollowUpInstructions() : null,
+            summary != null && summary.isNursingCleared(),
+            summary != null ? summary.getNursingClearedBy() : null,
+            summary != null ? summary.getNursingClearedAt() : null,
+            summary != null && summary.isBillingCleared(),
+            summary != null ? summary.getBillingClearedBy() : null,
+            summary != null ? summary.getBillingClearedAt() : null,
+            summary != null && summary.isPharmacyCleared(),
+            summary != null ? summary.getRemarks() : null,
+            summary != null ? summary.getStatus() : "NOT_STARTED",
+            summary != null ? summary.getFinalizedAt() : null,
+            summary != null ? summary.getFinalizedBy() : null,
+            unbilledChargesCount,
+            latestFinalBillNo,
+            latestFinalBillDue,
+            finalBillSettled
+        );
+    }
+}

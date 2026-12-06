@@ -8,15 +8,20 @@ public record BedStatusResponse(
     long availableBeds,
     long occupiedBeds,
     long toBeAvailableBeds,
+    long cleaningBeds,
+    long maintenanceBeds,
     List<WardSummary> wards,
     List<BedItem> beds
 ) {
     public record WardSummary(
         String wardName,
+        String specialization,
         long total,
         long available,
         long occupied,
-        long toBeAvailable
+        long toBeAvailable,
+        long cleaning,
+        long maintenance
     ) {}
 
     public record BedItem(
