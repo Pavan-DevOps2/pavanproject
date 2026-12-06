@@ -3,6 +3,8 @@ package com.hospital.management.service;
 import com.hospital.management.dto.IpAdmissionResponse;
 import com.hospital.management.dto.IpDischargeSummaryRequest;
 import com.hospital.management.dto.IpDischargeSummaryResponse;
+import com.hospital.management.dto.IpDischargeWorklistItemResponse;
+import com.hospital.management.dto.IpDischargeWorklistPageResponse;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpDischargeSummary;
 import com.hospital.management.entity.IpFinalBill;
@@ -14,8 +16,13 @@ import com.hospital.management.repository.IpFinalBillRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -153,5 +160,75 @@ class IpDischargeSummaryServiceTest {
         assertEquals("FINALIZED", finalized.status());
         assertNotNull(finalized.finalizedAt());
         verify(ipAdmissionService).discharge("IP-202612050001", "CLEANING");
+    }
+
+    @Test
+    void searchWorklistAppliesDefaultsCapsSizeConvertsDateBoundsAndSkipsBillingQueries() {
+        IpDischargeWorklistItemResponse item = new IpDischargeWorklistItemResponse(
+            22L,
+            "IP-202612050001",
+            "PMRN-202612050001",
+            "Mrs  Anitha   Rao",
+            "GEN-WARD-1",
+            "GEN-01",
+            "Dr. Arjun Consultant",
+            "General Medicine",
+            LocalDateTime.of(2026, 12, 2, 10, 0),
+            null,
+            "ADMITTED",
+            null,
+            null
+        );
+        PageRequest expectedPage = PageRequest.of(0, 50);
+        when(summaryRepository.searchWorklist(
+            any(), any(), any(), any(), any(), any(Pageable.class)
+        )).thenReturn(new PageImpl<>(List.of(item), expectedPage, 1));
+
+        LocalDate from = LocalDate.of(2026, 12, 1);
+        LocalDate to = LocalDate.of(2026, 12, 5);
+        IpDischargeWorklistPageResponse res = service.searchWorklist(
+            "  Anitha ", null, "", from, to, -3, 120
+        );
+
+        assertEquals(0, res.page());
+        assertEquals(50, res.size());
+        assertEquals(1, res.totalElements());
+        assertEquals(1, res.totalPages());
+        assertEquals(1, res.items().size());
+        assertEquals("Mrs Anitha Rao", res.items().get(0).patientName());
+        assertEquals("NOT_STARTED", res.items().get(0).summaryStatus());
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(summaryRepository).searchWorklist(
+            eq("%anitha%"),
+            eq("ADMITTED"),
+            eq("ALL"),
+            eq(LocalDateTime.of(2026, 12, 1, 0, 0)),
+            eq(LocalDateTime.of(2026, 12, 6, 0, 0)),
+            pageableCaptor.capture()
+        );
+        assertEquals(0, pageableCaptor.getValue().getPageNumber());
+        assertEquals(50, pageableCaptor.getValue().getPageSize());
+        verifyNoInteractions(chargeRepository, finalBillRepository);
+    }
+
+    @Test
+    void searchWorklistValidatesDateRangeAndFilterEnums() {
+        ResponseStatusException dateEx = assertThrows(ResponseStatusException.class, () ->
+            service.searchWorklist("", "ADMITTED", "ALL", LocalDate.of(2026, 12, 6), LocalDate.of(2026, 12, 5), 0, 20)
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, dateEx.getStatusCode());
+
+        ResponseStatusException admEx = assertThrows(ResponseStatusException.class, () ->
+            service.searchWorklist("", "CANCELLED", "ALL", null, null, 0, 20)
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, admEx.getStatusCode());
+
+        ResponseStatusException sumEx = assertThrows(ResponseStatusException.class, () ->
+            service.searchWorklist("", "ADMITTED", "UNKNOWN", null, null, 0, 20)
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, sumEx.getStatusCode());
+
+        verifyNoInteractions(summaryRepository);
     }
 }
