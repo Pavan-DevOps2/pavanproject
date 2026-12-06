@@ -1,6 +1,0 @@
-com\hospital\management\service\IpDischargeSummaryService.class
-com\hospital\management\dto\IpDischargeSummaryResponse.class
-com\hospital\management\entity\IpDischargeSummary.class
-com\hospital\management\controller\IpDischargeSummaryController.class
-com\hospital\management\repository\IpDischargeSummaryRepository.class
-com\hospital\management\dto\IpDischargeSummaryRequest.class
