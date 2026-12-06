@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, AlertTriangle, ClipboardList, Pill, RefreshCw, Users } from 'lucide-react';
+import { Activity, AlertTriangle, ClipboardList, Pill, RefreshCw, UserCheck, Users } from 'lucide-react';
 import { getNursingDashboard } from './api';
 import { extractErrorMessage } from './opUtils';
 
@@ -11,6 +11,7 @@ export default function NurseDashboardScreen({
 }) {
   const [data, setData] = useState({
     admittedCount: 0,
+    todayDischargedCount: 0,
     pendingTasksCount: 0,
     overdueTasksCount: 0,
     dueMedsCount: 0,
@@ -110,29 +111,22 @@ export default function NurseDashboardScreen({
           </div>
 
           <div className="stat">
+            <div className="stat-icon" style={{ background: '#e6f6f3', color: '#0f766e' }}>
+              <UserCheck />
+            </div>
+            <div>
+              <small>TODAY DISCHARGE CENSUS</small>
+              <strong>{data.todayDischargedCount || 0}</strong>
+            </div>
+          </div>
+
+          <div className="stat">
             <div className="stat-icon purple">
               <Pill />
             </div>
             <div>
               <small>DUE MEDS TODAY</small>
               <strong>{data.dueMedsCount || 0}</strong>
-            </div>
-          </div>
-
-          <div className="stat">
-            <div className="stat-icon green">
-              <ClipboardList />
-            </div>
-            <div>
-              <small>OPEN / OVERDUE TASKS</small>
-              <strong>
-                {data.pendingTasksCount || 0}
-                {(data.overdueTasksCount || 0) > 0 && (
-                  <span style={{ color: '#dc2626', fontSize: 12, marginLeft: 6 }}>
-                    ({data.overdueTasksCount} overdue)
-                  </span>
-                )}
-              </strong>
             </div>
           </div>
 

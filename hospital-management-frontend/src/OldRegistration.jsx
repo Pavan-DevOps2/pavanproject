@@ -40,7 +40,8 @@ import {
   isAgeAllowedForDept,
   patientTypes,
   printOpTicket,
-  resolveDepartmentDayRoster
+  resolveDepartmentDayRoster,
+  scrollElementIntoView
 } from './opUtils';
 
 function buildConsultationDefaults(patient, opDepartments = [], schedules = [], dayOfWeek = getTodayDayOfWeek()) {
@@ -415,9 +416,17 @@ export default function OldRegistration({
   const availableDoctors = roster.availableDoctors;
   const availableUnits = roster.availableUnits;
 
+  const consultFormRef = useRef(null);
+
+  useEffect(() => {
+    if (selectedPatient?.id && consultFormRef.current) {
+      scrollElementIntoView(consultFormRef.current, 'start');
+    }
+  }, [selectedPatient?.id]);
+
   return (
     <div className="old-reg-stack">
-      <div className="card form-card">
+      <div ref={consultFormRef} className="card form-card">
         <div className="old-reg-header">
           <div>
             <span className="badge locked-badge">
@@ -492,7 +501,7 @@ export default function OldRegistration({
               value={selectedPatient.mlcNumber ? `Yes (${selectedPatient.mlcNumber})` : 'Yes'}
             />
           )}
-          <ReadOnlyField label="Father's name / Husband name" value={selectedPatient.fatherName} />
+          <ReadOnlyField label="Father/Husband/Guardian Name" value={selectedPatient.fatherName} />
           <ReadOnlyField label="Mobile Number" value={selectedPatient.mobileNumber} />
           <ReadOnlyField label="Religion" value={selectedPatient.religion} />
           {selectedPatient.maritalStatus && (

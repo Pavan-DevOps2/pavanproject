@@ -53,7 +53,6 @@ export default function IpDietServicesScreen() {
     dietType: 'NORMAL',
     npo: false,
     allergiesAndRestrictions: '',
-    caloriesTarget: '',
     instructions: ''
   });
 
@@ -68,23 +67,39 @@ export default function IpDietServicesScreen() {
   });
 
   const loadAll = async () => {
-    try {
-      const [admRes, dietRes, srvMasterRes, srvOrdRes, mealRes] = await Promise.all([
-        searchIpAdmissions('', 'ADMITTED'),
-        getIpDietOrders({ wardName: wardFilter || undefined, status: 'ALL' }),
-        getBillingServices({ active: true, size: 200 }),
-        getIpServiceOrders({ wardName: wardFilter || undefined, status: 'ALL' }),
-        getIpWardMeals({ mealDate, mealSlot, wardName: wardFilter || undefined })
-      ]);
-      const admList = admRes.data || [];
-      setAdmitted(admList);
-      setDietOrders(dietRes.data || []);
-      setServicesMaster(srvMasterRes.data?.items || srvMasterRes.data || []);
-      setServiceOrders(srvOrdRes.data || []);
-      setMeals(mealRes.data || []);
-    } catch (err) {
+    const [admRes, dietRes, srvMasterRes, srvOrdRes, mealRes] = await Promise.allSettled([
+      searchIpAdmissions('', 'ADMITTED'),
+      getIpDietOrders({ wardName: wardFilter || undefined, status: 'ALL' }),
+      getBillingServices({ active: true, size: 200 }),
+      getIpServiceOrders({ wardName: wardFilter || undefined, status: 'ALL' }),
+      getIpWardMeals({ mealDate, mealSlot, wardName: wardFilter || undefined })
+    ]);
+
+    if (admRes.status === 'fulfilled') {
+      setAdmitted(admRes.value.data || []);
+    }
+    if (dietRes.status === 'fulfilled') {
+      setDietOrders(dietRes.value.data || []);
+    }
+    if (srvMasterRes.status === 'fulfilled') {
+      const srvData = srvMasterRes.value.data;
+      setServicesMaster(
+        srvData?.content || srvData?.items || (Array.isArray(srvData) ? srvData : [])
+      );
+    }
+    if (srvOrdRes.status === 'fulfilled') {
+      setServiceOrders(srvOrdRes.value.data || []);
+    }
+    if (mealRes.status === 'fulfilled') {
+      setMeals(mealRes.value.data || []);
+    } else if (mealRes.reason?.response?.status !== 403) {
+      setMeals([]);
+    }
+
+    const coreFailure = [admRes, srvMasterRes, srvOrdRes].find(r => r.status === 'rejected');
+    if (coreFailure) {
       setIsError(true);
-      setNotice(extractErrorMessage(err, 'Failed to load Diet & Services data.'));
+      setNotice(extractErrorMessage(coreFailure.reason, 'Failed to load Diet & Services data.'));
     }
   };
 
@@ -100,13 +115,12 @@ export default function IpDietServicesScreen() {
     try {
       const { data } = await createIpDietOrder({
         ...dietForm,
-        caloriesTarget: dietForm.caloriesTarget ? Number(dietForm.caloriesTarget) : null
+        caloriesTarget: null
       });
       setNotice(`Saved diet order ${data.dietCode} (${data.npo ? 'NPO' : data.dietType}).`);
       setDietForm(f => ({
         ...f,
         allergiesAndRestrictions: '',
-        caloriesTarget: '',
         instructions: ''
       }));
       loadAll();
@@ -252,16 +266,6 @@ export default function IpDietServicesScreen() {
                       </option>
                     ))}
                   </select>
-                </div>
-                <div className="field">
-                  <label>Target Calories (kcal)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={dietForm.caloriesTarget}
-                    onChange={e => setDietForm(f => ({ ...f, caloriesTarget: e.target.value }))}
-                    placeholder="e.g., 1800"
-                  />
                 </div>
                 <div className="field" style={{ justifyContent: 'flex-end' }}>
                   <label className="check-pill" style={{ paddingBottom: 8 }}>
@@ -427,7 +431,6 @@ export default function IpDietServicesScreen() {
                         <th>Code</th>
                         <th>Patient / Bed</th>
                         <th>Diet</th>
-                        <th>Calories</th>
                         <th>Status</th>
                         <th />
                       </tr>
@@ -444,7 +447,6 @@ export default function IpDietServicesScreen() {
                             <td>
                               {d.npo ? <span className="pill red">NPO</span> : d.dietType}
                             </td>
-                            <td>{d.caloriesTarget ? `${d.caloriesTarget} kcal` : '-'}</td>
                             <td>{d.status}</td>
                             <td>
                               {canCreateDiet && (
@@ -513,7 +515,7 @@ export default function IpDietServicesScreen() {
                     <option value="">-- Select from Tariff Master (or type custom) --</option>
                     {servicesMaster.map(s => (
                       <option key={s.id} value={s.id}>
-                        {s.code} · {s.name} (₹{s.ipGeneralRate})
+                        {s.code} · {s.name} (₹{s.ipGeneralRate ?? 0})
                       </option>
                     ))}
                   </select>

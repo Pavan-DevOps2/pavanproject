@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Edit3, Eye, PlusCircle, Power, RotateCcw, Search, TestTube2 } from 'lucide-react';
 import {
   createLabTest,
@@ -9,7 +9,7 @@ import {
   updateLabTest
 } from './api';
 import PaginationBar from './PaginationBar';
-import { extractErrorMessage, formatMoney } from './opUtils';
+import { extractErrorMessage, formatMoney, scrollElementIntoView } from './opUtils';
 
 const TEST_TYPES = ['SINGLE', 'MULTI_PARAMETER', 'CULTURE', 'DESCRIPTIVE'];
 
@@ -40,7 +40,14 @@ export default function LabTestMaster() {
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const viewCardRef = useRef(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (viewing && viewCardRef.current) {
+      scrollElementIntoView(viewCardRef.current, 'start');
+    }
+  }, [viewing]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
@@ -301,7 +308,7 @@ export default function LabTestMaster() {
       </div>
 
       {viewing && (
-        <div className="card form-card">
+        <div ref={viewCardRef} className="card form-card">
           <div className="old-reg-header">
             <div>
               <span className="badge">{viewing.testCode}</span>

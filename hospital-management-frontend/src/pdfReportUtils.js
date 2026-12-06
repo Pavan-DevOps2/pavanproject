@@ -181,6 +181,22 @@ export function exportTablePdf({
   printPdfDoc(doc, onPopupBlocked);
 }
 
+function drawSignatureImage(doc, dataUrl, x, y, boxW, boxH) {
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return;
+  try {
+    const fmt = dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg') ? 'JPEG' : 'PNG';
+    const props = doc.getImageProperties(dataUrl);
+    const ratio = Math.min(boxW / (props.width || boxW), boxH / (props.height || boxH));
+    const drawW = Math.max(1, (props.width || boxW) * ratio);
+    const drawH = Math.max(1, (props.height || boxH) * ratio);
+    const offsetX = x + (boxW - drawW) / 2;
+    const offsetY = y + (boxH - drawH);
+    doc.addImage(dataUrl, fmt, offsetX, offsetY, drawW, drawH);
+  } catch {
+    // Ignore malformed signature image so PDF export still succeeds
+  }
+}
+
 export function exportLabReportPdf({
   action = 'print',
   filename = 'lab-report-preview.pdf',
@@ -315,7 +331,7 @@ export function exportLabReportPdf({
     doc.text(`Colony Count: ${c.colonyCount}`, marginX, y + 8);
     autoTable(doc, {
       startY: y + 12,
-      margin: { left: marginX, right: marginX, bottom: 34 },
+      margin: { left: marginX, right: marginX, bottom: 48 },
       head: [['Antibiotic', 'Sensitivity']],
       body: c.antibiotics,
       theme: 'grid',
@@ -335,7 +351,7 @@ export function exportLabReportPdf({
           ]];
     autoTable(doc, {
       startY: y + 2,
-      margin: { left: marginX, right: marginX, bottom: 34 },
+      margin: { left: marginX, right: marginX, bottom: 48 },
       head: [['Investigation / Parameter', 'Result', 'Unit', 'Reference Range', 'Flag']],
       body: tableRows,
       theme: 'grid',
@@ -348,25 +364,54 @@ export function exportLabReportPdf({
   const totalPages = doc.getNumberOfPages();
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
-    const sigY = pageHeight - 24;
+    const sigY = pageHeight - 40;
     doc.setDrawColor(220, 229, 237);
-    doc.line(marginX, sigY - 3, pageWidth - marginX, sigY - 3);
+    doc.line(marginX, sigY - 2, pageWidth - marginX, sigY - 2);
 
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(77, 96, 117);
-    doc.text(
-      `Verified By: ${verification.verifiedBy || 'Authorized Lab Staff'} (${verification.status || 'VERIFIED'})`,
-      marginX,
-      sigY + 2
-    );
-    doc.setFont('helvetica', 'bold');
-    doc.text(
-      template.signatoryTitle || 'Consultant Pathologist',
-      pageWidth - marginX,
-      sigY + 6,
-      { align: 'right' }
-    );
+    const usableW = pageWidth - marginX * 2;
+    const colW = 54;
+    const leftX = marginX;
+    const centerX = marginX + (usableW - colW) / 2;
+    const rightX = pageWidth - marginX - colW;
+
+    const sigCols = [
+      {
+        x: leftX,
+        img: template.technicianSignature,
+        title: 'Entered By Technician',
+        name: verification.enteredBy || ''
+      },
+      {
+        x: centerX,
+        img: template.administratorSignature,
+        title: 'Hospital Administrator',
+        name: ''
+      },
+      {
+        x: rightX,
+        img: template.pathologistSignature,
+        title: template.signatoryTitle || 'Verified By Pathologist',
+        name: verification.verifiedBy || ''
+      }
+    ];
+
+    sigCols.forEach(col => {
+      if (col.img) {
+        drawSignatureImage(doc, col.img, col.x + 5, sigY, 44, 15);
+      }
+      doc.setDrawColor(148, 163, 184);
+      doc.line(col.x + 2, sigY + 17, col.x + colW - 2, sigY + 17);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(16, 42, 67);
+      doc.text(col.title, col.x + colW / 2, sigY + 21.5, { align: 'center' });
+      if (col.name) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(77, 96, 117);
+        doc.text(col.name, col.x + colW / 2, sigY + 25.5, { align: 'center' });
+      }
+    });
 
     doc.setFont('helvetica', 'italic');
     doc.setFontSize(7.5);
@@ -540,7 +585,10 @@ export function exportLabOrderTestPdf({
       templateType: ot.templateType,
       headerNote: ot.headerNote,
       footerDisclaimer: ot.footerDisclaimer,
-      signatoryTitle: ot.signatoryTitle
+      signatoryTitle: ot.signatoryTitle,
+      technicianSignature: ot.technicianSignature,
+      administratorSignature: ot.administratorSignature,
+      pathologistSignature: ot.pathologistSignature
     },
     test: {
       testName: ot.testName,
@@ -561,7 +609,9 @@ export function exportLabOrderTestPdf({
       v.resultValue || '-',
       v.unit || '-',
       v.referenceRange || '-',
-      v.abnormalFlag || 'NORMAL'
+      v.abnormalFlag && v.abnormalFlag !== 'NORMAL'
+        ? `ABNORMAL (${String(v.abnormalFlag).replace(/_/g, ' ')})`
+        : 'NORMAL'
     ]),
     narrativeText: [
       ot.descriptiveFindings ? `Findings:\n${ot.descriptiveFindings}` : '',
@@ -582,6 +632,7 @@ export function exportLabOrderTestPdf({
           }
         : null,
     verification: {
+      enteredBy: ot.enteredBy,
       verifiedBy: ot.verifiedBy,
       status: ot.status
     },

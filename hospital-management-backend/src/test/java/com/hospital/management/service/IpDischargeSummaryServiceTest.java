@@ -149,6 +149,17 @@ class IpDischargeSummaryServiceTest {
         );
 
         draft.setFinalDiagnosis("Dengue Fever - Recovered");
+        assertThrows(ResponseStatusException.class, () ->
+            service.finalizeSummary("IP-202612050001", true, "CLEANING")
+        );
+
+        draft.setNursingCleared(true);
+        draft.setBillingCleared(true);
+        assertThrows(ResponseStatusException.class, () ->
+            service.finalizeSummary("IP-202612050001", true, "CLEANING")
+        );
+
+        draft.setPharmacyCleared(true);
         when(summaryRepository.save(any(IpDischargeSummary.class))).thenAnswer(inv -> inv.getArgument(0));
         when(chargeRepository.findActiveUnbilledByAdmissionId(22L)).thenReturn(List.of());
         when(finalBillRepository.findByIpAdmissionIdOrderByIdDesc(22L)).thenReturn(List.of());

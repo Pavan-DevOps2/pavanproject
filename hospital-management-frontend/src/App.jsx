@@ -68,7 +68,8 @@ import {
   patientTypes,
   printOpTicket,
   resolveDepartmentDayRoster,
-  sanitizeMobileInput
+  sanitizeMobileInput,
+  scrollElementIntoView
 } from './opUtils';
 
 const blank = {
@@ -218,6 +219,7 @@ function AppShell() {
   const [noticeSeq, setNoticeSeq] = useState(0);
   const [registered, setRegistered] = useState(null);
   const noticeRef = useRef(null);
+  const editFormRef = useRef(null);
   const opFormRef = useRef(null);
   const opSaveShortcutRef = useRef(null);
 
@@ -233,6 +235,80 @@ function AppShell() {
       noticeRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }, [noticeType, notice, noticeSeq]);
+
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined' || !document?.body) return undefined;
+    const isErrorNoticeElement = el => {
+      if (!(el instanceof HTMLElement)) return false;
+      if (!el.classList.contains('notice') || el.classList.contains('success')) return false;
+      if (el.offsetParent === null) return false;
+      const text = (el.textContent || '').trim();
+      if (!text || text === 'Form cleared.') return false;
+      return true;
+    };
+
+    const observer = new MutationObserver(mutations => {
+      const candidates = new Set();
+      for (const m of mutations) {
+        if (m.type === 'childList') {
+          for (const node of m.addedNodes) {
+            if (node instanceof HTMLElement) {
+              if (node.classList.contains('notice')) {
+                candidates.add(node);
+              }
+              node.querySelectorAll?.('.notice').forEach(n => candidates.add(n));
+            }
+          }
+          const parentNotice = m.target instanceof HTMLElement ? m.target.closest('.notice') : null;
+          if (parentNotice) candidates.add(parentNotice);
+        } else if (m.type === 'characterData') {
+          const parentNotice =
+            m.target.parentElement instanceof HTMLElement
+              ? m.target.parentElement.closest('.notice')
+              : null;
+          if (parentNotice) candidates.add(parentNotice);
+        } else if (m.type === 'attributes' && m.target instanceof HTMLElement) {
+          if (m.target.classList.contains('notice')) candidates.add(m.target);
+        }
+      }
+      for (const el of candidates) {
+        if (isErrorNoticeElement(el)) {
+          scrollElementIntoView(el, 'center');
+          break;
+        }
+      }
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['class']
+    });
+    const onEditButtonClick = e => {
+      if (!(e.target instanceof HTMLElement)) return;
+      const btn = e.target.closest('button');
+      if (!btn || !btn.closest('table')) return;
+      const title = (btn.getAttribute('title') || '').trim().toLowerCase();
+      const label = (btn.textContent || '').trim().toLowerCase();
+      const isEditTrigger =
+        title.includes('edit') || label === 'edit' || label === 'modify';
+      if (!isEditTrigger) return;
+      const enclosingFormCard = btn.closest('.form-card');
+      const stack = btn.closest('.old-reg-stack') || btn.closest('.content');
+      const targetForm = enclosingFormCard || stack?.querySelector('.form-card');
+      if (targetForm) {
+        scrollElementIntoView(targetForm, 'start');
+      }
+    };
+
+    document.addEventListener('click', onEditButtonClick, true);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('click', onEditButtonClick, true);
+    };
+  }, []);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [totalPatients, setTotalPatients] = useState(0);
@@ -244,6 +320,12 @@ function AppShell() {
   const [editForm, setEditForm] = useState(null);
   const [editBusy, setEditBusy] = useState(false);
   const [editNotice, setEditNotice] = useState('');
+
+  useEffect(() => {
+    if (editingPatient && editFormRef.current) {
+      scrollElementIntoView(editFormRef.current, 'start');
+    }
+  }, [editingPatient]);
   const [opDepartments, setOpDepartments] = useState([]);
   const [opDoctorSchedules, setOpDoctorSchedules] = useState([]);
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -555,7 +637,7 @@ function AppShell() {
       return;
     }
     if (!(form.fatherName || '').trim()) {
-      showErrorNotice("Father's name / Husband name is required.");
+      showErrorNotice('Father/Husband/Guardian Name is required.');
       return;
     }
     if (!(form.patientType || '').trim()) {
@@ -989,7 +1071,7 @@ function AppShell() {
         <div className="nav-caption">MAIN MENU</div>
         {canOpReg && (
           <button
-            className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' ? 'active' : ''}`}
+            className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' || tab === 'reports' ? 'active' : ''}`}
             onClick={() => setTab('register')}
           >
             <UserPlus size={18} /> OP Registration
@@ -1001,14 +1083,6 @@ function AppShell() {
             onClick={() => setTab('search')}
           >
             <Search size={18} /> Patient Search
-          </button>
-        )}
-        {canOpReports && (
-          <button
-            className={`nav-item ${tab === 'reports' ? 'active' : ''}`}
-            onClick={() => setTab('reports')}
-          >
-            <BarChart3 size={18} /> Reports
           </button>
         )}
         {canIp && (
@@ -1362,7 +1436,7 @@ function AppShell() {
                 {control('gender', 'Gender', ['Male', 'Female', 'Other'])}
               </div>
               <div className="four-col-grid consult-first-row">
-                {control('fatherName', "Father's name / Husband name")}
+                {control('fatherName', 'Father/Husband/Guardian Name')}
                 {control('patientType', 'Patient type', patientTypes)}
                 {control('maritalStatus', 'Marital Status', [
                   '',
@@ -1792,6 +1866,7 @@ function AppShell() {
 
               {editingPatient && editForm && (
                 <form
+                  ref={editFormRef}
                   onSubmit={handleSaveEditedPatient}
                   className="card"
                   style={{ padding: 20, marginBottom: 18, border: '1.5px solid #0d9488', background: '#f8fafc' }}
@@ -1909,7 +1984,7 @@ function AppShell() {
                   </div>
 
                   <div className="four-col-grid consult-first-row">
-                    <Field label="Father's name / Husband name">
+                    <Field label="Father/Husband/Guardian Name">
                       <input
                         value={editForm.fatherName}
                         onChange={e => handleEditFieldChange('fatherName', e.target.value)}

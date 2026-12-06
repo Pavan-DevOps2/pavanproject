@@ -58,6 +58,9 @@ public class IpDailyRoundNote extends LabAuditEntity {
     @Column(length = 2000)
     private String planAndAdvice;
 
+    @Column(length = 2000)
+    private String medications;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -96,4 +99,7 @@ public class IpDailyRoundNote extends LabAuditEntity {
 
     public String getPlanAndAdvice() { return planAndAdvice; }
     public void setPlanAndAdvice(String planAndAdvice) { this.planAndAdvice = planAndAdvice; }
+
+    public String getMedications() { return medications; }
+    public void setMedications(String medications) { this.medications = medications; }
 }

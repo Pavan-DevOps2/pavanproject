@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardEdit,
@@ -19,7 +19,56 @@ import {
 import { useAuth } from './AuthContext';
 import PaginationBar from './PaginationBar';
 import { exportLabReportPdf } from './pdfReportUtils';
-import { extractErrorMessage } from './opUtils';
+import { extractErrorMessage, scrollElementIntoView } from './opUtils';
+
+function parseReferenceBounds(referenceRange) {
+  if (!referenceRange) return { low: null, high: null };
+  const text = String(referenceRange).trim();
+  const rangeMatch = text.match(/(-?\d+(?:\.\d+)?)\s*(?:-|to|–|—)\s*(-?\d+(?:\.\d+)?)/i);
+  if (rangeMatch) {
+    return { low: Number(rangeMatch[1]), high: Number(rangeMatch[2]) };
+  }
+  const upperMatch = text.match(/^(?:<=|<)\s*(-?\d+(?:\.\d+)?)/);
+  if (upperMatch) {
+    return { low: null, high: Number(upperMatch[1]) };
+  }
+  const lowerMatch = text.match(/^(?:>=|>)\s*(-?\d+(?:\.\d+)?)/);
+  if (lowerMatch) {
+    return { low: Number(lowerMatch[1]), high: null };
+  }
+  return { low: null, high: null };
+}
+
+function computeLiveFlag(rv, rawValue) {
+  if (!rv || (rv.dataType && rv.dataType.toUpperCase() !== 'NUMERIC')) {
+    return 'NORMAL';
+  }
+  const cleaned = String(rawValue ?? '').replace(/,/g, '').trim();
+  if (!cleaned) return 'NORMAL';
+  const num = Number(cleaned);
+  if (Number.isNaN(num)) return 'NORMAL';
+
+  if (rv.criticalLow != null && num < Number(rv.criticalLow)) return 'CRITICAL_LOW';
+  if (rv.criticalHigh != null && num > Number(rv.criticalHigh)) return 'CRITICAL_HIGH';
+
+  let low = rv.normalLow != null ? Number(rv.normalLow) : null;
+  let high = rv.normalHigh != null ? Number(rv.normalHigh) : null;
+  if (low == null && high == null) {
+    const parsed = parseReferenceBounds(rv.referenceRange);
+    low = parsed.low;
+    high = parsed.high;
+  }
+  if (low != null && num < low) return 'LOW';
+  if (high != null && num > high) return 'HIGH';
+  return 'NORMAL';
+}
+
+function formatLabFlagLabel(flag) {
+  const f = String(flag || 'NORMAL').trim().toUpperCase();
+  if (!f || f === 'NORMAL') return 'NORMAL';
+  if (f === 'ABNORMAL') return 'ABNORMAL';
+  return `ABNORMAL (${f.replace(/_/g, ' ')})`;
+}
 
 function parseSensitivity(jsonStr) {
   if (!jsonStr) {
@@ -53,7 +102,11 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
   const [billingStatusFilter, setBillingStatusFilter] = useState('BILLED');
 
   const [activeOrder, setActiveOrder] = useState(null);
+  const [workspaceSeq, setWorkspaceSeq] = useState(0);
   const [activeOrderTest, setActiveOrderTest] = useState(null);
+  const [entrySeq, setEntrySeq] = useState(0);
+  const workspaceRef = useRef(null);
+  const entryFormRef = useRef(null);
   const [resultInputs, setResultInputs] = useState([]);
   const [enteredBy, setEnteredBy] = useState(actorName || 'Lab Technician');
   const [descriptiveFindings, setDescriptiveFindings] = useState('');
@@ -120,12 +173,25 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
     loadQueue();
   }, [page, pageSize]);
 
+  useEffect(() => {
+    if (activeOrder && workspaceSeq > 0 && workspaceRef.current) {
+      scrollElementIntoView(workspaceRef.current, 'start');
+    }
+  }, [activeOrder, workspaceSeq]);
+
+  useEffect(() => {
+    if (activeOrderTest && entrySeq > 0 && entryFormRef.current) {
+      scrollElementIntoView(entryFormRef.current, 'start');
+    }
+  }, [activeOrderTest, entrySeq]);
+
   const openOrderWorkspace = async orderId => {
     try {
       const { data } = await getLabOrderById(orderId);
       setActiveOrder(data);
+      setWorkspaceSeq(s => s + 1);
       if (data.tests?.length) {
-        selectOrderTestForEntry(data.tests[0]);
+        selectOrderTestForEntry(data.tests[0], false);
       } else {
         setActiveOrderTest(null);
       }
@@ -135,15 +201,23 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
     }
   };
 
-  const selectOrderTestForEntry = ot => {
+  const selectOrderTestForEntry = (ot, shouldScroll = true) => {
     setActiveOrderTest(ot);
+    if (shouldScroll) {
+      setEntrySeq(s => s + 1);
+    }
     setResultInputs(
-      (ot.values || []).map(v => ({
-        ...v,
-        resultValue: v.resultValue ?? '',
-        abnormalFlag: v.abnormalFlag || 'NORMAL',
-        remarks: v.remarks ?? ''
-      }))
+      (ot.values || []).map(v => {
+        const valStr = v.resultValue ?? '';
+        const computed = computeLiveFlag(v, valStr);
+        return {
+          ...v,
+          resultValue: valStr,
+          abnormalFlag:
+            v.abnormalFlag && v.abnormalFlag !== 'NORMAL' ? v.abnormalFlag : computed,
+          remarks: v.remarks ?? ''
+        };
+      })
     );
     setDescriptiveFindings(ot.descriptiveFindings || '');
     setDescriptiveImpression(ot.descriptiveImpression || '');
@@ -157,7 +231,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
     setActiveOrder(updatedOrder);
     if (activeOrderTest && activeOrderTest.labOrderId === updatedOrder.id) {
       const refreshed = updatedOrder.tests?.find(t => t.id === activeOrderTest.id);
-      if (refreshed) selectOrderTestForEntry(refreshed);
+      if (refreshed) selectOrderTestForEntry(refreshed, false);
     } else if (updatedOrder.tests?.length) {
       selectOrderTestForEntry(updatedOrder.tests[0]);
     }
@@ -205,7 +279,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
         values: resultInputs.map(v => ({
           id: v.id,
           resultValue: v.resultValue,
-          abnormalFlag: v.abnormalFlag,
+          abnormalFlag: null,
           remarks: v.remarks
         }))
       });
@@ -262,7 +336,10 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
         templateType: ot.templateType,
         headerNote: ot.headerNote,
         footerDisclaimer: ot.footerDisclaimer,
-        signatoryTitle: ot.signatoryTitle
+        signatoryTitle: ot.signatoryTitle,
+        technicianSignature: ot.technicianSignature,
+        administratorSignature: ot.administratorSignature,
+        pathologistSignature: ot.pathologistSignature
       },
       test: {
         testName: ot.testName,
@@ -283,7 +360,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
         v.resultValue || '-',
         v.unit || '-',
         v.referenceRange || '-',
-        v.abnormalFlag || 'NORMAL'
+        formatLabFlagLabel(v.abnormalFlag)
       ]),
       narrativeText: [
         ot.descriptiveFindings ? `Findings:\n${ot.descriptiveFindings}` : '',
@@ -304,6 +381,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
             }
           : null,
       verification: {
+        enteredBy: ot.enteredBy,
         verifiedBy: ot.verifiedBy,
         status: ot.status
       },
@@ -482,7 +560,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
       </div>
 
       {activeOrder && (
-        <div className="card form-card">
+        <div ref={workspaceRef} className="card form-card">
           <div className="old-reg-header">
             <div>
               <span className="badge">{activeOrder.labOrderNo}</span>{' '}
@@ -578,7 +656,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
           </div>
 
           {activeOrderTest && (
-            <form onSubmit={handleSaveResults}>
+            <form ref={entryFormRef} onSubmit={handleSaveResults}>
               <h3>
                 {activeOrderTest.testName} — {activeOrderTest.templateName} ({activeOrderTest.status})
               </h3>
@@ -738,7 +816,15 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
                                 onChange={e => {
                                   const val = e.target.value;
                                   setResultInputs(prev =>
-                                    prev.map((x, i) => (i === idx ? { ...x, resultValue: val } : x))
+                                    prev.map((x, i) =>
+                                      i === idx
+                                        ? {
+                                            ...x,
+                                            resultValue: val,
+                                            abnormalFlag: computeLiveFlag(x, val)
+                                          }
+                                        : x
+                                    )
                                   );
                                 }}
                                 placeholder="Enter result"
@@ -750,11 +836,12 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
                           <td>{rv.referenceRange || '—'}</td>
                           <td>
                             <span
-                              className={`badge ${
-                                rv.abnormalFlag && rv.abnormalFlag !== 'NORMAL' ? 'source-system' : 'reg-new'
+                              className={`pill ${
+                                rv.abnormalFlag && rv.abnormalFlag !== 'NORMAL' ? 'red' : 'green'
                               }`}
+                              style={{ fontWeight: 700 }}
                             >
-                              {rv.abnormalFlag || 'NORMAL'}
+                              {formatLabFlagLabel(rv.abnormalFlag)}
                             </span>
                           </td>
                         </tr>

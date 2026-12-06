@@ -98,11 +98,14 @@ class IpClinicalServiceTest {
         });
 
         var round = service.createRound(new IpRoundRequest(
-            "IP-202612050001", null, "MORNING", null, "WATCH",
-            "Mild dyspnea", "SpO2 94%", "Resp infection", "Keep NPO and monitor"
+            "IP-202612050001", null, "NIGHT", null, "WATCH",
+            "Mild dyspnea", "SpO2 94%", "Resp infection", "Keep NPO and monitor",
+            "Inj. Ceftriaxone 1g IV BD"
         ));
         assertTrue(round.roundCode().startsWith("RND-"));
+        assertEquals("NIGHT", round.roundType());
         assertEquals("WATCH", round.severityFlag());
+        assertEquals("Inj. Ceftriaxone 1g IV BD", round.medications());
 
         IpDietOrder npoOrder = new IpDietOrder();
         npoOrder.setId(5L);

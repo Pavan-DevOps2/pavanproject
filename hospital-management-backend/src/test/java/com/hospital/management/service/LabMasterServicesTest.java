@@ -280,4 +280,52 @@ class LabMasterServicesTest {
         assertEquals("RPT-CULTURE", res.templateCode());
         verify(reportParamMappingRepository).saveAll(any());
     }
+
+    @Test
+    void createTemplatePersistsSignaturesAndRejectsInvalidImageDataUrl() {
+        when(templateRepository.existsByTemplateCodeIgnoreCase("RPT-SIG")).thenReturn(false);
+        when(templateRepository.save(any())).thenAnswer(inv -> {
+            LabReportTemplate t = inv.getArgument(0);
+            t.setId(55L);
+            return t;
+        });
+
+        String techSig = "data:image/png;base64,iVBORw0KGgo=";
+        String adminSig = "data:image/png;base64,AAAA";
+        String pathSig = "data:image/png;base64,BBBB";
+
+        var saved = reportTemplateService.createTemplate(new LabReportTemplateRequest(
+            "RPT-SIG",
+            "Signed Report",
+            "PARAMETER",
+            1,
+            "Header",
+            "Footer",
+            "Consultant Pathologist",
+            techSig,
+            adminSig,
+            pathSig,
+            true
+        ));
+
+        assertEquals(techSig, saved.technicianSignature());
+        assertEquals(adminSig, saved.administratorSignature());
+        assertEquals(pathSig, saved.pathologistSignature());
+
+        assertThrows(ResponseStatusException.class, () ->
+            reportTemplateService.createTemplate(new LabReportTemplateRequest(
+                "RPT-BAD",
+                "Bad Signature",
+                "PARAMETER",
+                1,
+                null,
+                null,
+                null,
+                "not-an-image",
+                null,
+                null,
+                true
+            ))
+        );
+    }
 }

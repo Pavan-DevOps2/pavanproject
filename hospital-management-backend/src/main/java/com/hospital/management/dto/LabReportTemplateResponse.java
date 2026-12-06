@@ -12,6 +12,9 @@ public record LabReportTemplateResponse(
     String headerNote,
     String footerDisclaimer,
     String signatoryTitle,
+    String technicianSignature,
+    String administratorSignature,
+    String pathologistSignature,
     boolean active,
     LocalDateTime createdAt,
     LocalDateTime updatedAt
@@ -26,6 +29,9 @@ public record LabReportTemplateResponse(
             entity.getHeaderNote(),
             entity.getFooterDisclaimer(),
             entity.getSignatoryTitle(),
+            entity.getTechnicianSignature(),
+            entity.getAdministratorSignature(),
+            entity.getPathologistSignature(),
             entity.isActive(),
             entity.getCreatedAt(),
             entity.getUpdatedAt()
