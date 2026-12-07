@@ -313,3 +313,36 @@ export const enterLabResults = (orderTestId, data) =>
 export const verifyLabTest = (orderTestId, data) =>
   api.post(`/lab/orders/tests/${orderTestId}/verify`, data);
 export const fetchLabReport = (params = {}) => api.get('/reports/lab', { params });
+
+// Central Pharmacy Module
+export const getPharmacyDashboard = () => api.get('/pharmacy/dashboard');
+export const getPharmacySuppliers = (params = {}) => api.get('/pharmacy/suppliers', { params });
+export const createPharmacySupplier = data => api.post('/pharmacy/suppliers', data);
+export const updatePharmacySupplier = (id, data) => api.put(`/pharmacy/suppliers/${id}`, data);
+export const togglePharmacySupplierStatus = id =>
+  api.post(`/pharmacy/suppliers/${id}/toggle-status`);
+
+export const getPharmacyMedicines = (params = {}) => api.get('/pharmacy/medicines', { params });
+export const createPharmacyMedicine = data => api.post('/pharmacy/medicines', data);
+export const updatePharmacyMedicine = (id, data) => api.put(`/pharmacy/medicines/${id}`, data);
+export const togglePharmacyMedicineStatus = id =>
+  api.post(`/pharmacy/medicines/${id}/toggle-status`);
+
+export const getPharmacyBatches = (params = {}) => api.get('/pharmacy/stock/batches', { params });
+export const receivePharmacyGrn = data => api.post('/pharmacy/stock/grn', data);
+export const adjustPharmacyStock = data => api.post('/pharmacy/stock/adjust', data);
+export const getPharmacyMovements = (params = {}) => api.get('/pharmacy/stock/movements', { params });
+
+export const createPharmacySale = data => api.post('/pharmacy/sales', data);
+export const getPharmacySales = (params = {}) => api.get('/pharmacy/sales', { params });
+export const getPharmacySaleById = id => api.get(`/pharmacy/sales/${id}`);
+export const collectPharmacyPayment = (id, data) =>
+  api.post(`/pharmacy/sales/${id}/collect`, data);
+export const returnPharmacyItems = (id, data) => api.post(`/pharmacy/sales/${id}/return`, data);
+
+export const getPharmacyIpContext = ipid => api.get('/pharmacy/ip-context', { params: { ipid } });
+export const setPharmacyDischargeClearance = (ipid, cleared = true) =>
+  api.post('/pharmacy/ip-clearance', null, { params: { ipid, cleared } });
+
+export const fetchPharmacyReport = (params = {}) => api.get('/pharmacy/reports/summary', { params });
+

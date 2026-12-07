@@ -20,10 +20,12 @@ com\hospital\management\service\BillingReportServiceTest.class
 com\hospital\management\controller\LabMasterControllersTest.class
 com\hospital\management\controller\PatientControllerTest.class
 com\hospital\management\service\BulkRegistrationServiceTest.class
+com\hospital\management\service\PharmacyServicesTest.class
 com\hospital\management\service\ReportServiceTest.class
 com\hospital\management\service\IpDischargeSummaryServiceTest.class
 com\hospital\management\service\IpClinicalServiceTest.class
 com\hospital\management\service\OpDepartmentServiceTest.class
 com\hospital\management\service\PatientServiceTest.class
 com\hospital\management\controller\AddressControllerTest.class
+com\hospital\management\controller\PharmacyControllerTest.class
 com\hospital\management\service\BulkIpAdmissionServiceTest.class

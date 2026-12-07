@@ -639,3 +639,113 @@ export function exportLabOrderTestPdf({
     onPopupBlocked
   });
 }
+
+export function exportPharmacyBillPdf({ sale, action = 'print', onPopupBlocked = null }) {
+  if (!sale) return;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const marginX = 12;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(13, 148, 136);
+  doc.text('HOSPITAL CENTRAL PHARMACY', marginX, 14);
+
+  doc.setFontSize(14);
+  doc.setTextColor(16, 42, 67);
+  doc.text(
+    sale.encounterType === 'IP' ? 'IP PHARMACY ISSUE VOUCHER' : 'PHARMACY TAX INVOICE / RECEIPT',
+    marginX,
+    21
+  );
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text(`Bill No: ${sale.billNo}`, pageWidth - marginX, 14, { align: 'right' });
+  doc.text(`Date: ${sale.billDate || '-'}`, pageWidth - marginX, 19, { align: 'right' });
+  doc.text(`Status: ${sale.status || '-'}`, pageWidth - marginX, 24, { align: 'right' });
+
+  doc.setDrawColor(215, 224, 232);
+  doc.line(marginX, 27, pageWidth - marginX, 27);
+
+  let y = 33;
+  doc.setFontSize(9);
+  doc.setTextColor(16, 42, 67);
+  doc.text(`Patient / Customer: ${sale.customerName || '-'}`, marginX, y);
+  doc.text(`Encounter: ${sale.encounterType || '-'}`, pageWidth - marginX, y, { align: 'right' });
+  y += 5;
+  const refIds = [
+    sale.pmrn ? `PMRN: ${sale.pmrn}` : '',
+    sale.opid ? `OPID: ${sale.opid}` : '',
+    sale.ipid ? `IPID: ${sale.ipid}` : ''
+  ]
+    .filter(Boolean)
+    .join(' | ');
+  doc.text(refIds || `Mobile: ${sale.customerMobile || '-'}`, marginX, y);
+  doc.text(`Prescribed By: ${sale.doctorName || '-'}`, pageWidth - marginX, y, { align: 'right' });
+  y += 5;
+
+  const body = (sale.items || []).map((item, idx) => [
+    String(idx + 1),
+    item.medicineName,
+    item.batchNo,
+    item.expiryDate || '-',
+    String(item.quantity - (item.returnedQty || 0)),
+    Number(item.unitPrice || 0).toFixed(2),
+    `${Number(item.gstPercent || 0).toFixed(1)}%`,
+    Number(item.taxAmount || 0).toFixed(2),
+    Number(item.lineTotal || 0).toFixed(2)
+  ]);
+
+  autoTable(doc, {
+    startY: y + 2,
+    margin: { left: marginX, right: marginX },
+    head: [['#', 'Medicine', 'Batch', 'Expiry', 'Qty', 'Rate', 'GST%', 'Tax', 'Total']],
+    body,
+    theme: 'grid',
+    headStyles: { fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 8 },
+    styles: { fontSize: 8, cellPadding: 2, textColor: [23, 43, 77] },
+    columnStyles: {
+      0: { halign: 'center', cellWidth: 8 },
+      4: { halign: 'right' },
+      5: { halign: 'right' },
+      6: { halign: 'right' },
+      7: { halign: 'right' },
+      8: { halign: 'right' }
+    }
+  });
+
+  const endY = (doc.lastAutoTable?.finalY || y + 20) + 6;
+  const rightCol = pageWidth - marginX;
+  const labelCol = rightCol - 42;
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'normal');
+  doc.text('Gross Amount:', labelCol, endY);
+  doc.text(`Rs. ${Number(sale.grossAmount || 0).toFixed(2)}`, rightCol, endY, { align: 'right' });
+  doc.text('GST Tax:', labelCol, endY + 5);
+  doc.text(`Rs. ${Number(sale.taxAmount || 0).toFixed(2)}`, rightCol, endY + 5, { align: 'right' });
+  doc.text('Discount:', labelCol, endY + 10);
+  doc.text(`Rs. ${Number(sale.discountAmount || 0).toFixed(2)}`, rightCol, endY + 10, { align: 'right' });
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('Net Amount:', labelCol, endY + 16);
+  doc.text(`Rs. ${Number(sale.netAmount || 0).toFixed(2)}`, rightCol, endY + 16, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text(`Paid (${sale.paymentMode || '-'}):`, labelCol, endY + 21);
+  doc.text(`Rs. ${Number(sale.paidAmount || 0).toFixed(2)}`, rightCol, endY + 21, { align: 'right' });
+  doc.text('Due Balance:', labelCol, endY + 26);
+  doc.text(`Rs. ${Number(sale.dueAmount || 0).toFixed(2)}`, rightCol, endY + 26, { align: 'right' });
+
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Issued By: ${sale.createdBy || 'Pharmacist'}`, marginX, endY + 26);
+
+  if (action === 'download') {
+    doc.save(`${(sale.billNo || 'pharmacy-bill').toLowerCase()}.pdf`);
+  } else {
+    printPdfDoc(doc, onPopupBlocked);
+  }
+}

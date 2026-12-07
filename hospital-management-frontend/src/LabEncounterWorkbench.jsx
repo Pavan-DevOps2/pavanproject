@@ -779,7 +779,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
                         <th>Parameter</th>
                         <th>Result</th>
                         <th>Unit</th>
-                        <th>Age/Sex Reference Range</th>
+                        <th>Reference Range</th>
                         <th>Flag</th>
                       </tr>
                     </thead>
