@@ -173,7 +173,7 @@ public class IpDischargeSummaryService {
         String actor = SecurityUtils.currentUsernameOrSystem();
         applyFields(summary, request, actor);
 
-        if (summary.isNursingCleared() && summary.isBillingCleared()) {
+        if (summary.isNursingCleared() && summary.isBillingCleared() && summary.isPharmacyCleared()) {
             summary.setStatus("READY_FOR_DISCHARGE");
         } else {
             summary.setStatus("DRAFT");
@@ -202,6 +202,17 @@ public class IpDischargeSummaryService {
         if ("FINALIZED".equalsIgnoreCase(summary.getStatus())) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST, "Discharge summary is already FINALIZED"
+            );
+        }
+
+        java.util.List<String> missingClearances = new java.util.ArrayList<>();
+        if (!summary.isNursingCleared()) missingClearances.add("Nursing Cleared");
+        if (!summary.isBillingCleared()) missingClearances.add("Billing Cleared");
+        if (!summary.isPharmacyCleared()) missingClearances.add("Pharmacy Cleared");
+        if (!missingClearances.isEmpty()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                String.join(", ", missingClearances) + " must be checked before finalizing discharge summary"
             );
         }
 

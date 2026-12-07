@@ -20,6 +20,7 @@ public record IpRoundResponse(
     String objectiveFindings,
     String assessment,
     String planAndAdvice,
+    String medications,
     String createdBy,
     LocalDateTime createdAt
 ) {
@@ -44,6 +45,7 @@ public record IpRoundResponse(
             n.getObjectiveFindings(),
             n.getAssessment(),
             n.getPlanAndAdvice(),
+            n.getMedications(),
             n.getCreatedBy(),
             n.getCreatedAt()
         );

@@ -5,6 +5,7 @@ import java.util.List;
 
 public record NursingDashboardResponse(
     long admittedCount,
+    long todayDischargedCount,
     long pendingTasksCount,
     long overdueTasksCount,
     long dueMedsCount,

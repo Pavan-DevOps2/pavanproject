@@ -6,11 +6,13 @@ import {
   ChevronDown,
   ChevronUp,
   Edit3,
+  ExternalLink,
   HeartPulse,
   KeyRound,
   Layers,
   LogOut,
   Menu,
+  Pill,
   Printer,
   Receipt,
   RotateCcw,
@@ -40,6 +42,7 @@ import BulkModule from './BulkModule';
 import IpModule from './IpModule';
 import LabModule from './LabModule';
 import NursingModule from './NursingModule';
+import PharmacyModule from './PharmacyModule';
 import LoginScreen from './LoginScreen';
 import OldRegistration from './OldRegistration';
 import Reports from './Reports';
@@ -68,7 +71,8 @@ import {
   patientTypes,
   printOpTicket,
   resolveDepartmentDayRoster,
-  sanitizeMobileInput
+  sanitizeMobileInput,
+  scrollElementIntoView
 } from './opUtils';
 
 const blank = {
@@ -175,7 +179,20 @@ const pageMeta = {
     crumb: 'Nursing Station',
     title: 'Nursing Station & Inpatient Care',
     subtitle: 'Manage ward nurse dashboard, care plans & tasks, medication MAR, vitals monitoring, and shift handovers.'
+  },
+  pharmacy: {
+    crumb: 'Central Pharmacy',
+    title: 'Central Pharmacy & Inventory Control',
+    subtitle: 'Manage medicine & supplier masters, GRN stock batches, OP pharmacy billing, IP MAR issues, and GST/expiry reports.'
   }
+};
+
+const TITLE_OPTIONS = ['Mr', 'Mrs', 'Mis', 'Master', 'Baby', 'Baby of', 'Dr'];
+const TITLE_GENDER_MAP = {
+  Mr: 'Male',
+  Master: 'Male',
+  Mrs: 'Female',
+  Mis: 'Female'
 };
 
 function AppShell() {
@@ -205,6 +222,12 @@ function AppShell() {
   const canAdmin = hasAnyPermission('ADMIN_MASTER', 'ADMIN_USERS');
   const canLab = hasAnyPermission('LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_MASTERS', 'LAB_REPORTS');
   const canBilling = hasAnyPermission('BILLING_OP', 'BILLING_IP', 'BILLING_TARIFF', 'BILLING_REPORTS');
+  const canPharmacy = hasAnyPermission(
+    'PHARMACY_MASTER',
+    'PHARMACY_STOCK',
+    'PHARMACY_DISPENSE',
+    'PHARMACY_REPORTS'
+  );
 
   const [showPwdModal, setShowPwdModal] = useState(false);
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
@@ -218,6 +241,7 @@ function AppShell() {
   const [noticeSeq, setNoticeSeq] = useState(0);
   const [registered, setRegistered] = useState(null);
   const noticeRef = useRef(null);
+  const editFormRef = useRef(null);
   const opFormRef = useRef(null);
   const opSaveShortcutRef = useRef(null);
 
@@ -233,6 +257,80 @@ function AppShell() {
       noticeRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }, [noticeType, notice, noticeSeq]);
+
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined' || !document?.body) return undefined;
+    const isErrorNoticeElement = el => {
+      if (!(el instanceof HTMLElement)) return false;
+      if (!el.classList.contains('notice') || el.classList.contains('success')) return false;
+      if (el.offsetParent === null) return false;
+      const text = (el.textContent || '').trim();
+      if (!text || text === 'Form cleared.') return false;
+      return true;
+    };
+
+    const observer = new MutationObserver(mutations => {
+      const candidates = new Set();
+      for (const m of mutations) {
+        if (m.type === 'childList') {
+          for (const node of m.addedNodes) {
+            if (node instanceof HTMLElement) {
+              if (node.classList.contains('notice')) {
+                candidates.add(node);
+              }
+              node.querySelectorAll?.('.notice').forEach(n => candidates.add(n));
+            }
+          }
+          const parentNotice = m.target instanceof HTMLElement ? m.target.closest('.notice') : null;
+          if (parentNotice) candidates.add(parentNotice);
+        } else if (m.type === 'characterData') {
+          const parentNotice =
+            m.target.parentElement instanceof HTMLElement
+              ? m.target.parentElement.closest('.notice')
+              : null;
+          if (parentNotice) candidates.add(parentNotice);
+        } else if (m.type === 'attributes' && m.target instanceof HTMLElement) {
+          if (m.target.classList.contains('notice')) candidates.add(m.target);
+        }
+      }
+      for (const el of candidates) {
+        if (isErrorNoticeElement(el)) {
+          scrollElementIntoView(el, 'center');
+          break;
+        }
+      }
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['class']
+    });
+    const onEditButtonClick = e => {
+      if (!(e.target instanceof HTMLElement)) return;
+      const btn = e.target.closest('button');
+      if (!btn || !btn.closest('table')) return;
+      const title = (btn.getAttribute('title') || '').trim().toLowerCase();
+      const label = (btn.textContent || '').trim().toLowerCase();
+      const isEditTrigger =
+        title.includes('edit') || label === 'edit' || label === 'modify';
+      if (!isEditTrigger) return;
+      const enclosingFormCard = btn.closest('.form-card');
+      const stack = btn.closest('.old-reg-stack') || btn.closest('.content');
+      const targetForm = enclosingFormCard || stack?.querySelector('.form-card');
+      if (targetForm) {
+        scrollElementIntoView(targetForm, 'start');
+      }
+    };
+
+    document.addEventListener('click', onEditButtonClick, true);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('click', onEditButtonClick, true);
+    };
+  }, []);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [totalPatients, setTotalPatients] = useState(0);
@@ -244,6 +342,12 @@ function AppShell() {
   const [editForm, setEditForm] = useState(null);
   const [editBusy, setEditBusy] = useState(false);
   const [editNotice, setEditNotice] = useState('');
+
+  useEffect(() => {
+    if (editingPatient && editFormRef.current) {
+      scrollElementIntoView(editFormRef.current, 'start');
+    }
+  }, [editingPatient]);
   const [opDepartments, setOpDepartments] = useState([]);
   const [opDoctorSchedules, setOpDoctorSchedules] = useState([]);
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -341,7 +445,8 @@ function AppShell() {
       admin: canAdmin,
       lab: canLab,
       billing: canBilling,
-      nursing: canNursing
+      nursing: canNursing,
+      pharmacy: canPharmacy
     };
     if (!allowedTabs[tab]) {
       const next =
@@ -351,13 +456,14 @@ function AppShell() {
         (canIp && 'ip') ||
         (canNursing && 'nursing') ||
         (canBilling && 'billing') ||
+        (canPharmacy && 'pharmacy') ||
         (canLab && 'lab') ||
         (canBulk && 'bulk') ||
         (canAdmin && 'admin') ||
         'register';
       setTab(next);
     }
-  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canNursing, canBulk, canAdmin, canLab, canBilling]);
+  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy]);
 
   const todayDay = getTodayDayOfWeek();
   const doctorsMap = buildDoctorsMap(opDepartments);
@@ -396,6 +502,11 @@ function AppShell() {
 
   const update = e => {
     const { name, value } = e.target;
+    if (name === 'title') {
+      const mappedGender = TITLE_GENDER_MAP[value];
+      setForm(prev => ({ ...prev, title: value, ...(mappedGender ? { gender: mappedGender } : {}) }));
+      return;
+    }
     if (name === 'feeType' && value === 'Free') {
       setForm(prev => ({ ...prev, feeType: value, consultationFee: '0', charity: '0' }));
       return;
@@ -555,7 +666,7 @@ function AppShell() {
       return;
     }
     if (!(form.fatherName || '').trim()) {
-      showErrorNotice("Father's name / Husband name is required.");
+      showErrorNotice('Father/Husband/Guardian Name is required.');
       return;
     }
     if (!(form.patientType || '').trim()) {
@@ -786,6 +897,11 @@ function AppShell() {
   };
 
   const handleEditFieldChange = (name, value) => {
+    if (name === 'title') {
+      const mappedGender = TITLE_GENDER_MAP[value];
+      setEditForm(prev => ({ ...prev, title: value, ...(mappedGender ? { gender: mappedGender } : {}) }));
+      return;
+    }
     setEditForm(prev => ({ ...prev, [name]: value }));
   };
 
@@ -989,7 +1105,7 @@ function AppShell() {
         <div className="nav-caption">MAIN MENU</div>
         {canOpReg && (
           <button
-            className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' ? 'active' : ''}`}
+            className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' || tab === 'reports' ? 'active' : ''}`}
             onClick={() => setTab('register')}
           >
             <UserPlus size={18} /> OP Registration
@@ -1001,14 +1117,6 @@ function AppShell() {
             onClick={() => setTab('search')}
           >
             <Search size={18} /> Patient Search
-          </button>
-        )}
-        {canOpReports && (
-          <button
-            className={`nav-item ${tab === 'reports' ? 'active' : ''}`}
-            onClick={() => setTab('reports')}
-          >
-            <BarChart3 size={18} /> Reports
           </button>
         )}
         {canIp && (
@@ -1057,6 +1165,14 @@ function AppShell() {
             onClick={() => setTab('billing')}
           >
             <Receipt size={18} /> Billing
+          </button>
+        )}
+        {canPharmacy && (
+          <button
+            className={`nav-item ${tab === 'pharmacy' ? 'active' : ''}`}
+            onClick={() => setTab('pharmacy')}
+          >
+            <Pill size={18} /> Pharmacy
           </button>
         )}
         <div className="sidebar-bottom" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
@@ -1114,7 +1230,9 @@ function AppShell() {
                         ? 'Billing'
                         : tab === 'nursing'
                           ? 'Nursing Station'
-                          : 'OP Registration'}
+                          : tab === 'pharmacy'
+                            ? 'Central Pharmacy'
+                            : 'OP Registration'}
             </span>
             <span className="slash"> / </span>
             <b>{meta.crumb}</b>
@@ -1158,7 +1276,9 @@ function AppShell() {
                           ? 'HOSPITAL BILLING'
                           : tab === 'nursing'
                             ? 'NURSING MANAGEMENT'
-                            : 'OUTPATIENT DEPARTMENT'}
+                            : tab === 'pharmacy'
+                              ? 'CENTRAL PHARMACY'
+                              : 'OUTPATIENT DEPARTMENT'}
               </div>
               <h1>{meta.title}</h1>
               <p>{meta.subtitle}</p>
@@ -1182,6 +1302,8 @@ function AppShell() {
                 <Receipt size={25} />
               ) : tab === 'nursing' ? (
                 <Stethoscope size={25} />
+              ) : tab === 'pharmacy' ? (
+                <Pill size={25} />
               ) : (
                 <UserPlus size={25} />
               )}
@@ -1290,7 +1412,7 @@ function AppShell() {
                 </div>
               </div>
               <div className="personal-first-row">
-                {control('title', 'Title', ['Mr', 'Mrs', 'Ms', 'Master', 'Baby', 'Dr'])}
+                {control('title', 'Title', TITLE_OPTIONS)}
                 {control('firstName', 'First name')}
                 {control('lastName', 'Last name')}
                 <Field label="Date of birth">
@@ -1362,7 +1484,7 @@ function AppShell() {
                 {control('gender', 'Gender', ['Male', 'Female', 'Other'])}
               </div>
               <div className="four-col-grid consult-first-row">
-                {control('fatherName', "Father's name / Husband name")}
+                {control('fatherName', 'Father/Husband/Guardian Name')}
                 {control('patientType', 'Patient type', patientTypes)}
                 {control('maritalStatus', 'Marital Status', [
                   '',
@@ -1418,20 +1540,47 @@ function AppShell() {
                 <Field label="ABHA ID">
                   <div className="abha-field-wrap">
                     <div className="id-yes-no">
-                      <button
-                        type="button"
-                        className={`id-choice-btn ${!form.hasAbha ? 'active' : ''}`}
-                        onClick={() => setForm(prev => ({ ...prev, hasAbha: false, abhaId: '' }))}
-                      >
-                        No
-                      </button>
+                      {!form.hasAbha && (
+                        <button
+                          type="button"
+                          className="id-choice-btn active"
+                          onClick={() => setForm(prev => ({ ...prev, hasAbha: false, abhaId: '' }))}
+                        >
+                          No
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={`id-choice-btn ${form.hasAbha ? 'active' : ''}`}
-                        onClick={() => setForm(prev => ({ ...prev, hasAbha: true }))}
+                        title={form.hasAbha ? 'Click to switch back to No' : 'Patient has ABHA ID'}
+                        onClick={() =>
+                          setForm(prev =>
+                            prev.hasAbha ? { ...prev, hasAbha: false, abhaId: '' } : { ...prev, hasAbha: true }
+                          )
+                        }
                       >
                         Yes
                       </button>
+                      {!form.hasAbha && (
+                        <a
+                          href="https://abha.abdm.gov.in/abha/v3/register"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="id-choice-btn"
+                          title="Open ABHA ID Creation Portal"
+                          style={{
+                            textDecoration: 'none',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            borderColor: '#0d9488',
+                            color: '#0d9488'
+                          }}
+                          onClick={() => setForm(prev => ({ ...prev, hasAbha: true }))}
+                        >
+                          Create <ExternalLink size={11} />
+                        </a>
+                      )}
                     </div>
                     {form.hasAbha && (
                       <input
@@ -1775,6 +1924,8 @@ function AppShell() {
 
           {tab === 'billing' && <BillingModule />}
 
+          {tab === 'pharmacy' && <PharmacyModule />}
+
           {tab === 'search' && (
             <div className="card search-card">
               <h2>Find patient</h2>
@@ -1792,6 +1943,7 @@ function AppShell() {
 
               {editingPatient && editForm && (
                 <form
+                  ref={editFormRef}
                   onSubmit={handleSaveEditedPatient}
                   className="card"
                   style={{ padding: 20, marginBottom: 18, border: '1.5px solid #0d9488', background: '#f8fafc' }}
@@ -1834,9 +1986,12 @@ function AppShell() {
                         value={editForm.title}
                         onChange={e => handleEditFieldChange('title', e.target.value)}
                       >
-                        {['Mr', 'Mrs', 'Ms', 'Master', 'Baby', 'Dr'].map(t => (
+                        {TITLE_OPTIONS.map(t => (
                           <option key={t}>{t}</option>
                         ))}
+                        {editForm.title && !TITLE_OPTIONS.includes(editForm.title) && (
+                          <option key={editForm.title}>{editForm.title}</option>
+                        )}
                       </select>
                     </Field>
                     <Field label="First name" required>
@@ -1909,7 +2064,7 @@ function AppShell() {
                   </div>
 
                   <div className="four-col-grid consult-first-row">
-                    <Field label="Father's name / Husband name">
+                    <Field label="Father/Husband/Guardian Name">
                       <input
                         value={editForm.fatherName}
                         onChange={e => handleEditFieldChange('fatherName', e.target.value)}
@@ -1988,22 +2143,49 @@ function AppShell() {
                     <Field label="ABHA ID">
                       <div className="abha-field-wrap">
                         <div className="id-yes-no">
-                          <button
-                            type="button"
-                            className={`id-choice-btn ${!editForm.hasAbha ? 'active' : ''}`}
-                            onClick={() =>
-                              setEditForm(prev => ({ ...prev, hasAbha: false, abhaId: '' }))
-                            }
-                          >
-                            No
-                          </button>
+                          {!editForm.hasAbha && (
+                            <button
+                              type="button"
+                              className="id-choice-btn active"
+                              onClick={() =>
+                                setEditForm(prev => ({ ...prev, hasAbha: false, abhaId: '' }))
+                              }
+                            >
+                              No
+                            </button>
+                          )}
                           <button
                             type="button"
                             className={`id-choice-btn ${editForm.hasAbha ? 'active' : ''}`}
-                            onClick={() => setEditForm(prev => ({ ...prev, hasAbha: true }))}
+                            title={editForm.hasAbha ? 'Click to switch back to No' : 'Patient has ABHA ID'}
+                            onClick={() =>
+                              setEditForm(prev =>
+                                prev.hasAbha ? { ...prev, hasAbha: false, abhaId: '' } : { ...prev, hasAbha: true }
+                              )
+                            }
                           >
                             Yes
                           </button>
+                          {!editForm.hasAbha && (
+                            <a
+                              href="https://abha.abdm.gov.in/abha/v3/register"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="id-choice-btn"
+                              title="Open ABHA ID Creation Portal"
+                              style={{
+                                textDecoration: 'none',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                borderColor: '#0d9488',
+                                color: '#0d9488'
+                              }}
+                              onClick={() => setEditForm(prev => ({ ...prev, hasAbha: true }))}
+                            >
+                              Create <ExternalLink size={11} />
+                            </a>
+                          )}
                         </div>
                         {editForm.hasAbha && (
                           <input

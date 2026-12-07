@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import {
   CheckCircle2,
@@ -173,14 +173,50 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
   const [totalElements, setTotalElements] = useState(0);
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState('');
+  const [listErrorSeq, setListErrorSeq] = useState(0);
 
   const [selectedRecord, setSelectedRecord] = useState(null);
+  const [openSeq, setOpenSeq] = useState(0);
   const [form, setForm] = useState(() => blankSummary(preselectedIpid));
   const [dischargeNow, setDischargeNow] = useState(true);
   const [bedNextStatus, setBedNextStatus] = useState('CLEANING');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [isError, setIsError] = useState(false);
+  const [errorSeq, setErrorSeq] = useState(0);
+
+  const formRef = useRef(null);
+  const noticeRef = useRef(null);
+  const listErrorRef = useRef(null);
+
+  const showErrorNotice = msg => {
+    setIsError(true);
+    setNotice(msg);
+    setErrorSeq(s => s + 1);
+  };
+
+  const showListError = msg => {
+    setListError(msg);
+    setListErrorSeq(s => s + 1);
+  };
+
+  useEffect(() => {
+    if (openSeq > 0 && formRef.current) {
+      formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [openSeq]);
+
+  useEffect(() => {
+    if (isError && notice && noticeRef.current) {
+      noticeRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [isError, notice, errorSeq]);
+
+  useEffect(() => {
+    if (listError && listErrorRef.current) {
+      listErrorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [listError, listErrorSeq]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -196,7 +232,7 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
 
   const loadWorklist = useCallback(async () => {
     if (fromDate && toDate && fromDate > toDate) {
-      setListError('Date From cannot be after Date To.');
+      showListError('Date From cannot be after Date To.');
       setWorklist([]);
       setTotalElements(0);
       return;
@@ -219,7 +255,7 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
       setWorklist(data?.items || []);
       setTotalElements(data?.totalElements ?? 0);
     } catch (err) {
-      setListError(extractErrorMessage(err, 'Failed to load discharge summary worklist.'));
+      showListError(extractErrorMessage(err, 'Failed to load discharge summary worklist.'));
       setWorklist([]);
       setTotalElements(0);
     } finally {
@@ -256,9 +292,9 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
         remarks: data.remarks || ''
       });
       setDischargeNow(data.admissionStatus === 'ADMITTED');
+      setOpenSeq(s => s + 1);
     } catch (err) {
-      setIsError(true);
-      setNotice(extractErrorMessage(err, 'Failed to load discharge summary.'));
+      showErrorNotice(extractErrorMessage(err, 'Failed to load discharge summary.'));
     }
   };
 
@@ -321,8 +357,7 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
       setNotice(`Saved draft ${data.summaryCode} (${data.status}).`);
       loadWorklist();
     } catch (err) {
-      setIsError(true);
-      setNotice(extractErrorMessage(err, 'Failed to save discharge summary.'));
+      showErrorNotice(extractErrorMessage(err, 'Failed to save discharge summary.'));
     } finally {
       setBusy(false);
     }
@@ -330,6 +365,20 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
 
   const handleFinalize = async () => {
     if (!form.ipid) return;
+    const missingClearances = [];
+    if (!form.nursingCleared) missingClearances.push('Nursing Cleared');
+    if (!form.billingCleared) missingClearances.push('Billing Cleared');
+    if (!form.pharmacyCleared) missingClearances.push('Pharmacy Cleared');
+    if (missingClearances.length > 0) {
+      showErrorNotice(
+        `${missingClearances.join(', ')} ${missingClearances.length === 1 ? 'is' : 'are'} mandatory before finalizing discharge summary.`
+      );
+      return;
+    }
+    if (!(form.finalDiagnosis || '').trim()) {
+      showErrorNotice('Final diagnosis is required before finalizing discharge summary.');
+      return;
+    }
     setBusy(true);
     setNotice('');
     setIsError(false);
@@ -356,8 +405,7 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
         onDischarged(data);
       }
     } catch (err) {
-      setIsError(true);
-      setNotice(extractErrorMessage(err, 'Unable to finalize discharge summary.'));
+      showErrorNotice(extractErrorMessage(err, 'Unable to finalize discharge summary.'));
     } finally {
       setBusy(false);
     }
@@ -463,7 +511,7 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
         )}
 
         {listError && (
-          <div className="notice error" style={{ marginTop: 10 }}>
+          <div ref={listErrorRef} className="notice error" style={{ marginTop: 10 }}>
             {listError}
           </div>
         )}
@@ -559,10 +607,14 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
         />
       </div>
 
-      {notice && <div className={`notice ${isError ? 'error' : 'success'}`}>{notice}</div>}
+      {notice && (
+        <div ref={noticeRef} className={`notice ${isError ? 'error' : 'success'}`}>
+          {notice}
+        </div>
+      )}
 
       {selectedRecord && (
-        <form className="card form-card" onSubmit={handleSave}>
+        <form ref={formRef} className="card form-card" onSubmit={handleSave}>
           <div className="saved-ticket" style={{ marginBottom: 16 }}>
             <div>
               <strong>
@@ -638,7 +690,7 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
                   onChange={e => setForm(f => ({ ...f, nursingCleared: e.target.checked }))}
                 />
                 <span>
-                  Nursing Cleared
+                  Nursing Cleared <span style={{ color: '#dc2626' }}>*</span>
                   {selectedRecord.nursingClearedBy ? ` (${selectedRecord.nursingClearedBy})` : ''}
                 </span>
               </label>
@@ -651,7 +703,7 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
                   onChange={e => setForm(f => ({ ...f, billingCleared: e.target.checked }))}
                 />
                 <span>
-                  Billing Cleared
+                  Billing Cleared <span style={{ color: '#dc2626' }}>*</span>
                   {selectedRecord.billingClearedBy ? ` (${selectedRecord.billingClearedBy})` : ''}
                 </span>
               </label>
@@ -663,7 +715,9 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
                   checked={form.pharmacyCleared}
                   onChange={e => setForm(f => ({ ...f, pharmacyCleared: e.target.checked }))}
                 />
-                <span>Pharmacy Cleared</span>
+                <span>
+                  Pharmacy Cleared <span style={{ color: '#dc2626' }}>*</span>
+                </span>
               </label>
             </div>
           </div>

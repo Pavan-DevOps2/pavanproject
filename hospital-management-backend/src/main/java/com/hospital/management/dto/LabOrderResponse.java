@@ -51,6 +51,9 @@ public record LabOrderResponse(
         String signatoryTitle,
         String headerNote,
         String footerDisclaimer,
+        String technicianSignature,
+        String administratorSignature,
+        String pathologistSignature,
         String sampleBarcode,
         LocalDateTime collectedAt,
         LocalDateTime enteredAt,
@@ -68,6 +71,23 @@ public record LabOrderResponse(
         List<LabResultValueDto> values
     ) {
         public static LabOrderTestDto from(LabOrderTest ot, List<LabResultValue> values) {
+            return from(ot, values, null);
+        }
+
+        public static LabOrderTestDto from(
+            LabOrderTest ot,
+            List<LabResultValue> values,
+            com.hospital.management.entity.LabReportTemplate fallbackTemplate
+        ) {
+            String techSig = ot.getTechnicianSignatureSnapshot() != null
+                ? ot.getTechnicianSignatureSnapshot()
+                : (fallbackTemplate != null ? fallbackTemplate.getTechnicianSignature() : null);
+            String adminSig = ot.getAdministratorSignatureSnapshot() != null
+                ? ot.getAdministratorSignatureSnapshot()
+                : (fallbackTemplate != null ? fallbackTemplate.getAdministratorSignature() : null);
+            String pathSig = ot.getPathologistSignatureSnapshot() != null
+                ? ot.getPathologistSignatureSnapshot()
+                : (fallbackTemplate != null ? fallbackTemplate.getPathologistSignature() : null);
             return new LabOrderTestDto(
                 ot.getId(),
                 ot.getLabTest().getId(),
@@ -83,6 +103,9 @@ public record LabOrderResponse(
                 ot.getSignatoryTitleSnapshot(),
                 ot.getHeaderNoteSnapshot(),
                 ot.getFooterDisclaimerSnapshot(),
+                techSig,
+                adminSig,
+                pathSig,
                 ot.getSampleBarcode(),
                 ot.getCollectedAt(),
                 ot.getEnteredAt(),

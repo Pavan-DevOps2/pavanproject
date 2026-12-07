@@ -42,7 +42,7 @@ import java.util.function.Supplier;
 public class IpClinicalService {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.BASIC_ISO_DATE;
-    private static final Set<String> ROUND_TYPES = Set.of("MORNING", "EVENING", "SPECIALIST", "EMERGENCY");
+    private static final Set<String> ROUND_TYPES = Set.of("MORNING", "EVENING", "NIGHT", "SPECIALIST", "EMERGENCY");
     private static final Set<String> SEVERITIES = Set.of("STABLE", "WATCH", "CRITICAL");
     private static final Set<String> DIET_TYPES = Set.of(
         "NORMAL", "SOFT", "LIQUID", "DIABETIC", "RENAL", "LOW_SALT", "HIGH_PROTEIN", "NPO", "RT_FEED"
@@ -111,6 +111,7 @@ public class IpClinicalService {
         note.setObjectiveFindings(trimToNull(r.objectiveFindings()));
         note.setAssessment(trimToNull(r.assessment()));
         note.setPlanAndAdvice(r.planAndAdvice().trim());
+        note.setMedications(trimToNull(r.medications()));
 
         return IpRoundResponse.from(roundRepository.save(note));
     }
@@ -325,11 +326,15 @@ public class IpClinicalService {
     private BigDecimal resolveWardRate(ServiceMaster master, String bedType) {
         if (master == null) return BigDecimal.ZERO;
         String bt = bedType != null ? bedType.toUpperCase() : "";
-        if (bt.contains("ICU")) {
-            return master.getIpIcuRate() != null ? master.getIpIcuRate() : master.getIpGeneralRate();
+        if (bt.contains("ICU") || bt.contains("NICU")) {
+            return master.getIpIcuRate() != null
+                ? master.getIpIcuRate()
+                : (master.getIpGeneralRate() != null ? master.getIpGeneralRate() : BigDecimal.ZERO);
         }
-        if (bt.contains("PRIVATE")) {
-            return master.getIpSpecialRate() != null ? master.getIpSpecialRate() : master.getIpGeneralRate();
+        if (bt.contains("PRIVATE") || bt.contains("PVT") || bt.contains("SEMI") || bt.contains("SPECIAL")) {
+            return master.getIpSpecialRate() != null
+                ? master.getIpSpecialRate()
+                : (master.getIpGeneralRate() != null ? master.getIpGeneralRate() : BigDecimal.ZERO);
         }
         return master.getIpGeneralRate() != null ? master.getIpGeneralRate() : BigDecimal.ZERO;
     }

@@ -40,6 +40,15 @@ public class LabReportTemplate extends LabAuditEntity {
     @Column(length = 120)
     private String signatoryTitle = "Consultant Pathologist";
 
+    @Lob
+    private String technicianSignature;
+
+    @Lob
+    private String administratorSignature;
+
+    @Lob
+    private String pathologistSignature;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -66,6 +75,15 @@ public class LabReportTemplate extends LabAuditEntity {
 
     public String getSignatoryTitle() { return signatoryTitle; }
     public void setSignatoryTitle(String signatoryTitle) { this.signatoryTitle = signatoryTitle; }
+
+    public String getTechnicianSignature() { return technicianSignature; }
+    public void setTechnicianSignature(String technicianSignature) { this.technicianSignature = technicianSignature; }
+
+    public String getAdministratorSignature() { return administratorSignature; }
+    public void setAdministratorSignature(String administratorSignature) { this.administratorSignature = administratorSignature; }
+
+    public String getPathologistSignature() { return pathologistSignature; }
+    public void setPathologistSignature(String pathologistSignature) { this.pathologistSignature = pathologistSignature; }
 
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }

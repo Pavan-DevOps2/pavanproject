@@ -757,7 +757,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
 
           <div className="form-grid">
               <div className="field">
-                <label>Father's name / Husband name</label>
+                <label>Father/Husband/Guardian Name</label>
                 <input name="fatherName" value={form.fatherName} onChange={updateField} />
               </div>
               <div className="field">

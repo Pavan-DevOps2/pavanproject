@@ -240,11 +240,23 @@ class LabOperationsTest {
 
         labOrderService.enterResults(300L, new LabResultEntryRequest(
             "Tech 1", null, null, null, null, null, null,
-            List.of(new LabResultEntryRequest.ResultValueItem(400L, "9.5", null, "Anemia"))
+            List.of(new LabResultEntryRequest.ResultValueItem(400L, "9.5", "NORMAL", "Anemia"))
         ));
 
         assertEquals("LOW", rv.getAbnormalFlag());
         assertEquals("ENTERED", ot.getStatus());
+
+        labOrderService.enterResults(300L, new LabResultEntryRequest(
+            "Tech 1", null, null, null, null, null, null,
+            List.of(new LabResultEntryRequest.ResultValueItem(400L, "19.2", "NORMAL", "High Hb"))
+        ));
+        assertEquals("HIGH", rv.getAbnormalFlag());
+
+        labOrderService.enterResults(300L, new LabResultEntryRequest(
+            "Tech 1", null, null, null, null, null, null,
+            List.of(new LabResultEntryRequest.ResultValueItem(400L, "14.5", null, "Normal"))
+        ));
+        assertEquals("NORMAL", rv.getAbnormalFlag());
 
         labOrderService.verifyTest(300L, new LabVerifyTestRequest("Dr. Pathologist", "Confirmed"));
         assertEquals("VERIFIED", ot.getStatus());

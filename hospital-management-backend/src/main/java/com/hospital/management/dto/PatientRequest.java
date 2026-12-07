@@ -21,7 +21,7 @@ public record PatientRequest(
     @DecimalMin(value="0.00", message="Fee cannot be negative") BigDecimal consultationFee,
     @DecimalMin(value="0.00", message="Discount cannot be negative") BigDecimal charity,
     String caseType,
-    @NotBlank(message="Father's name / Husband name is required") String fatherName,
+    @NotBlank(message="Father/Husband/Guardian Name is required") String fatherName,
     String motherName,
     @Pattern(regexp="^$|^[6-9][0-9]{9}$", message="Mobile number must be 10 digits starting from 6") String mobileNumber,
     String religion,

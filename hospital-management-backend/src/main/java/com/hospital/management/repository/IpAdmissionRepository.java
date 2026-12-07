@@ -49,4 +49,16 @@ public interface IpAdmissionRepository extends JpaRepository<IpAdmission, Long> 
         @Param("fromDateTime") LocalDateTime fromDateTime,
         @Param("toDateTime") LocalDateTime toDateTime
     );
+    @Query("""
+        select count(a.id) from IpAdmission a
+        where upper(a.status) = 'DISCHARGED'
+          and a.dischargeDateTime >= :fromDt
+          and a.dischargeDateTime < :toExclusive
+          and (:wardName is null or upper(a.wardName) = upper(:wardName))
+        """)
+    long countDischargedInRange(
+        @Param("fromDt") LocalDateTime fromDt,
+        @Param("toExclusive") LocalDateTime toExclusive,
+        @Param("wardName") String wardName
+    );
 }

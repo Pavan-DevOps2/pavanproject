@@ -26,6 +26,7 @@ import com.hospital.management.repository.LabOrderRepository;
 import com.hospital.management.repository.LabOrderTestRepository;
 import com.hospital.management.repository.LabReferenceRangeRepository;
 import com.hospital.management.repository.LabReportParameterMappingRepository;
+import com.hospital.management.repository.LabReportTemplateRepository;
 import com.hospital.management.repository.LabResultValueRepository;
 import com.hospital.management.repository.LabTestParameterRepository;
 import com.hospital.management.repository.LabTestReportMappingRepository;
@@ -73,6 +74,7 @@ public class LabOrderService {
     private final LabReportParameterMappingRepository reportParamMappingRepository;
     private final ServiceMasterRepository serviceMasterRepository;
     private final IpBillingService ipBillingService;
+    private LabReportTemplateRepository templateRepository;
 
     public LabOrderService(
         LabOrderRepository orderRepository,
@@ -104,6 +106,11 @@ public class LabOrderService {
         this.reportParamMappingRepository = reportParamMappingRepository;
         this.serviceMasterRepository = serviceMasterRepository;
         this.ipBillingService = ipBillingService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTemplateRepository(LabReportTemplateRepository templateRepository) {
+        this.templateRepository = templateRepository;
     }
 
     @Transactional(readOnly = true)
@@ -464,10 +471,12 @@ public class LabOrderService {
                 String rawVal = trimToNull(item.resultValue());
                 val.setResultValue(rawVal);
                 val.setRemarks(trimToNull(item.remarks()));
-                if (item.abnormalFlag() != null && !item.abnormalFlag().isBlank()) {
-                    val.setAbnormalFlag(item.abnormalFlag().trim().toUpperCase());
-                } else {
+                if ("NUMERIC".equalsIgnoreCase(val.getDataTypeSnapshot())
+                    || item.abnormalFlag() == null
+                    || item.abnormalFlag().isBlank()) {
                     val.setAbnormalFlag(computeFlag(val, rawVal));
+                } else {
+                    val.setAbnormalFlag(item.abnormalFlag().trim().toUpperCase());
                 }
                 resultValueRepository.save(val);
             }
@@ -577,6 +586,9 @@ public class LabOrderService {
             ot.setSignatoryTitleSnapshot(tpl.getSignatoryTitle());
             ot.setHeaderNoteSnapshot(tpl.getHeaderNote());
             ot.setFooterDisclaimerSnapshot(tpl.getFooterDisclaimer());
+            ot.setTechnicianSignatureSnapshot(tpl.getTechnicianSignature());
+            ot.setAdministratorSignatureSnapshot(tpl.getAdministratorSignature());
+            ot.setPathologistSignatureSnapshot(tpl.getPathologistSignature());
         } else {
             ot.setTemplateCodeSnapshot("RPT-GENERIC");
             ot.setTemplateTypeSnapshot(
@@ -686,10 +698,17 @@ public class LabOrderService {
             if (rv.getCriticalHighSnapshot() != null && num.compareTo(rv.getCriticalHighSnapshot()) > 0) {
                 return "CRITICAL_HIGH";
             }
-            if (rv.getNormalLowSnapshot() != null && num.compareTo(rv.getNormalLowSnapshot()) < 0) {
+            BigDecimal low = rv.getNormalLowSnapshot();
+            BigDecimal high = rv.getNormalHighSnapshot();
+            if (low == null && high == null) {
+                BigDecimal[] parsed = parseNumericBoundsFromReference(rv.getReferenceRangeSnapshot());
+                low = parsed[0];
+                high = parsed[1];
+            }
+            if (low != null && num.compareTo(low) < 0) {
                 return "LOW";
             }
-            if (rv.getNormalHighSnapshot() != null && num.compareTo(rv.getNormalHighSnapshot()) > 0) {
+            if (high != null && num.compareTo(high) > 0) {
                 return "HIGH";
             }
             return "NORMAL";
@@ -698,16 +717,69 @@ public class LabOrderService {
         }
     }
 
+    private BigDecimal[] parseNumericBoundsFromReference(String referenceRange) {
+        if (referenceRange == null || referenceRange.isBlank()) {
+            return new BigDecimal[]{null, null};
+        }
+        String text = referenceRange.trim();
+        java.util.regex.Matcher rangeMatcher = java.util.regex.Pattern
+            .compile("(-?\\d+(?:\\.\\d+)?)\\s*(?:-|to|–|—)\\s*(-?\\d+(?:\\.\\d+)?)", java.util.regex.Pattern.CASE_INSENSITIVE)
+            .matcher(text);
+        if (rangeMatcher.find()) {
+            return new BigDecimal[]{
+                new BigDecimal(rangeMatcher.group(1)),
+                new BigDecimal(rangeMatcher.group(2))
+            };
+        }
+        java.util.regex.Matcher upperMatcher = java.util.regex.Pattern
+            .compile("^(?:<=|<)\\s*(-?\\d+(?:\\.\\d+)?)")
+            .matcher(text);
+        if (upperMatcher.find()) {
+            return new BigDecimal[]{null, new BigDecimal(upperMatcher.group(1))};
+        }
+        java.util.regex.Matcher lowerMatcher = java.util.regex.Pattern
+            .compile("^(?:>=|>)\\s*(-?\\d+(?:\\.\\d+)?)")
+            .matcher(text);
+        if (lowerMatcher.find()) {
+            return new BigDecimal[]{new BigDecimal(lowerMatcher.group(1)), null};
+        }
+        return new BigDecimal[]{null, null};
+    }
+
     private LabOrderResponse toOrderResponse(LabOrder order) {
+        Map<String, LabReportTemplate> tplCache = new HashMap<>();
         List<LabOrderResponse.LabOrderTestDto> testDtos = orderTestRepository
             .findByLabOrderIdOrdered(order.getId())
             .stream()
-            .map(ot -> LabOrderResponse.LabOrderTestDto.from(
-                ot,
-                resultValueRepository.findByLabOrderTestIdOrderByDisplayOrderAscIdAsc(ot.getId())
-            ))
+            .map(ot -> {
+                LabReportTemplate fallbackTpl = resolveTemplateForOrderTest(ot, tplCache);
+                return LabOrderResponse.LabOrderTestDto.from(
+                    ot,
+                    resultValueRepository.findByLabOrderTestIdOrderByDisplayOrderAscIdAsc(ot.getId()),
+                    fallbackTpl
+                );
+            })
             .toList();
         return LabOrderResponse.from(order, testDtos);
+    }
+
+    private LabReportTemplate resolveTemplateForOrderTest(
+        LabOrderTest ot,
+        Map<String, LabReportTemplate> tplCache
+    ) {
+        boolean needsFallback = ot.getTechnicianSignatureSnapshot() == null
+            || ot.getAdministratorSignatureSnapshot() == null
+            || ot.getPathologistSignatureSnapshot() == null;
+        if (!needsFallback || templateRepository == null || ot.getTemplateCodeSnapshot() == null) {
+            return null;
+        }
+        String codeKey = ot.getTemplateCodeSnapshot().trim().toUpperCase();
+        if (tplCache.containsKey(codeKey)) {
+            return tplCache.get(codeKey);
+        }
+        LabReportTemplate found = templateRepository.findByTemplateCodeIgnoreCase(codeKey).orElse(null);
+        tplCache.put(codeKey, found);
+        return found;
     }
 
     private BigDecimal resolveIpRate(ServiceMaster svc, String wardName, String bedType) {

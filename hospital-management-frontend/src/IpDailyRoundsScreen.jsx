@@ -5,7 +5,7 @@ import { createIpRound, getIpRounds, searchIpAdmissions } from './api';
 import IpPatientPicker from './IpPatientPicker';
 import { extractErrorMessage } from './opUtils';
 
-const ROUND_TYPES = ['MORNING', 'EVENING', 'SPECIALIST', 'EMERGENCY'];
+const ROUND_TYPES = ['MORNING', 'EVENING', 'NIGHT', 'SPECIALIST', 'EMERGENCY'];
 const SEVERITIES = ['STABLE', 'WATCH', 'CRITICAL'];
 
 const nowLocalInput = () => {
@@ -34,7 +34,8 @@ export default function IpDailyRoundsScreen() {
     subjectiveFindings: '',
     objectiveFindings: '',
     assessment: '',
-    planAndAdvice: ''
+    planAndAdvice: '',
+    medications: ''
   });
 
   const loadData = async (ipid = filterIpid) => {
@@ -82,6 +83,7 @@ export default function IpDailyRoundsScreen() {
         objectiveFindings: '',
         assessment: '',
         planAndAdvice: '',
+        medications: '',
         roundDateTime: nowLocalInput()
       }));
       loadData(filterIpid);
@@ -190,6 +192,15 @@ export default function IpDailyRoundsScreen() {
                 placeholder="Exam findings, systemic status, review of labs..."
               />
             </div>
+            <div className="field">
+              <label>Medications</label>
+              <textarea
+                rows={2}
+                value={form.medications}
+                onChange={e => setForm(f => ({ ...f, medications: e.target.value }))}
+                placeholder="Prescribed / continued inpatient medications, dose, route, frequency..."
+              />
+            </div>
           </div>
 
           <div className="field" style={{ marginBottom: 16 }}>
@@ -249,13 +260,14 @@ export default function IpDailyRoundsScreen() {
                 <th>Round &amp; Severity</th>
                 <th>Clinical Findings</th>
                 <th>Plan &amp; Advice</th>
+                <th>Medications</th>
                 <th>Doctor</th>
               </tr>
             </thead>
             <tbody>
               {rounds.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="empty">
+                  <td colSpan={7} className="empty">
                     No daily round notes recorded yet.
                   </td>
                 </tr>
@@ -298,6 +310,7 @@ export default function IpDailyRoundsScreen() {
                       {r.objectiveFindings && <small>O: {r.objectiveFindings}</small>}
                     </td>
                     <td style={{ maxWidth: 260 }}>{r.planAndAdvice}</td>
+                    <td style={{ maxWidth: 240 }}>{r.medications || '-'}</td>
                     <td>{r.doctorName}</td>
                   </tr>
                 ))

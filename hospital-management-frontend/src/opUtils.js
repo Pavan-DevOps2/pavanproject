@@ -511,3 +511,10 @@ export function formatDateTimePayload(value) {
   if (!value) return null;
   return value.length === 16 ? `${value}:00` : value.slice(0, 19);
 }
+
+export function scrollElementIntoView(el, block = 'start') {
+  if (!el || typeof el.scrollIntoView !== 'function') return;
+  requestAnimationFrame(() => {
+    el.scrollIntoView({ behavior: 'smooth', block });
+  });
+}

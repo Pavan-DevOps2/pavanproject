@@ -320,6 +320,27 @@ public class LabReportTemplateService {
         entity.setHeaderNote(trimToNull(request.headerNote()));
         entity.setFooterDisclaimer(trimToNull(request.footerDisclaimer()));
         entity.setSignatoryTitle(trimToNull(request.signatoryTitle()));
+        entity.setTechnicianSignature(validateSignature(request.technicianSignature(), "Entered By Technician"));
+        entity.setAdministratorSignature(validateSignature(request.administratorSignature(), "Hospital Administrator"));
+        entity.setPathologistSignature(validateSignature(request.pathologistSignature(), "Verified By Pathologist"));
+    }
+
+    private String validateSignature(String raw, String roleLabel) {
+        String trimmed = trimToNull(raw);
+        if (trimmed == null) return null;
+        if (!trimmed.startsWith("data:image/")) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                roleLabel + " signature must be a valid image upload"
+            );
+        }
+        if (trimmed.length() > 1_500_000) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                roleLabel + " signature image is too large"
+            );
+        }
+        return trimmed;
     }
 
     private String trimToNull(String value) {

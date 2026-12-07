@@ -161,8 +161,16 @@ public class NursingStationService {
             ));
         }
 
+        LocalDate today = LocalDate.now();
+        long todayDischargedCount = admissionRepository.countDischargedInRange(
+            today.atStartOfDay(),
+            today.plusDays(1).atStartOfDay(),
+            wf
+        );
+
         return new NursingDashboardResponse(
             admitted.size(),
+            todayDischargedCount,
             openTasks.size(),
             overdueTasks,
             todayMeds.size(),

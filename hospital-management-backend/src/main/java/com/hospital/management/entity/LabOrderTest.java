@@ -61,6 +61,15 @@ public class LabOrderTest extends LabAuditEntity {
     @Column(length = 600)
     private String footerDisclaimerSnapshot;
 
+    @Lob
+    private String technicianSignatureSnapshot;
+
+    @Lob
+    private String administratorSignatureSnapshot;
+
+    @Lob
+    private String pathologistSignatureSnapshot;
+
     @Column(length = 40)
     private String sampleBarcode;
 
@@ -141,6 +150,15 @@ public class LabOrderTest extends LabAuditEntity {
 
     public String getFooterDisclaimerSnapshot() { return footerDisclaimerSnapshot; }
     public void setFooterDisclaimerSnapshot(String footerDisclaimerSnapshot) { this.footerDisclaimerSnapshot = footerDisclaimerSnapshot; }
+
+    public String getTechnicianSignatureSnapshot() { return technicianSignatureSnapshot; }
+    public void setTechnicianSignatureSnapshot(String technicianSignatureSnapshot) { this.technicianSignatureSnapshot = technicianSignatureSnapshot; }
+
+    public String getAdministratorSignatureSnapshot() { return administratorSignatureSnapshot; }
+    public void setAdministratorSignatureSnapshot(String administratorSignatureSnapshot) { this.administratorSignatureSnapshot = administratorSignatureSnapshot; }
+
+    public String getPathologistSignatureSnapshot() { return pathologistSignatureSnapshot; }
+    public void setPathologistSignatureSnapshot(String pathologistSignatureSnapshot) { this.pathologistSignatureSnapshot = pathologistSignatureSnapshot; }
 
     public String getSampleBarcode() { return sampleBarcode; }
     public void setSampleBarcode(String sampleBarcode) { this.sampleBarcode = sampleBarcode; }
