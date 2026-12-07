@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { CheckCircle2, ClipboardCheck, Printer, Save, Send } from 'lucide-react';
@@ -10,7 +10,7 @@ import {
   submitNursingHandover,
   updateNursingHandover
 } from './api';
-import { extractErrorMessage } from './opUtils';
+import { extractErrorMessage, scrollElementIntoView } from './opUtils';
 
 const SHIFTS = ['MORNING', 'EVENING', 'NIGHT'];
 
@@ -62,9 +62,17 @@ export default function ShiftHandoverScreen({ wardName, wards = [] }) {
   const [shiftType, setShiftType] = useState('MORNING');
   const [history, setHistory] = useState([]);
   const [activeHandover, setActiveHandover] = useState(null);
+  const [openSeq, setOpenSeq] = useState(0);
+  const handoverFormRef = useRef(null);
   const [notice, setNotice] = useState('');
   const [isError, setIsError] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (activeHandover && openSeq > 0 && handoverFormRef.current) {
+      scrollElementIntoView(handoverFormRef.current, 'start');
+    }
+  }, [activeHandover, openSeq]);
 
   useEffect(() => {
     if (wardName) setSelectedWard(wardName);
@@ -245,7 +253,7 @@ export default function ShiftHandoverScreen({ wardName, wards = [] }) {
       {notice && <div className={`notice ${isError ? 'error' : 'success'}`}>{notice}</div>}
 
       {activeHandover && (
-        <div className="card form-card">
+        <div ref={handoverFormRef} className="card form-card">
           <div className="saved-ticket" style={{ marginBottom: 14 }}>
             <div>
               <strong>
@@ -434,7 +442,10 @@ export default function ShiftHandoverScreen({ wardName, wards = [] }) {
                         <button
                           type="button"
                           className="btn outline btn-sm"
-                          onClick={() => setActiveHandover(h)}
+                          onClick={() => {
+                            setActiveHandover(h);
+                            setOpenSeq(s => s + 1);
+                          }}
                         >
                           Open
                         </button>

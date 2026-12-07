@@ -74,6 +74,10 @@ public class AuthSeedService {
             new PermSeed("LAB_VERIFY", "LAB", "Verify & Release Lab Reports", "Pathologist authorization and release of lab reports"),
             new PermSeed("LAB_MASTERS", "LAB", "Central Lab Masters", "Configure lab departments, samples, tests, parameters, templates"),
             new PermSeed("LAB_REPORTS", "REPORTS", "OP & IP Laboratory Reports", "View lab register, department/test analytics, print verified reports"),
+            new PermSeed("PHARMACY_MASTER", "PHARMACY", "Pharmacy Medicine & Supplier Masters", "Create and manage medicine catalogue, HSN/GST rates, and suppliers"),
+            new PermSeed("PHARMACY_STOCK", "PHARMACY", "Pharmacy Stock & GRN Inventory", "Receive GRN batches, monitor expiry/low stock, and perform stock adjustments"),
+            new PermSeed("PHARMACY_DISPENSE", "PHARMACY", "Pharmacy OP/Walk-In Billing & IP Issues", "Create OP/Walk-in pharmacy bills, issue IP MAR medications to IP billing, process returns, and mark discharge clearance"),
+            new PermSeed("PHARMACY_REPORTS", "REPORTS", "Pharmacy Sales, GST & Expiry Reports", "View pharmacy sales, GST slab summary, expiry, and low-stock reports"),
             new PermSeed("REPORT_PATIENT_SOURCE", "REPORTS", "Patient List Source", "Filter Actual vs System patient source across all reports"),
             new PermSeed("ADMIN_MASTER", "ADMIN", "Hospital Setup Masters", "Manage OP specializations, IP wards/beds, address masters"),
             new PermSeed("ADMIN_USERS", "ADMIN", "User & Role Security Management", "Create staff users, manage roles/permissions, view login audits")
@@ -146,6 +150,12 @@ public class AuthSeedService {
                 "Staff Nurse",
                 "Nursing Station dashboard, care plans & tasks, MAR, vitals monitoring, diet sheets, and shift handovers",
                 Set.of("NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS", "IP_VIEW", "IP_DIET_SERVICES", "OP_VIEW")
+            ),
+            new RoleSeed(
+                "PHARMACIST",
+                "Pharmacist",
+                "Central Pharmacy masters, GRN stock inventory, OP/Walk-in dispensing, IP MAR issues, returns, and reports",
+                Set.of("PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS", "OP_VIEW", "IP_VIEW")
             )
         );
 
@@ -173,7 +183,8 @@ public class AuthSeedService {
         if (existingAdmin != null) {
             List<String> syncCodes = List.of(
                 "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES",
-                "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS"
+                "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
+                "PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS"
             );
             boolean changed = false;
             for (String code : syncCodes) {
@@ -203,7 +214,8 @@ public class AuthSeedService {
             new UserSeed("EMP-005", "labtech", "LabTech@123", "Anitha Lab Tech", "Senior Lab Technician", "Central Laboratory", "LAB_TECH"),
             new UserSeed("EMP-006", "pathologist", "Patho@123", "Dr. Meera Pathologist", "Consultant Pathologist", "Central Laboratory", "PATHOLOGIST"),
             new UserSeed("EMP-007", "doctor", "Doctor@123", "Dr. Arjun Consultant", "Consultant Physician", "General Medicine", "DOCTOR"),
-            new UserSeed("EMP-008", "nurse", "Nurse@123", "Priya Staff Nurse", "Senior Nursing Officer", "Nursing Station", "NURSE")
+            new UserSeed("EMP-008", "nurse", "Nurse@123", "Priya Staff Nurse", "Senior Nursing Officer", "Nursing Station", "NURSE"),
+            new UserSeed("EMP-009", "pharmacist", "Pharmacist@123", "Kavya Pharmacist", "Chief Pharmacist", "Central Pharmacy", "PHARMACIST")
         );
 
         for (UserSeed seed : seeds) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -24,7 +24,7 @@ import {
   updateLabTestParameter
 } from './api';
 import DateInput from './DateInput';
-import { extractErrorMessage } from './opUtils';
+import { extractErrorMessage, scrollElementIntoView } from './opUtils';
 
 const DATA_TYPES = ['NUMERIC', 'TEXT', 'BOOLEAN', 'DROPDOWN'];
 
@@ -66,7 +66,14 @@ export default function LabTestParameterMaster() {
   const [editingParamId, setEditingParamId] = useState(null);
 
   const [selectedParamForRange, setSelectedParamForRange] = useState(null);
+  const rangesCardRef = useRef(null);
   const [ranges, setRanges] = useState([]);
+
+  useEffect(() => {
+    if (selectedParamForRange && rangesCardRef.current) {
+      scrollElementIntoView(rangesCardRef.current, 'start');
+    }
+  }, [selectedParamForRange?.id]);
   const [rangeForm, setRangeForm] = useState(emptyRange);
   const [editingRangeId, setEditingRangeId] = useState(null);
 
@@ -513,7 +520,7 @@ export default function LabTestParameterMaster() {
       </div>
 
       {selectedParamForRange && (
-        <div className="card form-card">
+        <div ref={rangesCardRef} className="card form-card">
           <div className="old-reg-header">
             <div>
               <span className="badge">{selectedParamForRange.parameterCode}</span>

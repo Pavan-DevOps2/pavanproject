@@ -162,4 +162,24 @@ class NursingStationServiceTest {
         assertEquals(1, handover.admittedCount());
         assertEquals(1, handover.items().size());
     }
+
+    @Test
+    void getDashboardIncludesTodayDischargeCensus() {
+        IpAdmission adm = sampleAdmission();
+        when(admissionRepository.search("", "ADMITTED")).thenReturn(List.of(adm));
+        when(medicationOrderRepository.search(null, null, "ACTIVE")).thenReturn(List.of());
+        when(careTaskRepository.search(null, null, "ALL")).thenReturn(List.of());
+        when(marRepository.findScheduleForDate(LocalDate.now(), null, null)).thenReturn(List.of());
+        when(dietOrderRepository.search(null, null, "ACTIVE")).thenReturn(List.of());
+        when(vitalsRepository.search(null, null, "ALL")).thenReturn(List.of());
+        LocalDate today = LocalDate.now();
+        when(admissionRepository.countDischargedInRange(
+            today.atStartOfDay(), today.plusDays(1).atStartOfDay(), null
+        )).thenReturn(3L);
+
+        var dash = service.getDashboard(null);
+
+        assertEquals(1, dash.admittedCount());
+        assertEquals(3L, dash.todayDischargedCount());
+    }
 }

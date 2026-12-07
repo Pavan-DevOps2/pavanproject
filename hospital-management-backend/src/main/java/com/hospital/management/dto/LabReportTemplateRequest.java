@@ -28,5 +28,34 @@ public record LabReportTemplateRequest(
     @Size(max = 120, message = "Signatory title must be at most 120 characters")
     String signatoryTitle,
 
+    String technicianSignature,
+    String administratorSignature,
+    String pathologistSignature,
+
     Boolean active
-) {}
+) {
+    public LabReportTemplateRequest(
+        String templateCode,
+        String templateName,
+        String templateType,
+        Integer templateVersion,
+        String headerNote,
+        String footerDisclaimer,
+        String signatoryTitle,
+        Boolean active
+    ) {
+        this(
+            templateCode,
+            templateName,
+            templateType,
+            templateVersion,
+            headerNote,
+            footerDisclaimer,
+            signatoryTitle,
+            null,
+            null,
+            null,
+            active
+        );
+    }
+}

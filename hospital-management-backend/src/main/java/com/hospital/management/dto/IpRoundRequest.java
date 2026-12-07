@@ -14,5 +14,6 @@ public record IpRoundRequest(
     String objectiveFindings,
     String assessment,
     @NotBlank(message = "Plan & advice is required")
-    String planAndAdvice
+    String planAndAdvice,
+    String medications
 ) {}

@@ -22,9 +22,8 @@ export default function NursingModule() {
 
   const firstAllowed = () => {
     if (canDashboard) return 'dashboard';
-    if (canCare) return 'tasks';
-    if (canMar) return 'mar';
     if (canCare) return 'vitals';
+    if (canMar) return 'mar';
     if (canHandover) return 'handover';
     return '';
   };
@@ -73,6 +72,15 @@ export default function NursingModule() {
         {canCare && (
           <button
             type="button"
+            className={tab === 'vitals' ? 'selected' : ''}
+            onClick={() => setTab('vitals')}
+          >
+            <Activity size={16} /> Vitals Monitoring
+          </button>
+        )}
+        {canCare && (
+          <button
+            type="button"
             className={tab === 'tasks' ? 'selected' : ''}
             onClick={() => setTab('tasks')}
           >
@@ -86,15 +94,6 @@ export default function NursingModule() {
             onClick={() => setTab('mar')}
           >
             <Pill size={16} /> Medication MAR
-          </button>
-        )}
-        {canCare && (
-          <button
-            type="button"
-            className={tab === 'vitals' ? 'selected' : ''}
-            onClick={() => setTab('vitals')}
-          >
-            <Activity size={16} /> Vitals Monitoring
           </button>
         )}
         {canHandover && (
@@ -116,14 +115,14 @@ export default function NursingModule() {
           onJumpToPatientTab={jumpToPatientTab}
         />
       )}
+      {canCare && tab === 'vitals' && (
+        <NursingVitalsScreen wardName={wardName} preselectedIpid={selectedIpid} />
+      )}
       {canCare && tab === 'tasks' && (
         <NursingCarePlansTasksScreen wardName={wardName} preselectedIpid={selectedIpid} />
       )}
       {canMar && tab === 'mar' && (
         <MedicationMarScreen wardName={wardName} preselectedIpid={selectedIpid} />
-      )}
-      {canCare && tab === 'vitals' && (
-        <NursingVitalsScreen wardName={wardName} preselectedIpid={selectedIpid} />
       )}
       {canHandover && tab === 'handover' && (
         <ShiftHandoverScreen wardName={wardName} wards={wards} />

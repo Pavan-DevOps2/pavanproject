@@ -5,6 +5,7 @@ C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java\com\hospital\management\controller\OpDepartmentControllerTest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java\com\hospital\management\controller\OpDoctorScheduleControllerTest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java\com\hospital\management\controller\PatientControllerTest.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java\com\hospital\management\controller\PharmacyControllerTest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java\com\hospital\management\controller\ReportControllerTest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java\com\hospital\management\controller\SecurityRbacWebMvcTest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java\com\hospital\management\service\AddressServiceTest.java
@@ -26,4 +27,5 @@ C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java\com\hospital\management\service\OpDepartmentServiceTest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java\com\hospital\management\service\OpDoctorScheduleServiceTest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java\com\hospital\management\service\PatientServiceTest.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java\com\hospital\management\service\PharmacyServicesTest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\test\java\com\hospital\management\service\ReportServiceTest.java

@@ -147,6 +147,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/lab/orders/**").hasAnyAuthority("LAB_WORKBENCH", "LAB_VERIFY", "BILLING_OP", "BILLING_IP")
                 .requestMatchers(HttpMethod.GET, "/api/lab/**").authenticated()
                 .requestMatchers("/api/lab/**").hasAuthority("LAB_MASTERS")
+                .requestMatchers(HttpMethod.GET, "/api/pharmacy/**").hasAnyAuthority("PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS")
+                .requestMatchers("/api/pharmacy/**").hasAnyAuthority("PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE")
 
                 .anyRequest().authenticated()
             )

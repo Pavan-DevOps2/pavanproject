@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
   BedDouble,
@@ -9,7 +9,7 @@ import {
   Wrench
 } from 'lucide-react';
 import { dischargeIpPatient, getIpBedStatus, updateIpBedStatus } from './api';
-import { extractErrorMessage } from './opUtils';
+import { extractErrorMessage, scrollElementIntoView } from './opUtils';
 
 const STATUS_META = {
   AVAILABLE: { symbol: 'A', cls: 'avail', label: 'Available' },
@@ -37,8 +37,15 @@ export default function IpBedStatusScreen({
     beds: []
   });
   const [selectedBed, setSelectedBed] = useState(null);
+  const bedDetailRef = useRef(null);
   const [notice, setNotice] = useState('');
   const [isError, setIsError] = useState(false);
+
+  useEffect(() => {
+    if (selectedBed && bedDetailRef.current) {
+      scrollElementIntoView(bedDetailRef.current, 'nearest');
+    }
+  }, [selectedBed?.id]);
 
   const loadStatus = async (ward = selectedWard, status = statusFilter) => {
     try {
@@ -228,7 +235,7 @@ export default function IpBedStatusScreen({
             )}
 
             {selectedBed && (
-              <div className="bed-detail-card">
+              <div ref={bedDetailRef} className="bed-detail-card">
                 <div>
                   <strong>
                     {selectedBed.wardName} · {selectedBed.bedNumber} ({selectedBed.bedType})

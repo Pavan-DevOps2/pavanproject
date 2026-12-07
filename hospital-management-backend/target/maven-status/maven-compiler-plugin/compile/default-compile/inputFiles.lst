@@ -23,6 +23,7 @@ C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\controller\OpDepartmentController.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\controller\OpDoctorScheduleController.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\controller\PatientController.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\controller\PharmacyController.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\controller\ReportController.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\controller\ServiceMasterController.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\controller\UserAdminController.java
@@ -95,6 +96,10 @@ C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\LoginResponse.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\MedicationOrderRequest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\MedicationOrderResponse.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\MedicineMasterRequest.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\MedicineMasterResponse.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\MedicineStockBatchResponse.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\MedicineStockMovementResponse.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\NursingCarePlanRequest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\NursingCarePlanResponse.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\NursingDashboardResponse.java
@@ -115,6 +120,16 @@ C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PatientRequest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PatientResponse.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PatientUpdateRequest.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PharmacyDashboardResponse.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PharmacyGrnRequest.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PharmacyIpContextResponse.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PharmacyPaymentRequest.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PharmacyReportResponse.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PharmacyReturnRequest.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PharmacySaleRequest.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PharmacySaleResponse.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PharmacySupplierRequest.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\PharmacySupplierResponse.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\RegistrationReportResponse.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\ReportItemResponse.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\RoleResponse.java
@@ -122,6 +137,7 @@ C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\ServiceMasterRequest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\ServiceMasterResponse.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\ShiftHandoverResponse.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\StockAdjustmentRequest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\UserUpsertRequest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\dto\WardRequest.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\Address.java
@@ -157,6 +173,9 @@ C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\LabTestSampleMapping.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\MedicationAdministration.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\MedicationOrder.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\MedicineMaster.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\MedicineStockBatch.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\MedicineStockMovement.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\NursingCarePlan.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\NursingCareTask.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\NursingHandoverItem.java
@@ -169,6 +188,9 @@ C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\OpDoctorSchedule.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\OpPayment.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\Patient.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\PharmacySale.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\PharmacySaleItem.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\PharmacySupplier.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\ServiceCategory.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\ServiceMaster.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\entity\WardBed.java
@@ -205,6 +227,9 @@ C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\LabTestSampleMappingRepository.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\MedicationAdministrationRepository.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\MedicationOrderRepository.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\MedicineMasterRepository.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\MedicineStockBatchRepository.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\MedicineStockMovementRepository.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\NursingCarePlanRepository.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\NursingCareTaskRepository.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\NursingShiftHandoverRepository.java
@@ -216,6 +241,9 @@ C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\OpDoctorScheduleRepository.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\OpPaymentRepository.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\PatientRepository.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\PharmacySaleItemRepository.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\PharmacySaleRepository.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\PharmacySupplierRepository.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\ServiceCategoryRepository.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\ServiceMasterRepository.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\repository\WardBedRepository.java
@@ -251,6 +279,10 @@ C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\service\OpDepartmentService.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\service\OpDoctorScheduleService.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\service\PatientService.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\service\PharmacyBillingService.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\service\PharmacyInventoryService.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\service\PharmacyMasterService.java
+C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\service\PharmacySeedService.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\service\ReportService.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\service\ServiceMasterService.java
 C:\Users\hp\Downloads\HMS\pavanproject\hospital-management-backend\src\main\java\com\hospital\management\service\UserAdminService.java

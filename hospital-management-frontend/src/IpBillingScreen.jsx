@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BedDouble,
   CheckCircle2,
@@ -22,7 +22,7 @@ import {
 import { useAuth } from './AuthContext';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportBillingReceiptPdf } from './pdfReportUtils';
-import { extractErrorMessage, formatMoney } from './opUtils';
+import { extractErrorMessage, formatMoney, scrollElementIntoView } from './opUtils';
 
 function resolveRateByWard(service, wardName = '', bedType = '') {
   if (!service) return 0;
@@ -40,6 +40,8 @@ export default function IpBillingScreen() {
   const [query, setQuery] = useState('');
   const [admissions, setAdmissions] = useState([]);
   const [ledger, setLedger] = useState(null);
+  const [ledgerSeq, setLedgerSeq] = useState(0);
+  const ledgerRef = useRef(null);
   const [services, setServices] = useState([]);
 
   const [selectedServiceId, setSelectedServiceId] = useState('');
@@ -83,10 +85,17 @@ export default function IpBillingScreen() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (ledger && ledgerSeq > 0 && ledgerRef.current) {
+      scrollElementIntoView(ledgerRef.current, 'start');
+    }
+  }, [ledger, ledgerSeq]);
+
   const openLedger = async admissionId => {
     try {
       const { data } = await getIpBillingLedger(admissionId);
       setLedger(data);
+      setLedgerSeq(s => s + 1);
       setNotice('');
     } catch (err) {
       setIsSuccess(false);
@@ -331,7 +340,7 @@ export default function IpBillingScreen() {
       </div>
 
       {ledger && (
-        <>
+        <div ref={ledgerRef} className="old-reg-stack">
           <div className="report-stats">
             <div className="stat">
               <div className="stat-icon blue"><BedDouble /></div>
@@ -645,7 +654,7 @@ export default function IpBillingScreen() {
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
     </div>
   );
