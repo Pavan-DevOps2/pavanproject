@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronUp,
+  Droplets,
   Edit3,
   ExternalLink,
   HeartPulse,
@@ -38,6 +39,7 @@ import {
 import { AuthProvider, useAuth } from './AuthContext';
 import AdminModule from './AdminModule';
 import BillingModule from './BillingModule';
+import BloodBankModule from './BloodBankModule';
 import BulkModule from './BulkModule';
 import IpModule from './IpModule';
 import LabModule from './LabModule';
@@ -184,6 +186,11 @@ const pageMeta = {
     crumb: 'Central Pharmacy',
     title: 'Central Pharmacy & Inventory Control',
     subtitle: 'Manage medicine & supplier masters, GRN stock batches, OP pharmacy billing, IP MAR issues, and GST/expiry reports.'
+  },
+  bloodbank: {
+    crumb: 'Blood Bank',
+    title: 'Blood Bank & Transfusion Management',
+    subtitle: 'Manage donors, collections, TTI lab screening, component inventory, crossmatch, issue with IP billing, bedside monitoring, and returns.'
   }
 };
 
@@ -227,6 +234,14 @@ function AppShell() {
     'PHARMACY_STOCK',
     'PHARMACY_DISPENSE',
     'PHARMACY_REPORTS'
+  );
+  const canBloodBank = hasAnyPermission(
+    'BB_VIEW',
+    'BB_DONOR_COLLECTION',
+    'BB_LAB_COMPONENT',
+    'BB_CROSSMATCH_ISSUE',
+    'BB_TRANSFUSION_NURSE',
+    'BB_REPORTS'
   );
 
   const [showPwdModal, setShowPwdModal] = useState(false);
@@ -446,7 +461,8 @@ function AppShell() {
       lab: canLab,
       billing: canBilling,
       nursing: canNursing,
-      pharmacy: canPharmacy
+      pharmacy: canPharmacy,
+      bloodbank: canBloodBank
     };
     if (!allowedTabs[tab]) {
       const next =
@@ -457,13 +473,14 @@ function AppShell() {
         (canNursing && 'nursing') ||
         (canBilling && 'billing') ||
         (canPharmacy && 'pharmacy') ||
+        (canBloodBank && 'bloodbank') ||
         (canLab && 'lab') ||
         (canBulk && 'bulk') ||
         (canAdmin && 'admin') ||
         'register';
       setTab(next);
     }
-  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy]);
+  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canBloodBank]);
 
   const todayDay = getTodayDayOfWeek();
   const doctorsMap = buildDoctorsMap(opDepartments);
@@ -1175,6 +1192,14 @@ function AppShell() {
             <Pill size={18} /> Pharmacy
           </button>
         )}
+        {canBloodBank && (
+          <button
+            className={`nav-item ${tab === 'bloodbank' ? 'active' : ''}`}
+            onClick={() => setTab('bloodbank')}
+          >
+            <Droplets size={18} /> Blood Bank
+          </button>
+        )}
         <div className="sidebar-bottom" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div className="avatar">{(user?.fullName || user?.username || 'U').slice(0, 1).toUpperCase()}</div>
@@ -1232,7 +1257,9 @@ function AppShell() {
                           ? 'Nursing Station'
                           : tab === 'pharmacy'
                             ? 'Central Pharmacy'
-                            : 'OP Registration'}
+                            : tab === 'bloodbank'
+                              ? 'Blood Bank'
+                              : 'OP Registration'}
             </span>
             <span className="slash"> / </span>
             <b>{meta.crumb}</b>
@@ -1276,9 +1303,11 @@ function AppShell() {
                           ? 'HOSPITAL BILLING'
                           : tab === 'nursing'
                             ? 'NURSING MANAGEMENT'
-                            : tab === 'pharmacy'
-                              ? 'CENTRAL PHARMACY'
-                              : 'OUTPATIENT DEPARTMENT'}
+                              : tab === 'pharmacy'
+                                ? 'CENTRAL PHARMACY'
+                                : tab === 'bloodbank'
+                                  ? 'BLOOD BANK SERVICES'
+                                  : 'OUTPATIENT DEPARTMENT'}
               </div>
               <h1>{meta.title}</h1>
               <p>{meta.subtitle}</p>
@@ -1304,6 +1333,8 @@ function AppShell() {
                 <Stethoscope size={25} />
               ) : tab === 'pharmacy' ? (
                 <Pill size={25} />
+              ) : tab === 'bloodbank' ? (
+                <Droplets size={25} />
               ) : (
                 <UserPlus size={25} />
               )}
@@ -1925,6 +1956,8 @@ function AppShell() {
           {tab === 'billing' && <BillingModule />}
 
           {tab === 'pharmacy' && <PharmacyModule />}
+
+          {tab === 'bloodbank' && <BloodBankModule />}
 
           {tab === 'search' && (
             <div className="card search-card">

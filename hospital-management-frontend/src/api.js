@@ -346,3 +346,37 @@ export const setPharmacyDischargeClearance = (ipid, cleared = true) =>
 
 export const fetchPharmacyReport = (params = {}) => api.get('/pharmacy/reports/summary', { params });
 
+// Blood Bank Management
+export const getBloodBankDashboard = () => api.get('/blood-bank/dashboard');
+export const getBloodBankDonors = (params = {}) => api.get('/blood-bank/donors', { params });
+export const createBloodBankDonor = data => api.post('/blood-bank/donors', data);
+export const updateBloodBankDonor = (id, data) => api.put(`/blood-bank/donors/${id}`, data);
+
+export const getBloodBankCollections = (params = {}) => api.get('/blood-bank/collections', { params });
+export const createBloodBankCollection = data => api.post('/blood-bank/collections', data);
+
+export const getBloodBankLabTests = (params = {}) => api.get('/blood-bank/lab-tests', { params });
+export const saveBloodBankLabTest = data => api.post('/blood-bank/lab-tests', data);
+
+export const getBloodBankInventory = (params = {}) => api.get('/blood-bank/inventory', { params });
+export const prepareBloodComponents = data => api.post('/blood-bank/components', data);
+export const updateBloodBankInventoryStatus = (id, data) =>
+  api.patch(`/blood-bank/inventory/${id}/status`, data);
+
+export const getBloodBankRequests = (params = {}) => api.get('/blood-bank/requests', { params });
+export const createBloodBankRequest = data => api.post('/blood-bank/requests', data);
+export const recordBloodSampleDecision = (id, data) =>
+  api.post(`/blood-bank/requests/${id}/sample-decision`, data);
+
+export const getBloodBankCrossmatches = (params = {}) => api.get('/blood-bank/crossmatches', { params });
+export const createBloodBankCrossmatch = data => api.post('/blood-bank/crossmatches', data);
+
+export const getBloodBankIssues = (params = {}) => api.get('/blood-bank/issues', { params });
+export const createBloodBankIssue = data => api.post('/blood-bank/issues', data);
+
+export const getBloodBankTransfusions = (params = {}) => api.get('/blood-bank/transfusions', { params });
+export const saveBloodBankTransfusion = data => api.post('/blood-bank/transfusions', data);
+
+export const getBloodBankReturns = (params = {}) => api.get('/blood-bank/returns', { params });
+export const createBloodBankReturn = data => api.post('/blood-bank/returns', data);
+

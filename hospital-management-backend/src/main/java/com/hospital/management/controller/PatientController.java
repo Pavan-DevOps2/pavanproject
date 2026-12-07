@@ -29,19 +29,19 @@ public class PatientController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('OP_REG', 'OP_VIEW', 'IP_ADMIT', 'IP_VIEW', 'BILLING_OP', 'BILLING_IP', 'LAB_WORKBENCH', 'LAB_VERIFY', 'OP_REPORTS', 'IP_REPORTS', 'BILLING_REPORTS', 'LAB_REPORTS', 'BULK_OPERATIONS')")
+    @PreAuthorize("hasAnyAuthority('OP_REG', 'OP_VIEW', 'IP_ADMIT', 'IP_VIEW', 'BILLING_OP', 'BILLING_IP', 'LAB_WORKBENCH', 'LAB_VERIFY', 'OP_REPORTS', 'IP_REPORTS', 'BILLING_REPORTS', 'LAB_REPORTS', 'BULK_OPERATIONS', 'BB_VIEW', 'BB_DONOR_COLLECTION', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE')")
     public List<PatientResponse> all() {
         return service.all();
     }
 
     @GetMapping("/search")
-    @PreAuthorize("hasAnyAuthority('OP_REG', 'OP_VIEW', 'IP_ADMIT', 'IP_VIEW', 'BILLING_OP', 'BILLING_IP', 'LAB_WORKBENCH', 'LAB_VERIFY', 'OP_REPORTS', 'IP_REPORTS', 'BILLING_REPORTS', 'LAB_REPORTS', 'BULK_OPERATIONS')")
+    @PreAuthorize("hasAnyAuthority('OP_REG', 'OP_VIEW', 'IP_ADMIT', 'IP_VIEW', 'BILLING_OP', 'BILLING_IP', 'LAB_WORKBENCH', 'LAB_VERIFY', 'OP_REPORTS', 'IP_REPORTS', 'BILLING_REPORTS', 'LAB_REPORTS', 'BULK_OPERATIONS', 'BB_VIEW', 'BB_DONOR_COLLECTION', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE')")
     public List<PatientResponse> search(@RequestParam(defaultValue = "") String query) {
         return service.search(query);
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('OP_REG', 'OP_VIEW', 'IP_ADMIT', 'IP_VIEW', 'BILLING_OP', 'BILLING_IP', 'LAB_WORKBENCH', 'LAB_VERIFY', 'OP_REPORTS', 'IP_REPORTS', 'BILLING_REPORTS', 'LAB_REPORTS', 'BULK_OPERATIONS')")
+    @PreAuthorize("hasAnyAuthority('OP_REG', 'OP_VIEW', 'IP_ADMIT', 'IP_VIEW', 'BILLING_OP', 'BILLING_IP', 'LAB_WORKBENCH', 'LAB_VERIFY', 'OP_REPORTS', 'IP_REPORTS', 'BILLING_REPORTS', 'LAB_REPORTS', 'BULK_OPERATIONS', 'BB_VIEW', 'BB_DONOR_COLLECTION', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE')")
     public PatientResponse getById(@PathVariable Long id) {
         return service.getById(id);
     }

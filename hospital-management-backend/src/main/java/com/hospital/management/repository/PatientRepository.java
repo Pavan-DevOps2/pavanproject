@@ -13,6 +13,8 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
 
     boolean existsByPmrn(String pmrn);
 
+    Optional<Patient> findByPmrn(String pmrn);
+
     boolean existsByOpid(String opid);
 
     List<Patient> findAllByOrderByCreatedAtDescIdDesc();

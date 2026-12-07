@@ -78,6 +78,12 @@ public class AuthSeedService {
             new PermSeed("PHARMACY_STOCK", "PHARMACY", "Pharmacy Stock & GRN Inventory", "Receive GRN batches, monitor expiry/low stock, and perform stock adjustments"),
             new PermSeed("PHARMACY_DISPENSE", "PHARMACY", "Pharmacy OP/Walk-In Billing & IP Issues", "Create OP/Walk-in pharmacy bills, issue IP MAR medications to IP billing, process returns, and mark discharge clearance"),
             new PermSeed("PHARMACY_REPORTS", "REPORTS", "Pharmacy Sales, GST & Expiry Reports", "View pharmacy sales, GST slab summary, expiry, and low-stock reports"),
+            new PermSeed("BB_VIEW", "BLOODBANK", "Blood Bank Dashboard & Inventory", "View blood stock KPIs, component matrix, and bag inventory"),
+            new PermSeed("BB_DONOR_COLLECTION", "BLOODBANK", "Donor Registration & Blood Collection", "Register donors, record deferral screening, and collect blood units"),
+            new PermSeed("BB_LAB_COMPONENT", "BLOODBANK", "Blood Lab Testing & Components", "Record TTI screening results, separate components, and manage quarantine/discard"),
+            new PermSeed("BB_CROSSMATCH_ISSUE", "BLOODBANK", "Blood Requests, Crossmatch & Issue", "Raise patient blood requests, accept samples, perform crossmatch, issue bags, and process returns"),
+            new PermSeed("BB_TRANSFUSION_NURSE", "BLOODBANK", "Bedside Transfusion Monitoring", "Record baseline/during/end transfusion vitals and adverse reactions"),
+            new PermSeed("BB_REPORTS", "REPORTS", "Blood Bank Reports & Registers", "View and export blood stock, TTI, crossmatch/issue, reaction, and discard reports"),
             new PermSeed("REPORT_PATIENT_SOURCE", "REPORTS", "Patient List Source", "Filter Actual vs System patient source across all reports"),
             new PermSeed("ADMIN_MASTER", "ADMIN", "Hospital Setup Masters", "Manage OP specializations, IP wards/beds, address masters"),
             new PermSeed("ADMIN_USERS", "ADMIN", "User & Role Security Management", "Create staff users, manage roles/permissions, view login audits")
@@ -136,26 +142,32 @@ public class AuthSeedService {
             new RoleSeed(
                 "PATHOLOGIST",
                 "Consultant Pathologist",
-                "Full central lab access including result verification and master setup",
-                Set.of("LAB_WORKBENCH", "LAB_VERIFY", "LAB_MASTERS", "LAB_REPORTS")
+                "Full central lab access including result verification, master setup, and blood bank verification",
+                Set.of("LAB_WORKBENCH", "LAB_VERIFY", "LAB_MASTERS", "LAB_REPORTS", "BB_VIEW", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_REPORTS")
             ),
             new RoleSeed(
                 "DOCTOR",
                 "Consultant Doctor",
-                "View clinical registrations, admissions, daily rounds, discharge summaries, lab reports, and analytics",
-                Set.of("OP_VIEW", "OP_REPORTS", "IP_VIEW", "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES", "NURSING_VIEW", "IP_REPORTS", "LAB_REPORTS", "BILLING_REPORTS")
+                "View clinical registrations, admissions, daily rounds, discharge summaries, lab reports, blood requests, and analytics",
+                Set.of("OP_VIEW", "OP_REPORTS", "IP_VIEW", "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES", "NURSING_VIEW", "IP_REPORTS", "LAB_REPORTS", "BILLING_REPORTS", "BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS")
             ),
             new RoleSeed(
                 "NURSE",
                 "Staff Nurse",
-                "Nursing Station dashboard, care plans & tasks, MAR, vitals monitoring, diet sheets, and shift handovers",
-                Set.of("NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS", "IP_VIEW", "IP_DIET_SERVICES", "OP_VIEW")
+                "Nursing Station dashboard, care plans & tasks, MAR, vitals monitoring, blood transfusion monitoring, diet sheets, and shift handovers",
+                Set.of("NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS", "IP_VIEW", "IP_DIET_SERVICES", "OP_VIEW", "BB_VIEW", "BB_TRANSFUSION_NURSE", "BB_CROSSMATCH_ISSUE")
             ),
             new RoleSeed(
                 "PHARMACIST",
                 "Pharmacist",
                 "Central Pharmacy masters, GRN stock inventory, OP/Walk-in dispensing, IP MAR issues, returns, and reports",
                 Set.of("PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS", "OP_VIEW", "IP_VIEW")
+            ),
+            new RoleSeed(
+                "BLOOD_BANK_TECH",
+                "Blood Bank Officer & Technician",
+                "Full Blood Bank operations: donors, collection, TTI lab screening, components, inventory, crossmatch, issue, returns, and reports",
+                Set.of("BB_VIEW", "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS", "OP_VIEW", "IP_VIEW")
             )
         );
 
@@ -179,26 +191,31 @@ public class AuthSeedService {
             map.put(seed.code(), role);
         }
 
-        AppRole existingAdmin = map.get("ADMIN");
-        if (existingAdmin != null) {
-            List<String> syncCodes = List.of(
-                "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES",
-                "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
-                "PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS"
-            );
-            boolean changed = false;
-            for (String code : syncCodes) {
-                AppPermission perm = perms.get(code);
-                if (perm != null && existingAdmin.getPermissions().stream().noneMatch(p -> code.equalsIgnoreCase(p.getCode()))) {
-                    existingAdmin.getPermissions().add(perm);
-                    changed = true;
-                }
-            }
-            if (changed) {
-                roleRepository.save(existingAdmin);
+        syncRolePermissions(map.get("ADMIN"), perms, List.of(
+            "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES",
+            "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
+            "PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS",
+            "BB_VIEW", "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS"
+        ));
+        syncRolePermissions(map.get("PATHOLOGIST"), perms, List.of("BB_VIEW", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_REPORTS"));
+        syncRolePermissions(map.get("DOCTOR"), perms, List.of("BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS"));
+        syncRolePermissions(map.get("NURSE"), perms, List.of("BB_VIEW", "BB_TRANSFUSION_NURSE", "BB_CROSSMATCH_ISSUE"));
+        return map;
+    }
+
+    private void syncRolePermissions(AppRole role, Map<String, AppPermission> perms, List<String> syncCodes) {
+        if (role == null) return;
+        boolean changed = false;
+        for (String code : syncCodes) {
+            AppPermission perm = perms.get(code);
+            if (perm != null && role.getPermissions().stream().noneMatch(p -> code.equalsIgnoreCase(p.getCode()))) {
+                role.getPermissions().add(perm);
+                changed = true;
             }
         }
-        return map;
+        if (changed) {
+            roleRepository.save(role);
+        }
     }
 
     private void seedUsers(Map<String, AppRole> roles) {
@@ -215,7 +232,8 @@ public class AuthSeedService {
             new UserSeed("EMP-006", "pathologist", "Patho@123", "Dr. Meera Pathologist", "Consultant Pathologist", "Central Laboratory", "PATHOLOGIST"),
             new UserSeed("EMP-007", "doctor", "Doctor@123", "Dr. Arjun Consultant", "Consultant Physician", "General Medicine", "DOCTOR"),
             new UserSeed("EMP-008", "nurse", "Nurse@123", "Priya Staff Nurse", "Senior Nursing Officer", "Nursing Station", "NURSE"),
-            new UserSeed("EMP-009", "pharmacist", "Pharmacist@123", "Kavya Pharmacist", "Chief Pharmacist", "Central Pharmacy", "PHARMACIST")
+            new UserSeed("EMP-009", "pharmacist", "Pharmacist@123", "Kavya Pharmacist", "Chief Pharmacist", "Central Pharmacy", "PHARMACIST"),
+            new UserSeed("EMP-010", "bloodbank", "Blood@123", "Karthik Blood Bank Officer", "Blood Bank Officer", "Blood Bank", "BLOOD_BANK_TECH")
         );
 
         for (UserSeed seed : seeds) {
