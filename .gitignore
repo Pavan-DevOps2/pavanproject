@@ -1,3 +1,8 @@
 **/target/
 # Node modules
 **/node_modules/
+# Frontend production build output
+**/dist/
+# Root SQL database backup dumps (keep schema scripts under src/main/resources/db/)
+/*_backup.sql
+*.dump
