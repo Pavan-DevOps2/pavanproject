@@ -6,9 +6,17 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "op_consultations", uniqueConstraints = {
-    @UniqueConstraint(name = "uk_consultation_opid", columnNames = "opid")
-})
+@Table(
+    name = "op_consultations",
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_consultation_opid", columnNames = "opid")
+    },
+    indexes = {
+        @Index(name = "idx_consult_patient_created", columnList = "patient_id, createdAt, id"),
+        @Index(name = "idx_consult_reg_date_source", columnList = "registrationDate, dataSource, registrationType"),
+        @Index(name = "idx_consult_created", columnList = "createdAt, id")
+    }
+)
 public class OpConsultation {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

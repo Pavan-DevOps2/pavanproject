@@ -18,9 +18,11 @@ import com.hospital.management.repository.IpWardRepository;
 import com.hospital.management.repository.OpConsultationRepository;
 import com.hospital.management.repository.PatientRepository;
 import com.hospital.management.repository.WardBedRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +48,7 @@ public class IpAdmissionService {
     private final IpBedTransferRepository transferRepository;
     private final OpConsultationRepository consultationRepository;
     private final PatientRepository patientRepository;
+    private final IdSequenceService sequenceService;
 
     public IpAdmissionService(
         IpAdmissionRepository admissionRepository,
@@ -55,30 +58,54 @@ public class IpAdmissionService {
         OpConsultationRepository consultationRepository,
         PatientRepository patientRepository
     ) {
+        this(
+            admissionRepository,
+            wardBedRepository,
+            wardRepository,
+            transferRepository,
+            consultationRepository,
+            patientRepository,
+            null
+        );
+    }
+
+    @Autowired
+    public IpAdmissionService(
+        IpAdmissionRepository admissionRepository,
+        WardBedRepository wardBedRepository,
+        IpWardRepository wardRepository,
+        IpBedTransferRepository transferRepository,
+        OpConsultationRepository consultationRepository,
+        PatientRepository patientRepository,
+        IdSequenceService sequenceService
+    ) {
         this.admissionRepository = admissionRepository;
         this.wardBedRepository = wardBedRepository;
         this.wardRepository = wardRepository;
         this.transferRepository = transferRepository;
         this.consultationRepository = consultationRepository;
         this.patientRepository = patientRepository;
+        this.sequenceService = sequenceService;
     }
 
     @Transactional(readOnly = true)
     public List<OpLookupResponse> lookupOp(String query) {
         String q = query == null ? "" : query.trim();
-        return consultationRepository.searchForIpLookup(q).stream()
+        return consultationRepository.searchForIpLookup(q, PageRequest.of(0, 50)).stream()
             .map(OpLookupResponse::from)
             .toList();
     }
 
     @Transactional
-    public synchronized IpAdmissionResponse admit(IpAdmissionRequest r) {
-        OpConsultation opVisit = consultationRepository.searchForIpLookup(r.opid().trim()).stream()
-            .filter(c -> c.getOpid().equalsIgnoreCase(r.opid().trim()))
-            .findFirst()
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "OP consultation not found for OPID: " + r.opid()
-            ));
+    public IpAdmissionResponse admit(IpAdmissionRequest r) {
+        String requestedOpid = r.opid().trim();
+        OpConsultation opVisit = consultationRepository.findByOpid(requestedOpid)
+            .orElseGet(() -> consultationRepository.searchForIpLookup(requestedOpid, PageRequest.of(0, 20)).stream()
+                .filter(c -> c.getOpid().equalsIgnoreCase(requestedOpid))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "OP consultation not found for OPID: " + r.opid()
+                )));
 
         Patient patient = opVisit.getPatient();
         if (!patient.getPmrn().equalsIgnoreCase(r.pmrn().trim())) {
@@ -419,15 +446,26 @@ public class IpAdmissionService {
         });
     }
 
-    public synchronized String generateNextIpid(LocalDate date) {
+    public String generateNextIpid(LocalDate date) {
         String prefix = "IP-" + date.format(DATE);
-        long serial = extractSuffix(admissionRepository.findMaxIpidByPrefix(prefix), prefix) + 1;
-        String candidate = prefix + String.format("%04d", serial);
-        while (admissionRepository.existsByIpid(candidate)) {
-            serial++;
-            candidate = prefix + String.format("%04d", serial);
+        if (sequenceService != null) {
+            long serial = sequenceService.nextSequence("IPID:" + prefix, () -> extractSuffix(admissionRepository.findMaxIpidByPrefix(prefix), prefix));
+            String candidate = prefix + String.format("%04d", serial);
+            while (admissionRepository.existsByIpid(candidate)) {
+                serial = sequenceService.nextSequence("IPID:" + prefix, () -> 0L);
+                candidate = prefix + String.format("%04d", serial);
+            }
+            return candidate;
         }
-        return candidate;
+        synchronized (this) {
+            long serial = extractSuffix(admissionRepository.findMaxIpidByPrefix(prefix), prefix) + 1;
+            String candidate = prefix + String.format("%04d", serial);
+            while (admissionRepository.existsByIpid(candidate)) {
+                serial++;
+                candidate = prefix + String.format("%04d", serial);
+            }
+            return candidate;
+        }
     }
 
     private long extractSuffix(Optional<String> maxCode, String prefix) {
