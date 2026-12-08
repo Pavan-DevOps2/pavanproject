@@ -246,7 +246,7 @@ export default function IpDailyRoundsScreen() {
                 setFilterIpid(nextIpid);
                 loadData(nextIpid);
               }}
-              placeholder="Filter history by Name, IPID, or Bed..."
+              placeholder="Enter min 3 characters to filter history by Name, IPID, or Bed..."
             />
           </div>
         </div>

@@ -21,6 +21,7 @@ import {
   registerOldConsultation,
   searchPatients
 } from './api';
+import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import {
   buildDoctorsMap,
   caseTypes,
@@ -336,10 +337,19 @@ export default function OldRegistration({
         {notice && <div className="notice">{notice}</div>}
 
         <form className="searchbar" onSubmit={handleSearch}>
-          <input
+          <AsyncPatientSearchInput
             value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Enter Patient Name, PMRN, or OPID"
+            onChange={setQuery}
+            fetchResults={q => searchPatients(q).then(r => r.data || [])}
+            getOptionKey={p => p.id}
+            renderPrimary={p => `${formatPatientName(p)} (${p.pmrn})`}
+            renderSecondary={p => {
+              const latest = getLatestConsultation(p);
+              return `OPID: ${latest?.opid || p.opid || '-'} · Dr. ${latest?.doctor || p.doctor || '-'} · ${p.mobileNumber || '-'}`;
+            }}
+            onSelect={p => selectPatient(p)}
+            placeholder="Enter min 3 characters (Patient Name, PMRN, OPID, or Mobile)..."
+            emptyText="No matching patients found."
           />
           <button className="btn primary" disabled={searching}>
             <Search size={16} /> {searching ? 'Searching...' : 'Search'}

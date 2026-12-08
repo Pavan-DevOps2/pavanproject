@@ -891,7 +891,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
                     options={investigationOptions}
                     value={filters.investigation}
                     clearOnSelect={false}
-                    placeholder="Search test or service..."
+                    placeholder="Enter min 3 characters to search test or service..."
                     getOptionKey={item => item.key}
                     getSearchText={item => `${item.name} ${item.code} ${item.categoryName} ${item.labDepartmentName}`}
                     renderPrimary={item => `${item.name} (${item.code})`}

@@ -305,7 +305,7 @@ export default function NursingVitalsScreen({ wardName, preselectedIpid = '' }) 
                 patients={admitted}
                 selectedIpid={filterIpid}
                 onSelect={p => setFilterIpid(p ? p.ipid : '')}
-                placeholder="Filter flowsheet by Name, IPID, or Bed..."
+                placeholder="Enter min 3 characters to filter flowsheet by Name, IPID, or Bed..."
               />
             </div>
           </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BedDouble,
   Layers,
@@ -9,6 +9,7 @@ import {
   Users
 } from 'lucide-react';
 import { generateBulkIpAdmissions, getBulkIpSummary } from './api';
+import SpecializationSelector, { usePersistedSpecializations } from './SpecializationSelector';
 import {
   extractErrorMessage,
   formatDateTimePayload,
@@ -78,8 +79,20 @@ export default function BulkIpRegistrationScreen() {
   };
 
   const deptRows = summary.departments || [];
-  const totalMale = deptRows.reduce((s, d) => s + (counts[d.department]?.maleCount || 0), 0);
-  const totalFemale = deptRows.reduce((s, d) => s + (counts[d.department]?.femaleCount || 0), 0);
+  const allDeptNames = useMemo(() => deptRows.map(d => d.department), [deptRows]);
+  const {
+    hasSavedSelection,
+    selectedSet,
+    toggleSpec,
+    selectAll,
+    clearAll
+  } = usePersistedSpecializations(allDeptNames, 'hms_bulk_ip_selected_specializations');
+  const visibleDeptRows = useMemo(
+    () => deptRows.filter(d => selectedSet.has(d.department)),
+    [deptRows, selectedSet]
+  );
+  const totalMale = visibleDeptRows.reduce((s, d) => s + (counts[d.department]?.maleCount || 0), 0);
+  const totalFemale = visibleDeptRows.reduce((s, d) => s + (counts[d.department]?.femaleCount || 0), 0);
   const grandTotal = totalMale + totalFemale;
 
   const resetCounts = () => {
@@ -116,7 +129,7 @@ export default function BulkIpRegistrationScreen() {
     try {
       const payload = {
         admitDateTime: formatDateTimePayload(admitDateTime),
-        items: deptRows.map(d => ({
+        items: visibleDeptRows.map(d => ({
           department: d.department,
           maleCount: counts[d.department]?.maleCount || 0,
           femaleCount: counts[d.department]?.femaleCount || 0
@@ -231,6 +244,15 @@ export default function BulkIpRegistrationScreen() {
                 onChange={e => handleAdmitDateTimeChange(e.target.value)}
               />
             </div>
+            <SpecializationSelector
+              names={allDeptNames}
+              selectedSet={selectedSet}
+              hasSavedSelection={hasSavedSelection}
+              onToggle={toggleSpec}
+              onSelectAll={selectAll}
+              onClearAll={clearAll}
+              inGrid
+            />
           </div>
           <div className="table-wrap">
             <table className="bulk-matrix">
@@ -244,7 +266,14 @@ export default function BulkIpRegistrationScreen() {
                 </tr>
               </thead>
               <tbody>
-                {deptRows.map(d => {
+                {visibleDeptRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="empty">
+                      No specialization selected. Click required departments above to enter counts.
+                    </td>
+                  </tr>
+                ) : (
+                visibleDeptRows.map(d => {
                   const row = counts[d.department] || { maleCount: 0, femaleCount: 0 };
                   const rowTotal = row.maleCount + row.femaleCount;
                   return (
@@ -286,7 +315,7 @@ export default function BulkIpRegistrationScreen() {
                       </td>
                     </tr>
                   );
-                })}
+                }))}
               </tbody>
               <tfoot>
                 <tr className="matrix-total-row">

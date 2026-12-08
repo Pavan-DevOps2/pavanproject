@@ -182,7 +182,7 @@ export default function IpTransferScreen({ preselectedIpid = '', onTransferred }
               patients={admittedList}
               selectedIpid={admission?.ipid || ''}
               showDepartmentFilter={false}
-              placeholder="Search admitted patient by Name or IPID..."
+              placeholder="Enter min 3 characters to search admitted patient by Name or IPID..."
               onSelect={patient => {
                 if (patient) {
                   setIpidQuery(patient.ipid);

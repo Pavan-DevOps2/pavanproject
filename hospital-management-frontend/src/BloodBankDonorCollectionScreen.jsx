@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Droplet, ExternalLink, RefreshCw, Search, UserCheck, UserPlus, X } from 'lucide-react';
 import AddressFilterInput from './AddressFilterInput';
+import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import {
   createBloodBankCollection,
   createBloodBankDonor,
@@ -306,10 +307,19 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
             </div>
 
             <form className="searchbar" onSubmit={handleSearchOpPatients}>
-              <input
+              <AsyncPatientSearchInput
                 value={opPatientQuery}
-                onChange={e => setOpPatientQuery(e.target.value)}
-                placeholder="Enter PMRN, OPID, name or mobile number"
+                onChange={setOpPatientQuery}
+                fetchResults={q => searchPatients(q).then(r => r.data || [])}
+                getOptionKey={p => p.id}
+                renderPrimary={p => `${formatPatientName(p)} (${p.pmrn})`}
+                renderSecondary={p => {
+                  const latest = getLatestConsultation(p);
+                  return `OPID: ${latest?.opid || p.opid || '-'} · ${p.mobileNumber || '-'} · ${formatRecordAddress(p)}`;
+                }}
+                onSelect={p => applyOpPatientToDonor(p)}
+                placeholder="Enter min 3 characters (PMRN, OPID, name, or mobile)..."
+                emptyText="No matching OP patients found."
               />
               <button type="submit" className="btn primary" disabled={opSearching}>
                 <Search size={16} /> {opSearching ? 'Searching...' : 'Search'}
@@ -650,7 +660,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                 savedAddresses={savedAddresses}
                 placeholder={
                   savedAddresses.length > 0
-                    ? 'Search & select by locality, village, mandal, district, or pin...'
+                    ? 'Enter min 3 characters to search by locality, village, mandal, district, or pin...'
                     : 'Enter residential address'
                 }
               />

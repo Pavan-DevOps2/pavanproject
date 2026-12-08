@@ -227,7 +227,7 @@ export default function PharmacyIpIssueScreen() {
             patients={admissions}
             selectedIpid={selectedIpid}
             onSelect={handleSelectIp}
-            placeholder="Browse or search admitted IP patient by Name / IPID / Bed..."
+            placeholder="Enter min 3 characters to search admitted IP patient by Name / IPID / Bed..."
           />
         </div>
       </div>
@@ -384,9 +384,8 @@ export default function PharmacyIpIssueScreen() {
                   renderSecondary={m =>
                     `${m.genericName || '-'} · FEFO Stock: ${m.totalAvailableQty} ${m.unitName} · Rate: ₹${formatMoney(m.defaultSaleRate)}`
                   }
-                  placeholder="Search medicine by name, generic, or code to issue..."
+                  placeholder="Enter min 3 characters to search medicine by name, generic, or code..."
                   emptyText="No matching medicines found."
-                  maxItems={20}
                   clearOnSelect
                 />
               </div>

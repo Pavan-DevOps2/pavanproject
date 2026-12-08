@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { measureSuggestionListMaxHeight } from './SuggestionSelectInput';
 
 export default function AddressFilterInput({
   value,
@@ -6,33 +7,45 @@ export default function AddressFilterInput({
   onSelect,
   onEnter,
   savedAddresses = [],
-  placeholder = 'Search by locality, village, mandal, district, or pin...'
+  placeholder = 'Enter min 3 characters to search by locality, village, mandal, district, or pin...'
 }) {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [listMaxHeight, setListMaxHeight] = useState('min(530px, 75vh)');
   const listRef = useRef(null);
 
+  const trimmedQuery = (value || '').trim().toLowerCase();
+  const hasMinQuery = trimmedQuery.length >= 3;
+
   const filteredSuggestions = useMemo(() => {
-    const q = (value || '').trim().toLowerCase();
+    if (!hasMinQuery) return [];
     return savedAddresses.filter(a => {
-      if (!q) return true;
       const haystack = [a.locality, a.village, a.mandal, a.district, a.state, a.country, a.pin]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
-      return haystack.includes(q);
+      return haystack.includes(trimmedQuery);
     });
-  }, [savedAddresses, value]);
+  }, [savedAddresses, trimmedQuery, hasMinQuery]);
 
-  const visibleSuggestions = filteredSuggestions.slice(0, 12);
+  const visibleSuggestions = filteredSuggestions;
+
+  useLayoutEffect(() => {
+    if (!showSuggestions || !hasMinQuery || !listRef.current) {
+      setListMaxHeight('min(530px, 75vh)');
+      return;
+    }
+    listRef.current.scrollTop = 0;
+    setListMaxHeight(measureSuggestionListMaxHeight(listRef.current, visibleSuggestions.length));
+  }, [showSuggestions, hasMinQuery, visibleSuggestions.length, trimmedQuery]);
 
   useEffect(() => {
-    if (!showSuggestions || !listRef.current) return;
+    if (!showSuggestions || !hasMinQuery || !listRef.current) return;
     const el = listRef.current.children?.[activeIndex];
     if (el && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ block: 'nearest' });
     }
-  }, [activeIndex, showSuggestions]);
+  }, [activeIndex, showSuggestions, hasMinQuery]);
 
   const handleSelect = chosen => {
     const selectedText =
@@ -96,8 +109,12 @@ export default function AddressFilterInput({
         }}
         placeholder={placeholder}
       />
-      {showSuggestions && savedAddresses.length > 0 && (
-        <div className="suggestions-list" ref={listRef}>
+      {showSuggestions && hasMinQuery && savedAddresses.length > 0 && (
+        <div
+          className="suggestions-list"
+          ref={listRef}
+          style={{ maxHeight: listMaxHeight, overflowY: 'auto' }}
+        >
           {visibleSuggestions.length > 0 ? (
             visibleSuggestions.map((a, idx) => (
               <button

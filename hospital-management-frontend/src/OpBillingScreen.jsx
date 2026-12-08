@@ -19,6 +19,7 @@ import {
 } from './api';
 import { useAuth } from './AuthContext';
 import PaginationBar from './PaginationBar';
+import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportBillingReceiptPdf } from './pdfReportUtils';
 import { extractErrorMessage, formatMoney } from './opUtils';
@@ -263,10 +264,24 @@ export default function OpBillingScreen() {
         {notice && <div className={`notice ${isSuccess ? 'success' : ''}`}>{notice}</div>}
 
         <form className="searchbar" onSubmit={handleSearchPatient} style={{ marginTop: 6 }}>
-          <input
+          <AsyncPatientSearchInput
             value={lookupQuery}
-            onChange={e => setLookupQuery(e.target.value)}
-            placeholder="Search OP patient by OPID, PMRN, Name, or Mobile..."
+            onChange={setLookupQuery}
+            fetchResults={q => lookupOpForIp(q).then(r => r.data || [])}
+            getOptionKey={v => v.opid}
+            renderPrimary={v =>
+              `${[v.title, v.firstName, v.middleName, v.lastName].filter(Boolean).join(' ')} (${v.opid})`
+            }
+            renderSecondary={v =>
+              `PMRN: ${v.pmrn || '-'} · ${v.specialization || '-'} · Dr. ${v.doctor || '-'} · ${v.mobileNumber || '-'}`
+            }
+            onSelect={v => {
+              setLookupQuery(v.opid || '');
+              setSelectedVisit(v);
+              setLookupResults([]);
+            }}
+            placeholder="Enter min 3 characters (OPID, PMRN, Name, or Mobile)..."
+            emptyText="No matching OP patients found."
           />
           <button type="submit" className="btn primary">
             <Search size={15} /> Find OP Visit
@@ -354,7 +369,7 @@ export default function OpBillingScreen() {
             getSearchText={s => `${s.code} ${s.name} ${s.categoryName || ''} ${s.labTestCode || ''}`}
             renderPrimary={s => `${s.code} — ${s.name}`}
             renderSecondary={s => `${s.categoryName} · OP Rate: ₹${formatMoney(s.opRate)}`}
-            placeholder="Search service or lab investigation to add (e.g. CBC, LFT, ECG, Dressing)..."
+            placeholder="Enter min 3 characters to search service or lab investigation (e.g. CBC, LFT, ECG)..."
             emptyText="No matching service or investigation found."
             clearOnSelect
           />

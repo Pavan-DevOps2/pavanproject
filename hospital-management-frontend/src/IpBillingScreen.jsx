@@ -20,6 +20,7 @@ import {
   searchIpAdmissions
 } from './api';
 import { useAuth } from './AuthContext';
+import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportBillingReceiptPdf } from './pdfReportUtils';
 import { extractErrorMessage, formatMoney, scrollElementIntoView } from './opUtils';
@@ -284,10 +285,21 @@ export default function IpBillingScreen() {
             loadAdmissions(query);
           }}
         >
-          <input
+          <AsyncPatientSearchInput
             value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Search by IPID, PMRN, Patient Name, or Mobile..."
+            onChange={setQuery}
+            fetchResults={q => searchIpAdmissions(q, 'ALL').then(r => r.data || [])}
+            getOptionKey={a => a.id || a.ipid}
+            renderPrimary={a => `${a.patientName} (${a.ipid})`}
+            renderSecondary={a =>
+              `PMRN: ${a.pmrn || '-'} · ${a.wardName || '-'} / Bed ${a.bedNumber || '-'} · ${a.status || '-'} · Dr. ${a.doctor || '-'}`
+            }
+            onSelect={a => {
+              setQuery(a.ipid || a.patientName || '');
+              openLedger(a.id);
+            }}
+            placeholder="Enter min 3 characters (IPID, PMRN, Patient Name, or Mobile)..."
+            emptyText="No matching IP admissions found."
           />
           <button type="submit" className="btn primary">
             <Search size={15} /> Find Admission
@@ -430,7 +442,7 @@ export default function IpBillingScreen() {
                     renderSecondary={s =>
                       `${s.categoryName} · Ward Rate: ₹${formatMoney(resolveRateByWard(s, ledger.wardName, ledger.bedType))}`
                     }
-                    placeholder="Search service or lab investigation to charge (e.g. Bed, CBC, ECG)..."
+                    placeholder="Enter min 3 characters to search service or lab investigation (e.g. Bed, CBC, ECG)..."
                     emptyText="No matching tariff service found."
                     clearOnSelect={false}
                   />

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Layers,
@@ -9,6 +9,7 @@ import {
   Users
 } from 'lucide-react';
 import { generateBulkPatients, getBulkPoolSummary, getOpDepartments } from './api';
+import SpecializationSelector, { usePersistedSpecializations } from './SpecializationSelector';
 import {
   extractErrorMessage,
   formatAgeDisplay,
@@ -37,6 +38,19 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [result, setResult] = useState(null);
+
+  const allSpecNames = useMemo(() => departments.map(d => d.name), [departments]);
+  const {
+    hasSavedSelection,
+    selectedSet,
+    toggleSpec,
+    selectAll,
+    clearAll
+  } = usePersistedSpecializations(allSpecNames, 'hms_bulk_op_selected_specializations');
+  const visibleDepartments = useMemo(
+    () => departments.filter(d => selectedSet.has(d.name)),
+    [departments, selectedSet]
+  );
 
   const selectedRegDate = registrationDateTime ? registrationDateTime.slice(0, 10) : '';
 
@@ -96,10 +110,10 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
     }));
   };
 
-  const totalNewMale = departments.reduce((s, d) => s + (counts[d.name]?.newMaleCount || 0), 0);
-  const totalNewFemale = departments.reduce((s, d) => s + (counts[d.name]?.newFemaleCount || 0), 0);
-  const totalOldMale = departments.reduce((s, d) => s + (counts[d.name]?.oldMaleCount || 0), 0);
-  const totalOldFemale = departments.reduce((s, d) => s + (counts[d.name]?.oldFemaleCount || 0), 0);
+  const totalNewMale = visibleDepartments.reduce((s, d) => s + (counts[d.name]?.newMaleCount || 0), 0);
+  const totalNewFemale = visibleDepartments.reduce((s, d) => s + (counts[d.name]?.newFemaleCount || 0), 0);
+  const totalOldMale = visibleDepartments.reduce((s, d) => s + (counts[d.name]?.oldMaleCount || 0), 0);
+  const totalOldFemale = visibleDepartments.reduce((s, d) => s + (counts[d.name]?.oldFemaleCount || 0), 0);
   const grandTotal = totalNewMale + totalNewFemale + totalOldMale + totalOldFemale;
 
   const handleClear = () => {
@@ -128,7 +142,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
     try {
       const payload = {
         registrationDateTime: formatDateTimePayload(registrationDateTime),
-        items: departments.map(d => ({
+        items: visibleDepartments.map(d => ({
           specialization: d.name,
           newMaleCount: counts[d.name]?.newMaleCount || 0,
           newFemaleCount: counts[d.name]?.newFemaleCount || 0,
@@ -209,6 +223,15 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
                 onChange={e => handleRegistrationDateTimeChange(e.target.value)}
               />
             </div>
+            <SpecializationSelector
+              names={allSpecNames}
+              selectedSet={selectedSet}
+              hasSavedSelection={hasSavedSelection}
+              onToggle={toggleSpec}
+              onSelectAll={selectAll}
+              onClearAll={clearAll}
+              inGrid
+            />
           </div>
           <div className="table-wrap">
             <table className="bulk-matrix">
@@ -223,7 +246,14 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
                 </tr>
               </thead>
               <tbody>
-                {departments.map(dept => {
+                {visibleDepartments.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="empty">
+                      No specialization selected. Click required departments above to enter counts.
+                    </td>
+                  </tr>
+                ) : (
+                visibleDepartments.map(dept => {
                   const spec = dept.name;
                   const row = counts[spec] || {
                     newMaleCount: 0,
@@ -286,7 +316,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
                       </td>
                     </tr>
                   );
-                })}
+                }))}
               </tbody>
               <tfoot>
                 <tr className="matrix-total-row">

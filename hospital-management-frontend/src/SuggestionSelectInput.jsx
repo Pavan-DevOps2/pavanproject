@@ -1,4 +1,23 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+
+const DEFAULT_MAX_SUGGESTIONS_VISIBLE = 10;
+
+export function getSuggestionListFallbackMaxHeight(visibleCount = DEFAULT_MAX_SUGGESTIONS_VISIBLE) {
+  return `min(${visibleCount * 53}px, 75vh)`;
+}
+
+export function measureSuggestionListMaxHeight(listEl, itemCount, visibleCount = DEFAULT_MAX_SUGGESTIONS_VISIBLE) {
+  const fallback = getSuggestionListFallbackMaxHeight(visibleCount);
+  if (!listEl || itemCount <= visibleCount) {
+    return fallback;
+  }
+  const targetItem = listEl.children?.[visibleCount - 1];
+  if (!targetItem) {
+    return fallback;
+  }
+  const height = targetItem.offsetTop + targetItem.offsetHeight;
+  return height > 0 ? `min(${height}px, 75vh)` : fallback;
+}
 
 export default function SuggestionSelectInput({
   options = [],
@@ -9,30 +28,49 @@ export default function SuggestionSelectInput({
   getSearchText = item => JSON.stringify(item),
   renderPrimary,
   renderSecondary,
-  placeholder = 'Search to see suggestions...',
+  placeholder = 'Enter min 3 characters to search...',
   emptyText = 'No matching items found.',
-  maxItems = 12,
-  clearOnSelect = true
+  minChars = 3,
+  visibleCount = DEFAULT_MAX_SUGGESTIONS_VISIBLE,
+  filterLocally = true,
+  loading = false,
+  loadingText = 'Searching...',
+  clearOnSelect = true,
+  onUserChange
 }) {
+  const fallbackMaxHeight = getSuggestionListFallbackMaxHeight(visibleCount);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [listMaxHeight, setListMaxHeight] = useState(fallbackMaxHeight);
   const listRef = useRef(null);
 
-  const filtered = useMemo(() => {
-    const q = (value || '').trim().toLowerCase();
-    if (!q) return options;
-    return options.filter(item => getSearchText(item).toLowerCase().includes(q));
-  }, [options, value, getSearchText]);
+  const trimmedQuery = (value || '').trim().toLowerCase();
+  const hasMinQuery = trimmedQuery.length >= minChars;
 
-  const visible = useMemo(() => filtered.slice(0, maxItems), [filtered, maxItems]);
+  const filtered = useMemo(() => {
+    if (!hasMinQuery) return [];
+    if (!filterLocally) return options;
+    return options.filter(item => getSearchText(item).toLowerCase().includes(trimmedQuery));
+  }, [options, trimmedQuery, hasMinQuery, filterLocally, getSearchText]);
+
+  const visible = filtered;
+
+  useLayoutEffect(() => {
+    if (!showSuggestions || !hasMinQuery || !listRef.current) {
+      setListMaxHeight(fallbackMaxHeight);
+      return;
+    }
+    listRef.current.scrollTop = 0;
+    setListMaxHeight(measureSuggestionListMaxHeight(listRef.current, visible.length, visibleCount));
+  }, [showSuggestions, hasMinQuery, visible.length, trimmedQuery, visibleCount, fallbackMaxHeight]);
 
   useEffect(() => {
-    if (!showSuggestions || !listRef.current) return;
+    if (!showSuggestions || !hasMinQuery || !listRef.current) return;
     const el = listRef.current.children?.[activeIndex];
     if (el && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ block: 'nearest' });
     }
-  }, [activeIndex, showSuggestions]);
+  }, [activeIndex, showSuggestions, hasMinQuery]);
 
   const choose = item => {
     if (onSelect) {
@@ -50,7 +88,7 @@ export default function SuggestionSelectInput({
       <input
         type="text"
         role="combobox"
-        aria-expanded={showSuggestions}
+        aria-expanded={showSuggestions && hasMinQuery}
         aria-autocomplete="list"
         value={value}
         onFocus={() => {
@@ -59,6 +97,7 @@ export default function SuggestionSelectInput({
         }}
         onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
         onChange={e => {
+          if (onUserChange) onUserChange(e.target.value);
           onChange(e.target.value);
           setActiveIndex(0);
           setShowSuggestions(true);
@@ -69,7 +108,7 @@ export default function SuggestionSelectInput({
             if (!showSuggestions) {
               setShowSuggestions(true);
               setActiveIndex(0);
-            } else if (visible.length > 0) {
+            } else if (hasMinQuery && visible.length > 0) {
               setActiveIndex(i => (i + 1) % visible.length);
             }
           } else if (e.key === 'ArrowUp') {
@@ -77,10 +116,10 @@ export default function SuggestionSelectInput({
             if (!showSuggestions) {
               setShowSuggestions(true);
               setActiveIndex(Math.max(0, visible.length - 1));
-            } else if (visible.length > 0) {
+            } else if (hasMinQuery && visible.length > 0) {
               setActiveIndex(i => (i - 1 + visible.length) % visible.length);
             }
-          } else if (e.key === 'Enter' && showSuggestions && visible.length > 0) {
+          } else if (e.key === 'Enter' && showSuggestions && hasMinQuery && visible.length > 0) {
             e.preventDefault();
             choose(visible[activeIndex] || visible[0]);
           } else if (e.key === 'Escape') {
@@ -89,8 +128,12 @@ export default function SuggestionSelectInput({
         }}
         placeholder={placeholder}
       />
-      {showSuggestions && (
-        <div className="suggestions-list" ref={listRef}>
+      {showSuggestions && hasMinQuery && (
+        <div
+          className="suggestions-list"
+          ref={listRef}
+          style={{ maxHeight: listMaxHeight, overflowY: 'auto' }}
+        >
           {visible.length > 0 ? (
             visible.map((item, idx) => (
               <button
@@ -108,12 +151,7 @@ export default function SuggestionSelectInput({
               </button>
             ))
           ) : (
-            <div className="suggestion-empty">{emptyText}</div>
-          )}
-          {filtered.length > visible.length && (
-            <div className="suggestion-empty" style={{ borderTop: '1px solid #f1f5f9', fontSize: 11 }}>
-              Showing {visible.length} of {filtered.length} patients — type to narrow results
-            </div>
+            <div className="suggestion-empty">{loading ? loadingText : emptyText}</div>
           )}
         </div>
       )}

@@ -288,7 +288,7 @@ export default function PharmacyStockScreen() {
                       getSearchText={m => `${m.itemCode} ${m.name} ${m.genericName || ''}`}
                       renderPrimary={m => `${m.name} (${m.itemCode})`}
                       renderSecondary={m => `${m.genericName || '-'} · Stock: ${m.totalAvailableQty} ${m.unitName}`}
-                      placeholder="Search medicine by name or code..."
+                      placeholder="Enter min 3 characters to search medicine by name or code..."
                     />
                   </div>
                   <div className="field">

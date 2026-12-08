@@ -9,9 +9,9 @@ export default function IpPatientPicker({
   showDepartmentFilter = true,
   department: controlledDept,
   onDepartmentChange,
-  placeholder = 'Click to browse or type Name / IPID / Bed...',
+  placeholder = 'Enter min 3 characters (Name / IPID / Bed)...',
   emptyText = 'No matching admitted patients.',
-  maxItems = 20,
+  visibleCount = 6,
   allowClear = true
 }) {
   const [internalDept, setInternalDept] = useState('');
@@ -99,7 +99,7 @@ export default function IpPatientPicker({
             if (onSelect) onSelect(item);
           }}
           clearOnSelect={false}
-          maxItems={maxItems}
+          visibleCount={visibleCount}
           getOptionKey={p => p.id || p.ipid}
           getSearchText={p => {
             const base = `${p.patientName || ''} ${p.ipid || ''} ${p.pmrn || ''} ${p.bedNumber || ''} ${p.wardName || ''} ${p.specialization || ''} ${p.doctor || ''} ${p.mobileNumber || ''}`;

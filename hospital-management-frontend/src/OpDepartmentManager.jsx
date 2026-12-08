@@ -21,6 +21,7 @@ import {
   updateOpDoctorSchedule
 } from './api';
 import CascadeField, { uniqueSorted } from './CascadeField';
+import PaginationBar from './PaginationBar';
 import {
   ROSTER_DAY_OPTIONS,
   WEEK_DAYS,
@@ -48,7 +49,10 @@ const emptyRosterForm = {
 };
 
 export default function OpDepartmentManager({ onChanged }) {
+  const [section, setSection] = useState('specialization');
   const [departments, setDepartments] = useState([]);
+  const [deptPage, setDeptPage] = useState(1);
+  const [deptPageSize, setDeptPageSize] = useState(20);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [customSpecMode, setCustomSpecMode] = useState(false);
@@ -57,6 +61,8 @@ export default function OpDepartmentManager({ onChanged }) {
   const [isSuccess, setIsSuccess] = useState(false);
 
   const [schedules, setSchedules] = useState([]);
+  const [rosterPage, setRosterPage] = useState(1);
+  const [rosterPageSize, setRosterPageSize] = useState(20);
   const [rosterForm, setRosterForm] = useState(emptyRosterForm);
   const [rosterCustom, setRosterCustom] = useState({ doctorName: false, unitName: false });
   const [editingRosterId, setEditingRosterId] = useState(null);
@@ -299,21 +305,88 @@ export default function OpDepartmentManager({ onChanged }) {
     return true;
   });
 
+  const deptTotalPages = Math.max(1, Math.ceil(departments.length / deptPageSize));
+  const safeDeptPage = Math.min(deptPage, deptTotalPages);
+  const pagedDepartments = departments.slice(
+    (safeDeptPage - 1) * deptPageSize,
+    safeDeptPage * deptPageSize
+  );
+
+  const rosterTotalPages = Math.max(1, Math.ceil(filteredSchedules.length / rosterPageSize));
+  const safeRosterPage = Math.min(rosterPage, rosterTotalPages);
+  const pagedSchedules = filteredSchedules.slice(
+    (safeRosterPage - 1) * rosterPageSize,
+    safeRosterPage * rosterPageSize
+  );
+
   return (
     <div className="old-reg-stack">
-      <div className="card form-card">
+      <div className="card form-card" style={{ paddingBottom: 16 }}>
         <div className="section-title">
           <div className="section-icon">
             <Building2 size={18} />
           </div>
           <div>
-            <h2>{editingId ? 'Edit Specialization' : 'Create Specialization'}</h2>
+            <h2>OP Department &amp; Doctor Roster Setup</h2>
             <p>
-              All OP specializations, assigned doctors, and age limits are stored in and loaded
-              from the <code>OP_department</code> table.
+              Manage hospital specializations in <code>OP_department</code> and configure doctor
+              unit &amp; day schedules.
             </p>
           </div>
         </div>
+
+        <div className="source-modes" style={{ marginBottom: 0 }}>
+          <button
+            type="button"
+            className={`report-mode-card ${section === 'specialization' ? 'active' : ''}`}
+            onClick={() => {
+              setSection('specialization');
+              setNotice('');
+            }}
+          >
+            <div className="report-mode-icon">
+              <Building2 size={18} />
+            </div>
+            <div>
+              <strong>1. Create Specialization</strong>
+              <small>{departments.length} specializations</small>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className={`report-mode-card ${section === 'roster' ? 'active' : ''}`}
+            onClick={() => {
+              setSection('roster');
+              setRosterNotice('');
+            }}
+          >
+            <div className="report-mode-icon">
+              <Users size={18} />
+            </div>
+            <div>
+              <strong>2. Doctor Name, Unit &amp; Day Roster</strong>
+              <small>{schedules.length} schedule entries</small>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      {section === 'specialization' && (
+        <>
+          <div className="card form-card">
+            <div className="section-title">
+              <div className="section-icon">
+                <Building2 size={18} />
+              </div>
+              <div>
+                <h2>{editingId ? 'Edit Specialization' : 'Create Specialization'}</h2>
+                <p>
+                  All OP specializations, assigned doctors, and age limits are stored in and loaded
+                  from the <code>OP_department</code> table.
+                </p>
+              </div>
+            </div>
 
         {notice && <div className={`notice ${isSuccess ? 'success' : ''}`}>{notice}</div>}
 
@@ -426,21 +499,34 @@ export default function OpDepartmentManager({ onChanged }) {
                 <th>#</th>
                 <th>Specialization</th>
                 <th>Code</th>
-                <th>Assigned Doctors</th>
+                <th style={{ minWidth: 220, maxWidth: 380, whiteSpace: 'normal' }}>
+                  Assigned Doctors
+                </th>
                 <th>Age Limit</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {departments.map((d, idx) => (
+              {pagedDepartments.map((d, idx) => (
                 <tr key={d.id}>
-                  <td>{idx + 1}</td>
+                  <td>{(safeDeptPage - 1) * deptPageSize + idx + 1}</td>
                   <td>
                     <b>{d.name}</b>
                   </td>
                   <td>{d.code || '—'}</td>
-                  <td>{(d.doctors || []).length > 0 ? d.doctors.join(', ') : '—'}</td>
+                  <td
+                    style={{
+                      minWidth: 220,
+                      maxWidth: 380,
+                      whiteSpace: 'normal',
+                      wordBreak: 'break-word',
+                      overflowWrap: 'anywhere',
+                      lineHeight: 1.45
+                    }}
+                  >
+                    {(d.doctors || []).length > 0 ? d.doctors.join(', ') : '—'}
+                  </td>
                   <td>{formatAgeRange(d) || 'No limit'}</td>
                   <td>
                     <span className={`badge ${d.active ? 'reg-new' : 'locked-badge'}`}>
@@ -475,9 +561,22 @@ export default function OpDepartmentManager({ onChanged }) {
             </tbody>
           </table>
         </div>
-      </div>
 
-      <div className="card form-card">
+        <PaginationBar
+          totalItems={departments.length}
+          currentPage={safeDeptPage}
+          pageSize={deptPageSize}
+          onPageChange={setDeptPage}
+          onPageSizeChange={setDeptPageSize}
+          pageSizeOptions={[10, 20, 50, 100]}
+        />
+      </div>
+        </>
+      )}
+
+      {section === 'roster' && (
+        <>
+          <div className="card form-card">
         <div className="section-title">
           <div className="section-icon">
             <Users size={18} />
@@ -693,7 +792,10 @@ export default function OpDepartmentManager({ onChanged }) {
             <div className="row-actions">
               <select
                 value={rosterFilterDept}
-                onChange={e => setRosterFilterDept(e.target.value)}
+                onChange={e => {
+                  setRosterFilterDept(e.target.value);
+                  setRosterPage(1);
+                }}
                 style={{ maxWidth: 200 }}
               >
                 <option value="">All Specializations</option>
@@ -703,7 +805,10 @@ export default function OpDepartmentManager({ onChanged }) {
               </select>
               <select
                 value={rosterFilterDay}
-                onChange={e => setRosterFilterDay(e.target.value)}
+                onChange={e => {
+                  setRosterFilterDay(e.target.value);
+                  setRosterPage(1);
+                }}
                 style={{ maxWidth: 160 }}
               >
                 <option value="">All Days</option>
@@ -730,9 +835,9 @@ export default function OpDepartmentManager({ onChanged }) {
               </tr>
             </thead>
             <tbody>
-              {filteredSchedules.map((s, idx) => (
+              {pagedSchedules.map((s, idx) => (
                 <tr key={s.id}>
-                  <td>{idx + 1}</td>
+                  <td>{(safeRosterPage - 1) * rosterPageSize + idx + 1}</td>
                   <td><b>{s.specialization}</b></td>
                   <td>{s.doctorName}</td>
                   <td><span className="badge source-actual">{s.unitName}</span></td>
@@ -793,7 +898,18 @@ export default function OpDepartmentManager({ onChanged }) {
             </tbody>
           </table>
         </div>
+
+        <PaginationBar
+          totalItems={filteredSchedules.length}
+          currentPage={safeRosterPage}
+          pageSize={rosterPageSize}
+          onPageChange={setRosterPage}
+          onPageSizeChange={setRosterPageSize}
+          pageSizeOptions={[10, 20, 50, 100]}
+        />
       </div>
+        </>
+      )}
     </div>
   );
 }

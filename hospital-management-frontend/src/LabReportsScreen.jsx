@@ -590,7 +590,7 @@ export default function LabReportsScreen({ scope = 'OP' }) {
                 options={labTests}
                 value={filters.investigation}
                 clearOnSelect={false}
-                placeholder="Search CBC, LFT, Culture..."
+                placeholder="Enter min 3 characters to search CBC, LFT, Culture..."
                 getOptionKey={item => item.id}
                 getSearchText={item => `${item.testName} ${item.testCode} ${item.departmentName || ''}`}
                 renderPrimary={item => `${item.testName} (${item.testCode})`}

@@ -12,6 +12,7 @@ import {
 import { useAuth } from './AuthContext';
 import DateInput from './DateInput';
 import PaginationBar from './PaginationBar';
+import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportPharmacyBillPdf } from './pdfReportUtils';
 import { extractErrorMessage, formatMoney, getTodayIso } from './opUtils';
@@ -36,7 +37,6 @@ export default function PharmacyDispenseScreen() {
   const [medicines, setMedicines] = useState([]);
 
   const [patientQuery, setPatientQuery] = useState('');
-  const [patientMatches, setPatientMatches] = useState([]);
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [doctorName, setDoctorName] = useState('');
   const [discountAmount, setDiscountAmount] = useState('0');
@@ -92,23 +92,6 @@ export default function PharmacyDispenseScreen() {
     loadMedicines();
     loadSales(0, 15);
   }, []);
-
-  useEffect(() => {
-    const q = patientQuery.trim();
-    if (q.length < 2) {
-      setPatientMatches([]);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await searchPatients(q);
-        setPatientMatches(res.data || []);
-      } catch {
-        setPatientMatches([]);
-      }
-    }, 220);
-    return () => clearTimeout(timer);
-  }, [patientQuery]);
 
   const totals = useMemo(() => {
     let gross = 0;
@@ -302,24 +285,21 @@ export default function PharmacyDispenseScreen() {
           <div className="four-col-grid">
             <div className="field span-2">
               <label>Search Registered OP Patient (PMRN / OPID / Name / Mobile) <b>*</b></label>
-              <SuggestionSelectInput
-                options={patientMatches}
+              <AsyncPatientSearchInput
                 value={patientQuery}
                 onChange={v => {
                   setPatientQuery(v);
                   if (!v) setSelectedPatient(null);
                 }}
                 onSelect={handleChooseOpPatient}
-                clearOnSelect={false}
-                getSearchText={p => `${p.pmrn} ${p.opid} ${p.firstName} ${p.lastName} ${p.mobileNumber || ''}`}
-                renderPrimary={p => `${p.title ? `${p.title} ` : ''}${p.firstName} ${p.lastName} (${p.pmrn})`}
-                renderSecondary={p => `OPID: ${p.opid} · Dr. ${p.doctor || '-'} · ${p.mobileNumber || '-'}`}
-                emptyText={
-                  patientQuery.trim().length < 2
-                    ? 'Type at least 2 characters (PMRN, OPID, Name, or Mobile)...'
-                    : 'No matching OP patients found.'
+                fetchResults={q => searchPatients(q).then(res => res.data || [])}
+                getOptionKey={p => p.id}
+                renderPrimary={p =>
+                  `${p.title ? `${p.title} ` : ''}${[p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ')} (${p.pmrn})`
                 }
-                placeholder="Type at least 2 characters to search OP patient..."
+                renderSecondary={p => `OPID: ${p.opid || '-'} · Dr. ${p.doctor || '-'} · ${p.mobileNumber || '-'}`}
+                emptyText="No matching OP patients found."
+                placeholder="Enter min 3 characters to search OP patient..."
               />
             </div>
             <div className="field">
@@ -372,9 +352,8 @@ export default function PharmacyDispenseScreen() {
               renderSecondary={m =>
                 `${m.genericName || '-'} · Usable Stock: ${m.totalAvailableQty} ${m.unitName} · Rate: ₹${formatMoney(m.defaultSaleRate)}`
               }
-              placeholder="Search medicine by name, generic, or code to add..."
+              placeholder="Enter min 3 characters to search medicine by name, generic, or code..."
               emptyText="No matching medicines found."
-              maxItems={20}
               clearOnSelect
             />
           </div>

@@ -21,6 +21,7 @@ import {
   lookupOpForIp,
   searchIpAdmissions
 } from './api';
+import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import {
   buildDoctorsMap,
   collectUnitOptions,
@@ -490,10 +491,24 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
         </div>
 
         <form className="searchbar" onSubmit={handleOpSearch}>
-          <input
+          <AsyncPatientSearchInput
             value={opQuery}
-            onChange={e => setOpQuery(e.target.value)}
-            placeholder="Enter OPID, PMRN, or Outpatient Name to fetch patient..."
+            onChange={setOpQuery}
+            fetchResults={q => lookupOpForIp(q).then(r => r.data || [])}
+            getOptionKey={op => op.opid}
+            renderPrimary={op =>
+              `${[op.title, op.firstName, op.middleName, op.lastName].filter(Boolean).join(' ')} (${op.opid})`
+            }
+            renderSecondary={op =>
+              `PMRN: ${op.pmrn || '-'} · ${op.specialization || '-'} · Dr. ${op.doctor || '-'} · ${op.mobileNumber || '-'}`
+            }
+            onSelect={op => {
+              applyOpRecord(op);
+              setOpMatches([]);
+              setNotice('');
+            }}
+            placeholder="Enter min 3 characters (OPID, PMRN, Outpatient Name, or Mobile)..."
+            emptyText="No matching OP patients found."
           />
           <button type="submit" className="btn primary">
             <Search size={16} /> Fetch OP Patient
@@ -896,10 +911,21 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
           </div>
 
           <form className="searchbar" onSubmit={runIpSearch}>
-            <input
+            <AsyncPatientSearchInput
               value={ipSearchQuery}
-              onChange={e => setIpSearchQuery(e.target.value)}
-              placeholder="Search by IPID, PMRN, OPID, or Patient Name"
+              onChange={setIpSearchQuery}
+              fetchResults={q => searchIpAdmissions(q, 'ALL').then(r => r.data || [])}
+              getOptionKey={r => r.id || r.ipid}
+              renderPrimary={r => `${r.patientName} (${r.ipid})`}
+              renderSecondary={r =>
+                `PMRN: ${r.pmrn || '-'} · ${r.wardName || '-'} / Bed ${r.bedNumber || '-'} · ${r.status || '-'} · Dr. ${r.doctor || '-'}`
+              }
+              onSelect={r => {
+                setIpSearchQuery(r.ipid || r.patientName || '');
+                setIpResults([r]);
+              }}
+              placeholder="Enter min 3 characters (IPID, PMRN, OPID, or Patient Name)..."
+              emptyText="No matching IP admissions found."
             />
             <button type="submit" className="btn primary">
               <Search size={16} /> Search

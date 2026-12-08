@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Clock,
@@ -25,6 +25,8 @@ import {
   updateBulkAutoSchedule
 } from './api';
 import { extractErrorMessage, formatAgeRange } from './opUtils';
+import PaginationBar from './PaginationBar';
+import SpecializationSelector, { usePersistedSpecializations } from './SpecializationSelector';
 
 const WEEKDAYS = [
   { key: 'MONDAY', short: 'Mon' },
@@ -49,6 +51,8 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
   const [departments, setDepartments] = useState(propDepts);
   const [schedules, setSchedules] = useState([]);
   const [logs, setLogs] = useState([]);
+  const [logPage, setLogPage] = useState(1);
+  const [logPageSize, setLogPageSize] = useState(10);
   const [selectedProgress, setSelectedProgress] = useState(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -66,6 +70,20 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
   const [enabled, setEnabled] = useState(true);
   const [activeDays, setActiveDays] = useState(DEFAULT_MON_SAT);
   const [targets, setTargets] = useState(() => buildEmptyDeptTargets(propDepts));
+
+  const allSpecNames = useMemo(() => departments.map(d => d.name), [departments]);
+  const {
+    hasSavedSelection,
+    selectedSet,
+    toggleSpec,
+    selectAll,
+    clearAll,
+    ensureSpecsIncluded
+  } = usePersistedSpecializations(allSpecNames, 'hms_auto_op_selected_specializations');
+  const visibleDepartments = useMemo(
+    () => departments.filter(d => selectedSet.has(d.name)),
+    [departments, selectedSet]
+  );
 
   const loadProgress = async scheduleId => {
     if (!scheduleId) {
@@ -85,7 +103,7 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
     try {
       const [schedRes, logRes] = await Promise.all([
         getBulkAutoSchedules(),
-        getBulkAutoScheduleLogs({ limit: 25 })
+        getBulkAutoScheduleLogs({ limit: 100 })
       ]);
       const list = schedRes.data || [];
       setSchedules(list);
@@ -168,6 +186,7 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
     setEnabled(Boolean(s.enabled));
     setActiveDays(s.activeDays?.length ? s.activeDays : DEFAULT_MON_SAT);
     const nextTargets = buildEmptyDeptTargets(departments);
+    const activeSpecs = [];
     for (const item of s.items || []) {
       nextTargets[item.specialization] = {
         newMaleTarget: item.newMaleTarget || 0,
@@ -175,7 +194,17 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
         oldMaleTarget: item.oldMaleTarget || 0,
         oldFemaleTarget: item.oldFemaleTarget || 0
       };
+      if (
+        (item.newMaleTarget || 0) +
+          (item.newFemaleTarget || 0) +
+          (item.oldMaleTarget || 0) +
+          (item.oldFemaleTarget || 0) >
+        0
+      ) {
+        activeSpecs.push(item.specialization);
+      }
     }
+    ensureSpecsIncluded(activeSpecs);
     setTargets(nextTargets);
     loadProgress(s.id);
   };
@@ -186,7 +215,7 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
       setNotice({ type: 'error', text: 'Select at least one active weekday.' });
       return;
     }
-    const items = departments
+    const items = visibleDepartments
       .map(d => ({
         specialization: d.name,
         newMaleTarget: targets[d.name]?.newMaleTarget || 0,
@@ -282,11 +311,14 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
     }
   };
 
-  const totalNewMale = departments.reduce((sum, d) => sum + (targets[d.name]?.newMaleTarget || 0), 0);
-  const totalNewFemale = departments.reduce((sum, d) => sum + (targets[d.name]?.newFemaleTarget || 0), 0);
-  const totalOldMale = departments.reduce((sum, d) => sum + (targets[d.name]?.oldMaleTarget || 0), 0);
-  const totalOldFemale = departments.reduce((sum, d) => sum + (targets[d.name]?.oldFemaleTarget || 0), 0);
+  const totalNewMale = visibleDepartments.reduce((sum, d) => sum + (targets[d.name]?.newMaleTarget || 0), 0);
+  const totalNewFemale = visibleDepartments.reduce((sum, d) => sum + (targets[d.name]?.newFemaleTarget || 0), 0);
+  const totalOldMale = visibleDepartments.reduce((sum, d) => sum + (targets[d.name]?.oldMaleTarget || 0), 0);
+  const totalOldFemale = visibleDepartments.reduce((sum, d) => sum + (targets[d.name]?.oldFemaleTarget || 0), 0);
   const grandTarget = totalNewMale + totalNewFemale + totalOldMale + totalOldFemale;
+  const totalLogPages = Math.max(1, Math.ceil(logs.length / logPageSize));
+  const safeLogPage = Math.min(Math.max(1, logPage), totalLogPages);
+  const pagedLogs = logs.slice((safeLogPage - 1) * logPageSize, safeLogPage * logPageSize);
 
   return (
     <div className="old-reg-stack">
@@ -309,8 +341,8 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
         </div>
 
         <form onSubmit={handleSaveSchedule}>
-          <div className="form-grid" style={{ marginBottom: 14 }}>
-            <div className="field" style={{ gridColumn: 'span 2' }}>
+          <div className="four-col-grid" style={{ marginBottom: 14 }}>
+            <div className="field">
               <label>Schedule Name *</label>
               <input
                 required
@@ -362,6 +394,15 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
                 onChange={e => setMaxUnitsPerRun(e.target.value)}
               />
             </div>
+            <SpecializationSelector
+              names={allSpecNames}
+              selectedSet={selectedSet}
+              hasSavedSelection={hasSavedSelection}
+              onToggle={toggleSpec}
+              onSelectAll={selectAll}
+              onClearAll={clearAll}
+              inGrid
+            />
             <div className="field">
               <label>Min Old % (If Old Target &gt; 0)</label>
               <input
@@ -374,7 +415,7 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
                 title="Keep cumulative and per-batch Old registrations at least this % when Old target is available"
               />
             </div>
-            <div className="field" style={{ gridColumn: 'span 2' }}>
+            <div className="field span-2">
               <label>Active Weekdays *</label>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 {WEEKDAYS.map(d => {
@@ -392,7 +433,7 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
                 })}
               </div>
             </div>
-            <div className="field" style={{ gridColumn: 'span 2' }}>
+            <div className="field span-2">
               <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <input
                   type="checkbox"
@@ -427,7 +468,14 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
                 </tr>
               </thead>
               <tbody>
-                {departments.map(dept => {
+                {visibleDepartments.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="empty">
+                      No specialization selected. Click required departments above to configure daily targets.
+                    </td>
+                  </tr>
+                ) : (
+                visibleDepartments.map(dept => {
                   const spec = dept.name;
                   const row = targets[spec] || {
                     newMaleTarget: 0,
@@ -493,7 +541,7 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
                       </td>
                     </tr>
                   );
-                })}
+                }))}
               </tbody>
               <tfoot>
                 <tr className="matrix-total-row">
@@ -765,7 +813,7 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
                   </td>
                 </tr>
               ) : (
-                logs.map(l => (
+                pagedLogs.map(l => (
                   <tr key={l.id}>
                     <td style={{ fontSize: 12 }}>{String(l.runAt).replace('T', ' ').slice(0, 16)}</td>
                     <td><strong>{l.scheduleName}</strong></td>
@@ -797,6 +845,16 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          totalItems={logs.length}
+          currentPage={safeLogPage}
+          pageSize={logPageSize}
+          onPageChange={setLogPage}
+          onPageSizeChange={size => {
+            setLogPageSize(size);
+            setLogPage(1);
+          }}
+        />
       </div>
     </div>
   );

@@ -199,7 +199,7 @@ export default function NursingCarePlansTasksScreen({
             patients={admitted}
             selectedIpid={filterIpid}
             onSelect={p => setFilterIpid(p ? p.ipid : '')}
-            placeholder="Filter by Name, IPID, or Bed..."
+            placeholder="Enter min 3 characters to filter by Name, IPID, or Bed..."
           />
         </div>
       </div>

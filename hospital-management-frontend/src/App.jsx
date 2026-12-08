@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -48,6 +48,8 @@ import PharmacyModule from './PharmacyModule';
 import LoginScreen from './LoginScreen';
 import OldRegistration from './OldRegistration';
 import Reports from './Reports';
+import AsyncPatientSearchInput from './AsyncPatientSearchInput';
+import { measureSuggestionListMaxHeight } from './SuggestionSelectInput';
 import {
   buildDoctorsMap,
   calculateAgeFromDob,
@@ -369,6 +371,7 @@ function AppShell() {
   const [addressQuery, setAddressQuery] = useState('');
   const [showAddressSuggestions, setShowAddressSuggestions] = useState(false);
   const [addressActiveIndex, setAddressActiveIndex] = useState(0);
+  const [addressListMaxHeight, setAddressListMaxHeight] = useState('min(530px, 75vh)');
   const addressListRef = useRef(null);
   const [selectedSavedAddress, setSelectedSavedAddress] = useState(null);
   const [now, setNow] = useState(() => new Date());
@@ -610,19 +613,32 @@ function AppShell() {
     setNotice('Form cleared.');
   };
 
-  const filteredAddressSuggestions = savedAddresses.filter(a => {
-    const q = addressQuery.trim().toLowerCase();
-    if (!q) return true;
-    const haystack = [a.locality, a.village, a.mandal, a.district, a.state, a.country, a.pin]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
-    return haystack.includes(q);
-  });
-  const visibleAddressSuggestions = filteredAddressSuggestions.slice(0, 12);
+  const trimmedAddressQuery = addressQuery.trim().toLowerCase();
+  const hasMinAddressQuery = trimmedAddressQuery.length >= 3;
+  const filteredAddressSuggestions = hasMinAddressQuery
+    ? savedAddresses.filter(a => {
+        const haystack = [a.locality, a.village, a.mandal, a.district, a.state, a.country, a.pin]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(trimmedAddressQuery);
+      })
+    : [];
+  const visibleAddressSuggestions = filteredAddressSuggestions;
+
+  useLayoutEffect(() => {
+    if (!showAddressSuggestions || !hasMinAddressQuery || !addressListRef.current) {
+      setAddressListMaxHeight('min(530px, 75vh)');
+      return;
+    }
+    addressListRef.current.scrollTop = 0;
+    setAddressListMaxHeight(
+      measureSuggestionListMaxHeight(addressListRef.current, visibleAddressSuggestions.length)
+    );
+  }, [showAddressSuggestions, hasMinAddressQuery, visibleAddressSuggestions.length, trimmedAddressQuery]);
 
   useEffect(() => {
-    if (!showAddressSuggestions || !addressListRef.current) return;
+    if (!showAddressSuggestions || !hasMinAddressQuery || !addressListRef.current) return;
     const el = addressListRef.current.children?.[addressActiveIndex];
     if (el && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ block: 'nearest' });
@@ -1810,12 +1826,16 @@ function AppShell() {
                       }}
                       placeholder={
                         savedAddresses.length > 0
-                          ? 'Search & select by locality, village, mandal, district, or pin (↑/↓ & Enter to select)...'
+                          ? 'Enter min 3 characters to search by locality, village, mandal, district, or pin...'
                           : 'No saved addresses available (create one in Administration -> Address Master)'
                       }
                     />
-                    {showAddressSuggestions && (
-                      <div className="suggestions-list" ref={addressListRef}>
+                    {showAddressSuggestions && hasMinAddressQuery && (
+                      <div
+                        className="suggestions-list"
+                        ref={addressListRef}
+                        style={{ maxHeight: addressListMaxHeight, overflowY: 'auto' }}
+                      >
                         {visibleAddressSuggestions.length > 0 ? (
                           visibleAddressSuggestions.map((a, idx) => (
                             <button
@@ -1964,10 +1984,28 @@ function AppShell() {
               <h2>Find patient</h2>
               <p>Search using PMRN, OPID, patient name or mobile number.</p>
               <form className="searchbar" onSubmit={search}>
-                <input
+                <AsyncPatientSearchInput
                   value={query}
-                  onChange={e => setQuery(e.target.value)}
-                  placeholder="Enter PMRN, OPID, name or mobile number"
+                  onChange={setQuery}
+                  fetchResults={q => searchPatients(q).then(r => r.data || [])}
+                  getOptionKey={p => p.id}
+                  renderPrimary={p => `${formatPatientName(p)} (${p.pmrn})`}
+                  renderSecondary={p => {
+                    const latest = getLatestConsultation(p);
+                    return `OPID: ${latest?.opid || p.opid || '-'} · Dr. ${latest?.doctor || p.doctor || '-'} · ${p.mobileNumber || '-'}`;
+                  }}
+                  onSelect={p => {
+                    setQuery(p.pmrn || formatPatientName(p));
+                    setResults([p]);
+                    setExpandedPatientId(p.id);
+                    setEditingPatient(null);
+                    setEditForm(null);
+                    setEditNotice('');
+                    setNoticeType('');
+                    setNotice('');
+                  }}
+                  placeholder="Enter min 3 characters (PMRN, OPID, name, or mobile)..."
+                  emptyText="No matching patients found."
                 />
                 <button className="btn primary">
                   <Search size={16} /> Search
