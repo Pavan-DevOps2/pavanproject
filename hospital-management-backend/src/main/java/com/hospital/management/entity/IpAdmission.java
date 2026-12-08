@@ -11,13 +11,19 @@ import java.time.LocalDateTime;
     },
     indexes = {
         @Index(name = "idx_ip_adm_status_admit_dt", columnList = "status, admitDateTime"),
-        @Index(name = "idx_ip_adm_status_discharge_dt", columnList = "status, dischargeDateTime")
+        @Index(name = "idx_ip_adm_status_discharge_dt", columnList = "status, dischargeDateTime"),
+        @Index(name = "idx_ip_adm_pmrn", columnList = "pmrn"),
+        @Index(name = "idx_ip_adm_patient_status", columnList = "patient_id, status")
     }
 )
 public class IpAdmission {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint not null default 0")
+    private Long version = 0L;
 
     @Column(nullable = false, unique = true, length = 32)
     private String ipid;
@@ -126,6 +132,9 @@ public class IpAdmission {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
 
     public String getIpid() { return ipid; }
     public void setIpid(String ipid) { this.ipid = ipid; }

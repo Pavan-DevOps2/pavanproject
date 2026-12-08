@@ -1,0 +1,58 @@
+package com.hospital.management.service;
+
+import com.hospital.management.entity.IdSequence;
+import com.hospital.management.repository.IdSequenceRepository;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.function.LongSupplier;
+
+/**
+ * Allocates monotonically increasing sequence values inside an independent
+ * REQUIRES_NEW pessimistic-locked transaction so concurrent users across
+ * threads or backend instances never generate duplicate PMRN/OPID/IPID codes.
+ */
+@Service
+public class IdSequenceService {
+
+    private final IdSequenceRepository repository;
+    private final TransactionTemplate requiresNewTx;
+
+    public IdSequenceService(
+        IdSequenceRepository repository,
+        PlatformTransactionManager transactionManager
+    ) {
+        this.repository = repository;
+        this.requiresNewTx = new TransactionTemplate(transactionManager);
+        this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    public long nextSequence(String seqKey, LongSupplier existingFloorSupplier) {
+        long floor = existingFloorSupplier != null ? existingFloorSupplier.getAsLong() : 0L;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                Long allocated = requiresNewTx.execute(status -> {
+                    IdSequence seq = repository.findForUpdate(seqKey).orElse(null);
+                    if (seq == null) {
+                        long start = Math.max(0L, floor) + 1L;
+                        repository.saveAndFlush(new IdSequence(seqKey, start));
+                        return start;
+                    }
+                    long next = Math.max(seq.getNextVal(), floor) + 1L;
+                    seq.setNextVal(next);
+                    repository.saveAndFlush(seq);
+                    return next;
+                });
+                if (allocated != null) {
+                    return allocated;
+                }
+            } catch (DataIntegrityViolationException concurrentInit) {
+                // Another concurrent transaction initialized seqKey first; retry under row lock.
+            }
+        }
+        throw new IllegalStateException("Failed to allocate unique sequence for key: " + seqKey);
+    }
+}
