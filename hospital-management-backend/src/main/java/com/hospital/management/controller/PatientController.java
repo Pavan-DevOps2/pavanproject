@@ -30,14 +30,20 @@ public class PatientController {
 
     @GetMapping
     @PreAuthorize("hasAnyAuthority('OP_REG', 'OP_VIEW', 'IP_ADMIT', 'IP_VIEW', 'BILLING_OP', 'BILLING_IP', 'LAB_WORKBENCH', 'LAB_VERIFY', 'OP_REPORTS', 'IP_REPORTS', 'BILLING_REPORTS', 'LAB_REPORTS', 'BULK_OPERATIONS', 'BB_VIEW', 'BB_DONOR_COLLECTION', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE')")
-    public List<PatientResponse> all() {
-        return service.all();
+    public List<PatientResponse> all(
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "100") int size
+    ) {
+        return service.all(page, size);
     }
 
     @GetMapping("/search")
     @PreAuthorize("hasAnyAuthority('OP_REG', 'OP_VIEW', 'IP_ADMIT', 'IP_VIEW', 'BILLING_OP', 'BILLING_IP', 'LAB_WORKBENCH', 'LAB_VERIFY', 'OP_REPORTS', 'IP_REPORTS', 'BILLING_REPORTS', 'LAB_REPORTS', 'BULK_OPERATIONS', 'BB_VIEW', 'BB_DONOR_COLLECTION', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE')")
-    public List<PatientResponse> search(@RequestParam(defaultValue = "") String query) {
-        return service.search(query);
+    public List<PatientResponse> search(
+        @RequestParam(defaultValue = "") String query,
+        @RequestParam(defaultValue = "50") int limit
+    ) {
+        return service.search(query, limit);
     }
 
     @GetMapping("/{id}")

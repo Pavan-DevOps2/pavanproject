@@ -113,6 +113,13 @@ export default function OldRegistration({
   const [savedVisit, setSavedVisit] = useState(null);
   const oldFormRef = useRef(null);
   const oldSaveShortcutRef = useRef(null);
+  const consultFormRef = useRef(null);
+
+  useEffect(() => {
+    if (selectedPatient?.id && consultFormRef.current) {
+      scrollElementIntoView(consultFormRef.current, 'start');
+    }
+  }, [selectedPatient?.id]);
 
   useEffect(() => {
     if (propDepts.length > 0) {
@@ -415,14 +422,6 @@ export default function OldRegistration({
   });
   const availableDoctors = roster.availableDoctors;
   const availableUnits = roster.availableUnits;
-
-  const consultFormRef = useRef(null);
-
-  useEffect(() => {
-    if (selectedPatient?.id && consultFormRef.current) {
-      scrollElementIntoView(consultFormRef.current, 'start');
-    }
-  }, [selectedPatient?.id]);
 
   return (
     <div className="old-reg-stack">

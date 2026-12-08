@@ -17,6 +17,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -368,5 +370,29 @@ class PatientServiceTest {
         assertEquals("Married", updated.maritalStatus());
         assertTrue(updated.mlc());
         assertEquals("MLC-99", updated.mlcNumber());
+    }
+
+    @Test
+    void searchUsesBoundedPageableAndCapsLimitAt100() {
+        when(patientRepository.search(eq("raju"), any(Pageable.class))).thenReturn(List.of());
+
+        service.search("  raju  ");
+        verify(patientRepository).search("raju", PageRequest.of(0, 50));
+
+        service.search("raju", 500);
+        verify(patientRepository).search("raju", PageRequest.of(0, 100));
+    }
+
+    @Test
+    void startupBackfillAvoidsLoadingAllPatientsIntoMemory() {
+        when(patientRepository.findPatientsNeedingBackfill(PageRequest.of(0, 200))).thenReturn(List.of());
+        when(consultationRepository.findMissingMetadata(PageRequest.of(0, 200))).thenReturn(List.of());
+
+        service.backfillInitialConsultations();
+
+        verify(patientRepository, never()).findAll();
+        verify(patientRepository).backfillMissingDataSource();
+        verify(consultationRepository).backfillMissingDataSource();
+        verify(patientRepository).findPatientsNeedingBackfill(PageRequest.of(0, 200));
     }
 }

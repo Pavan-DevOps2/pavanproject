@@ -16,6 +16,7 @@ import com.hospital.management.repository.OpDepartmentRepository;
 import com.hospital.management.repository.PatientRepository;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -231,14 +232,15 @@ public class BulkRegistrationService {
         Random rng = ThreadLocalRandom.current();
         Collections.shuffle(pool, rng);
 
-        List<Patient> allPatients = patientRepository.findAll();
+        List<Patient> availableOldPatients = new ArrayList<>(
+            patientRepository.findByDataSourceOrderByCreatedAtDescIdDesc("SYSTEM", PageRequest.of(0, 300))
+        );
         Set<String> takenPatientNames = new HashSet<>();
-        List<Patient> availableOldPatients = new ArrayList<>();
-        for (Patient existing : allPatients) {
+        for (Patient existing : availableOldPatients) {
             takenPatientNames.add(normalizeName(existing.getFirstName(), existing.getLastName()));
-            if ("SYSTEM".equals(existing.getDataSource())) {
-                availableOldPatients.add(existing);
-            }
+        }
+        for (Patient recent : patientRepository.findRecentForBulk(PageRequest.of(0, 300))) {
+            takenPatientNames.add(normalizeName(recent.getFirstName(), recent.getLastName()));
         }
         Collections.shuffle(availableOldPatients, rng);
 
@@ -275,6 +277,13 @@ public class BulkRegistrationService {
         LocalDateTime targetDateTime = request.registrationDateTime() != null
             ? request.registrationDateTime()
             : LocalDateTime.now();
+        if (request.registrationDateTime() != null
+            && request.registrationDateTime().isAfter(LocalDateTime.now().plusMinutes(1))) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Registration Date & Time cannot be in the future"
+            );
+        }
         LocalDate targetDate = targetDateTime.toLocalDate();
         List<ReportItemResponse> generatedRecords = new ArrayList<>(requestedTotal);
         int totalNew = 0;

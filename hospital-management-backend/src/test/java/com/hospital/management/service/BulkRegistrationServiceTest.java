@@ -90,7 +90,6 @@ class BulkRegistrationServiceTest {
         BulkPatientPool p4 = poolItem(4L, "Mrs", "Divya", "Nair", "Female", 36);
 
         when(poolRepository.findAll()).thenReturn(List.of(p1, p2, p3, p4));
-        when(patientRepository.findAll()).thenReturn(List.of());
         when(opDepartmentRepository.findByNameIgnoreCase("Cardiology"))
             .thenReturn(java.util.Optional.of(opDept("Cardiology", "Dr. Suresh Reddy, Dr. Meera Shah", null)));
         when(opDepartmentRepository.findByNameIgnoreCase("Orthopedics"))
@@ -151,7 +150,6 @@ class BulkRegistrationServiceTest {
         BulkPatientPool child1 = poolItem(3L, "Master", "Vivaan", "Rao", "Male", 9);
 
         when(poolRepository.findAll()).thenReturn(List.of(adult1, adult2, child1));
-        when(patientRepository.findAll()).thenReturn(List.of());
         when(opDepartmentRepository.findByNameIgnoreCase("Pediatrics"))
             .thenReturn(java.util.Optional.of(opDept("Pediatrics", "Dr. Lakshmi, Dr. Arun", 14)));
 
@@ -206,7 +204,6 @@ class BulkRegistrationServiceTest {
 
         List<BulkPatientPool> pool = List.of(poolItem(1L, "Mr", "Arun", "Rao", "Male", 38));
         when(poolRepository.findAll()).thenReturn(pool);
-        when(patientRepository.findAll()).thenReturn(List.of());
         when(patientService.generateNextPmrn(any())).thenReturn("202612030001");
         when(patientService.generateNextOpid(any())).thenReturn("202612030001");
         when(patientRepository.save(any(Patient.class))).thenAnswer(inv -> {
@@ -231,6 +228,15 @@ class BulkRegistrationServiceTest {
         assertEquals(1, res.totalGenerated());
         assertEquals(customTime.toLocalDate(), res.generatedPatients().get(0).registrationDate());
         assertEquals(customTime, res.generatedPatients().get(0).createdAt());
+    }
+
+    @Test
+    void rejectsFutureRegistrationDateTime() {
+        BulkGenerationRequest req = new BulkGenerationRequest(
+            List.of(new BulkGenerationRequest.SpecializationCount("Cardiology", 1, 0, 0, 0)),
+            LocalDateTime.now().plusHours(2)
+        );
+        assertThrows(ResponseStatusException.class, () -> service.generateBulkPatients(req));
     }
 
     private BulkPatientPool poolItem(long id, String title, String first, String last, String gender, int age) {

@@ -13,8 +13,10 @@ import com.hospital.management.entity.Patient;
 import com.hospital.management.repository.OpConsultationRepository;
 import com.hospital.management.repository.OpDepartmentRepository;
 import com.hospital.management.repository.PatientRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +38,7 @@ public class PatientService {
     private final PatientRepository repository;
     private final OpConsultationRepository consultationRepository;
     private final OpDepartmentRepository opDepartmentRepository;
+    private final IdSequenceService sequenceService;
     private static final DateTimeFormatter DATE = DateTimeFormatter.BASIC_ISO_DATE;
 
     public PatientService(
@@ -43,69 +46,98 @@ public class PatientService {
         OpConsultationRepository consultationRepository,
         OpDepartmentRepository opDepartmentRepository
     ) {
+        this(repository, consultationRepository, opDepartmentRepository, null);
+    }
+
+    @Autowired
+    public PatientService(
+        PatientRepository repository,
+        OpConsultationRepository consultationRepository,
+        OpDepartmentRepository opDepartmentRepository,
+        IdSequenceService sequenceService
+    ) {
         this.repository = repository;
         this.consultationRepository = consultationRepository;
         this.opDepartmentRepository = opDepartmentRepository;
+        this.sequenceService = sequenceService;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void backfillInitialConsultations() {
-        for (Patient patient : repository.findByDataSourceIsNull()) {
-            patient.setDataSource("ACTUAL");
-            repository.save(patient);
+        repository.backfillMissingDataSource();
+        consultationRepository.backfillMissingDataSource();
+
+        while (true) {
+            List<Patient> batch = repository.findPatientsNeedingBackfill(PageRequest.of(0, 200));
+            if (batch.isEmpty()) {
+                break;
+            }
+            for (Patient patient : batch) {
+                if (patient.getAddressRecord() == null) {
+                    Address backfilledAddress = new Address();
+                    backfilledAddress.setPmrn(patient.getPmrn());
+                    backfilledAddress.setAddressLine(patient.getAddress());
+                    backfilledAddress.setLocality(patient.getArea());
+                    backfilledAddress.setDistrict(patient.getCity());
+                    backfilledAddress.setState(patient.getState());
+                    backfilledAddress.setCountry(patient.getCountry());
+                    backfilledAddress.setMobileNumber(patient.getMobileNumber());
+                    patient.setAddressRecord(backfilledAddress);
+                    repository.save(patient);
+                }
+                if (patient.getOpid() != null && !consultationRepository.existsByOpid(patient.getOpid())) {
+                    OpConsultation initial = new OpConsultation();
+                    initial.setPatient(patient);
+                    initial.setOpid(patient.getOpid());
+                    initial.setRegistrationDate(
+                        patient.getRegistrationDate() != null ? patient.getRegistrationDate() : LocalDate.now()
+                    );
+                    initial.setPatientType(patient.getPatientType());
+                    initial.setSpecialization(patient.getSpecialization());
+                    initial.setDoctor(patient.getDoctor());
+                    initial.setUnitName(patient.getUnitName());
+                    initial.setFeeType(patient.getFeeType());
+                    initial.setCaseType(patient.getCaseType());
+                    initial.setRegistrationType("NEW");
+                    initial.setDataSource(patient.getDataSource() != null ? patient.getDataSource() : "ACTUAL");
+                    initial.setCreatedAt(
+                        patient.getCreatedAt() != null ? patient.getCreatedAt() : LocalDateTime.now()
+                    );
+                    consultationRepository.save(initial);
+                }
+            }
+            if (batch.size() < 200) {
+                break;
+            }
         }
-        for (Patient patient : repository.findAll()) {
-            if (patient.getAddressRecord() == null) {
-                Address backfilledAddress = new Address();
-                backfilledAddress.setPmrn(patient.getPmrn());
-                backfilledAddress.setAddressLine(patient.getAddress());
-                backfilledAddress.setLocality(patient.getArea());
-                backfilledAddress.setDistrict(patient.getCity());
-                backfilledAddress.setState(patient.getState());
-                backfilledAddress.setCountry(patient.getCountry());
-                backfilledAddress.setMobileNumber(patient.getMobileNumber());
-                patient.setAddressRecord(backfilledAddress);
-                repository.save(patient);
+
+        while (true) {
+            List<OpConsultation> missingMeta = consultationRepository.findMissingMetadata(PageRequest.of(0, 200));
+            if (missingMeta.isEmpty()) {
+                break;
             }
-            if (patient.getOpid() != null && !consultationRepository.existsByOpid(patient.getOpid())) {
-                OpConsultation initial = new OpConsultation();
-                initial.setPatient(patient);
-                initial.setOpid(patient.getOpid());
-                initial.setRegistrationDate(
-                    patient.getRegistrationDate() != null ? patient.getRegistrationDate() : LocalDate.now()
-                );
-                initial.setPatientType(patient.getPatientType());
-                initial.setSpecialization(patient.getSpecialization());
-                initial.setDoctor(patient.getDoctor());
-                initial.setUnitName(patient.getUnitName());
-                initial.setFeeType(patient.getFeeType());
-                initial.setCaseType(patient.getCaseType());
-                initial.setRegistrationType("NEW");
-                initial.setDataSource(patient.getDataSource() != null ? patient.getDataSource() : "ACTUAL");
-                initial.setCreatedAt(
-                    patient.getCreatedAt() != null ? patient.getCreatedAt() : LocalDateTime.now()
-                );
-                consultationRepository.save(initial);
+            for (OpConsultation c : missingMeta) {
+                if (c.getRegistrationType() == null) {
+                    String type = c.getOpid() != null && c.getOpid().equals(c.getPatient().getOpid()) ? "NEW" : "OLD";
+                    c.setRegistrationType(type);
+                }
+                if (c.getDataSource() == null) {
+                    String source = c.getPatient().getDataSource() != null ? c.getPatient().getDataSource() : "ACTUAL";
+                    c.setDataSource(source);
+                }
+                consultationRepository.save(c);
             }
-        }
-        for (OpConsultation c : consultationRepository.findMissingMetadata()) {
-            if (c.getRegistrationType() == null) {
-                String type = c.getOpid() != null && c.getOpid().equals(c.getPatient().getOpid()) ? "NEW" : "OLD";
-                c.setRegistrationType(type);
+            if (missingMeta.size() < 200) {
+                break;
             }
-            if (c.getDataSource() == null) {
-                String source = c.getPatient().getDataSource() != null ? c.getPatient().getDataSource() : "ACTUAL";
-                c.setDataSource(source);
-            }
-            consultationRepository.save(c);
         }
     }
 
     private record FeeAmounts(BigDecimal consultationFee, BigDecimal charity, BigDecimal netAmount) {}
 
     @Transactional
-    public synchronized PatientResponse register(PatientRequest r) {
+    public PatientResponse register(PatientRequest r) {
         if (r.dateOfBirth() != null && r.dateOfBirth().isAfter(LocalDate.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date of birth cannot be in the future");
         }
@@ -204,7 +236,7 @@ public class PatientService {
     }
 
     @Transactional
-    public synchronized OldRegistrationResponse addConsultation(Long patientId, ConsultationRequest r) {
+    public OldRegistrationResponse addConsultation(Long patientId, ConsultationRequest r) {
         Patient patient = repository.findById(patientId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
         OpDepartment opDepartment = resolveActiveOpDepartment(
@@ -245,7 +277,7 @@ public class PatientService {
     }
 
     @Transactional
-    public synchronized PatientResponse updatePatient(Long id, PatientUpdateRequest r) {
+    public PatientResponse updatePatient(Long id, PatientUpdateRequest r) {
         Patient p = repository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
         if (r.dateOfBirth() != null && r.dateOfBirth().isAfter(LocalDate.now())) {
@@ -319,12 +351,26 @@ public class PatientService {
 
     @Transactional(readOnly = true)
     public List<PatientResponse> all() {
-        return toPatientResponses(repository.findAllByOrderByCreatedAtDescIdDesc());
+        return all(0, 100);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PatientResponse> all(int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        return toPatientResponses(repository.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(safePage, safeSize)).getContent());
     }
 
     @Transactional(readOnly = true)
     public List<PatientResponse> search(String q) {
-        return toPatientResponses(repository.search(q == null ? "" : q.trim()));
+        return search(q, 50);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PatientResponse> search(String q, int limit) {
+        String trimmed = q == null ? "" : q.trim();
+        int safeLimit = Math.min(Math.max(1, limit), 100);
+        return toPatientResponses(repository.search(trimmed, PageRequest.of(0, safeLimit)));
     }
 
     @Transactional(readOnly = true)
@@ -357,31 +403,60 @@ public class PatientService {
             .toList();
     }
 
-    public synchronized String generateNextPmrn(LocalDate date) {
+    public String generateNextPmrn(LocalDate date) {
         String prefix = date.format(DATE);
-        long serial = Math.max(
-            repository.countByRegistrationDate(date),
-            extractSuffix(repository.findMaxPmrnByPrefix(prefix), prefix)
-        ) + 1;
-        String candidate = prefix + String.format("%04d", serial);
-        while (repository.existsByPmrn(candidate)) {
-            serial++;
-            candidate = prefix + String.format("%04d", serial);
+        if (sequenceService != null) {
+            long serial = sequenceService.nextSequence("PMRN:" + prefix, () -> Math.max(
+                repository.countByRegistrationDate(date),
+                extractSuffix(repository.findMaxPmrnByPrefix(prefix), prefix)
+            ));
+            String candidate = prefix + String.format("%04d", serial);
+            while (repository.existsByPmrn(candidate)) {
+                serial = sequenceService.nextSequence("PMRN:" + prefix, () -> 0L);
+                candidate = prefix + String.format("%04d", serial);
+            }
+            return candidate;
         }
-        return candidate;
+        synchronized (this) {
+            long serial = Math.max(
+                repository.countByRegistrationDate(date),
+                extractSuffix(repository.findMaxPmrnByPrefix(prefix), prefix)
+            ) + 1;
+            String candidate = prefix + String.format("%04d", serial);
+            while (repository.existsByPmrn(candidate)) {
+                serial++;
+                candidate = prefix + String.format("%04d", serial);
+            }
+            return candidate;
+        }
     }
 
-    public synchronized String generateNextOpid(LocalDate date) {
+    public String generateNextOpid(LocalDate date) {
         String prefix = date.format(DATE);
-        long maxFromConsultations = extractSuffix(consultationRepository.findMaxOpidByPrefix(prefix), prefix);
-        long maxFromPatients = extractSuffix(repository.findMaxOpidByPrefix(prefix), prefix);
-        long serial = Math.max(maxFromConsultations, maxFromPatients) + 1;
-        String candidate = prefix + String.format("%04d", serial);
-        while (consultationRepository.existsByOpid(candidate) || repository.existsByOpid(candidate)) {
-            serial++;
-            candidate = prefix + String.format("%04d", serial);
+        if (sequenceService != null) {
+            long serial = sequenceService.nextSequence("OPID:" + prefix, () -> {
+                long maxFromConsultations = extractSuffix(consultationRepository.findMaxOpidByPrefix(prefix), prefix);
+                long maxFromPatients = extractSuffix(repository.findMaxOpidByPrefix(prefix), prefix);
+                return Math.max(maxFromConsultations, maxFromPatients);
+            });
+            String candidate = prefix + String.format("%04d", serial);
+            while (consultationRepository.existsByOpid(candidate) || repository.existsByOpid(candidate)) {
+                serial = sequenceService.nextSequence("OPID:" + prefix, () -> 0L);
+                candidate = prefix + String.format("%04d", serial);
+            }
+            return candidate;
         }
-        return candidate;
+        synchronized (this) {
+            long maxFromConsultations = extractSuffix(consultationRepository.findMaxOpidByPrefix(prefix), prefix);
+            long maxFromPatients = extractSuffix(repository.findMaxOpidByPrefix(prefix), prefix);
+            long serial = Math.max(maxFromConsultations, maxFromPatients) + 1;
+            String candidate = prefix + String.format("%04d", serial);
+            while (consultationRepository.existsByOpid(candidate) || repository.existsByOpid(candidate)) {
+                serial++;
+                candidate = prefix + String.format("%04d", serial);
+            }
+            return candidate;
+        }
     }
 
     private long extractSuffix(Optional<String> maxCode, String prefix) {

@@ -1,7 +1,9 @@
 package com.hospital.management.repository;
 
 import com.hospital.management.entity.OpConsultation;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.time.LocalDate;
@@ -23,11 +25,26 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
     @Query("select max(c.opid) from OpConsultation c where c.opid like concat(:prefix, '%')")
     Optional<String> findMaxOpidByPrefix(@Param("prefix") String prefix);
 
+    @Modifying
+    @Query("update OpConsultation c set c.dataSource = 'ACTUAL' where c.dataSource is null")
+    int backfillMissingDataSource();
+
+    @Query(value = "select c from OpConsultation c join fetch c.patient where c.registrationType is null or c.dataSource is null")
+    List<OpConsultation> findMissingMetadata(Pageable pageable);
+
     @Query("select c from OpConsultation c join fetch c.patient where c.registrationType is null or c.dataSource is null")
     List<OpConsultation> findMissingMetadata();
 
     @Query("select c from OpConsultation c join fetch c.patient p where c.dataSource = :dataSource order by c.createdAt desc, c.id desc")
     List<OpConsultation> findByDataSourceWithPatient(@Param("dataSource") String dataSource);
+
+    @Query("""
+        select c.specialization, coalesce(c.dataSource, 'ACTUAL'), coalesce(c.registrationType, 'NEW'), count(c)
+        from OpConsultation c
+        where c.registrationDate = :date
+        group by c.specialization, coalesce(c.dataSource, 'ACTUAL'), coalesce(c.registrationType, 'NEW')
+        """)
+    List<Object[]> countGroupedBySpecializationAndSource(@Param("date") LocalDate date);
 
     @Query("""
         select c from OpConsultation c
@@ -42,6 +59,20 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
         order by c.createdAt desc, c.id desc
         """)
     List<OpConsultation> searchForIpLookup(@Param("q") String query);
+
+    @Query("""
+        select c from OpConsultation c
+        join fetch c.patient p
+        where :q = ''
+           or lower(c.opid) like lower(concat('%', :q, '%'))
+           or lower(p.pmrn) like lower(concat('%', :q, '%'))
+           or lower(p.firstName) like lower(concat('%', :q, '%'))
+           or lower(p.lastName) like lower(concat('%', :q, '%'))
+           or lower(concat(p.firstName, ' ', p.lastName)) like lower(concat('%', :q, '%'))
+           or p.mobileNumber like concat('%', :q, '%')
+        order by c.createdAt desc, c.id desc
+        """)
+    List<OpConsultation> searchForIpLookup(@Param("q") String query, Pageable pageable);
 
     @Query("""
         select c from OpConsultation c

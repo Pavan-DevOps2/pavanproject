@@ -165,6 +165,13 @@ public class BulkIpAdmissionService {
         LocalDateTime targetDateTime = request.admitDateTime() != null
             ? request.admitDateTime()
             : LocalDateTime.now();
+        if (request.admitDateTime() != null
+            && request.admitDateTime().isAfter(LocalDateTime.now().plusMinutes(1))) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Admission Date & Time cannot be in the future"
+            );
+        }
         LocalDate targetDate = targetDateTime.toLocalDate();
 
         List<OpConsultation> eligible = new ArrayList<>(getEligibleBulkOpConsultations(todayOnly, targetDate));

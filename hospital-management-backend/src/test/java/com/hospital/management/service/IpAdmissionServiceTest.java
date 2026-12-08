@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Pageable;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
@@ -96,7 +97,7 @@ class IpAdmissionServiceTest {
         bed.setBedType("GENERAL BED");
         bed.setStatus("AVAILABLE");
 
-        when(consultationRepository.searchForIpLookup("OP-202612010001")).thenReturn(List.of(op));
+        when(consultationRepository.searchForIpLookup(eq("OP-202612010001"), any(Pageable.class))).thenReturn(List.of(op));
         when(admissionRepository.existsByPatientIdAndStatus(1L, "ADMITTED")).thenReturn(false);
         when(wardBedRepository.findByWardNameAndBedNumber("EMERGENCY-1", "EME-01")).thenReturn(Optional.of(bed));
         when(admissionRepository.findMaxIpidByPrefix(any())).thenReturn(Optional.empty());
@@ -193,7 +194,7 @@ class IpAdmissionServiceTest {
         occupied.setBedType("GENERAL BED");
         occupied.setStatus("OCCUPIED");
 
-        when(consultationRepository.searchForIpLookup("OP-202612010001")).thenReturn(List.of(op));
+        when(consultationRepository.searchForIpLookup(eq("OP-202612010001"), any(Pageable.class))).thenReturn(List.of(op));
         when(admissionRepository.existsByPatientIdAndStatus(1L, "ADMITTED")).thenReturn(false);
         when(wardBedRepository.findByWardNameAndBedNumber("EMERGENCY-1", "EME-01")).thenReturn(Optional.of(occupied));
 
@@ -212,7 +213,7 @@ class IpAdmissionServiceTest {
     @Test
     void lookupOpIncludesOpEnteredMaritalStatus() {
         OpConsultation op = sampleConsultation(32);
-        when(consultationRepository.searchForIpLookup("OP-202612010001")).thenReturn(List.of(op));
+        when(consultationRepository.searchForIpLookup(eq("OP-202612010001"), any(Pageable.class))).thenReturn(List.of(op));
 
         List<OpLookupResponse> results = service.lookupOp("OP-202612010001");
 

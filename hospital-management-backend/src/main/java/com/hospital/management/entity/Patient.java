@@ -8,13 +8,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "patients", uniqueConstraints = {
-    @UniqueConstraint(name = "uk_patient_pmrn", columnNames = "pmrn"),
-    @UniqueConstraint(name = "uk_patient_opid", columnNames = "opid")
-})
+@Table(
+    name = "patients",
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_patient_pmrn", columnNames = "pmrn"),
+        @UniqueConstraint(name = "uk_patient_opid", columnNames = "opid")
+    },
+    indexes = {
+        @Index(name = "idx_patient_reg_date", columnList = "registrationDate"),
+        @Index(name = "idx_patient_mobile", columnList = "mobileNumber"),
+        @Index(name = "idx_patient_name", columnList = "firstName, lastName"),
+        @Index(name = "idx_patient_created", columnList = "createdAt, id")
+    }
+)
 public class Patient {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint not null default 0")
+    private Long version = 0L;
     @Column(nullable=false, unique=true, length=32) private String pmrn;
     @Column(nullable=false, unique=true, length=32) private String opid;
     private LocalDate registrationDate;
@@ -79,6 +91,7 @@ public class Patient {
     }
 
     public Long getId(){return id;} public void setId(Long v){id=v;}
+    public Long getVersion(){return version;} public void setVersion(Long v){version=v;}
     public String getPmrn(){return pmrn;} public void setPmrn(String v){pmrn=v;}
     public String getOpid(){return opid;} public void setOpid(String v){opid=v;}
     public LocalDate getRegistrationDate(){return registrationDate;} public void setRegistrationDate(LocalDate v){registrationDate=v;}
