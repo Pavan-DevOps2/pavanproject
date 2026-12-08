@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -7,12 +7,13 @@ import {
   FileText,
   RefreshCw,
   Scan,
-  Siren
+  Siren,
+  X
 } from 'lucide-react';
-import { getRadiologyDashboard } from './api';
+import { getRadiologyDashboard, getRadiologyOrders } from './api';
 import { useAuth } from './AuthContext';
 import DateInput from './DateInput';
-import { extractErrorMessage, getTodayIso } from './opUtils';
+import { extractErrorMessage, getTodayIso, scrollElementIntoView } from './opUtils';
 
 export default function RadiologyDashboardScreen({ onOpenOrder }) {
   const { hasPermission } = useAuth();
@@ -27,6 +28,33 @@ export default function RadiologyDashboardScreen({ onOpenOrder }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const [activeKpi, setActiveKpi] = useState(null);
+  const [detailBusy, setDetailBusy] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [ordersPool, setOrdersPool] = useState([]);
+  const [orderScopeFilter, setOrderScopeFilter] = useState('ALL');
+  const [statFilter, setStatFilter] = useState('stat');
+  const detailRef = useRef(null);
+
+  const loadOrdersPool = async (f = fromDate, t = toDate, enc = encounterType) => {
+    setDetailBusy(true);
+    setDetailError('');
+    try {
+      const res = await getRadiologyOrders({
+        fromDate: f || undefined,
+        toDate: t || undefined,
+        encounterType: enc || undefined,
+        page: 0,
+        size: 500
+      });
+      setOrdersPool((res.data?.content || []).filter(o => o.status !== 'CANCELLED'));
+    } catch (err) {
+      setDetailError(extractErrorMessage(err, 'Unable to load radiology orders list.'));
+    } finally {
+      setDetailBusy(false);
+    }
+  };
+
   const loadDashboard = async (f = fromDate, t = toDate, enc = encounterType, src = patientSource) => {
     setLoading(true);
     setError('');
@@ -38,6 +66,9 @@ export default function RadiologyDashboardScreen({ onOpenOrder }) {
         patientSource: canFilterSource ? src : 'ALL'
       });
       setDashboard(res.data);
+      if (activeKpi) {
+        await loadOrdersPool(f, t, enc);
+      }
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to load radiology dashboard.'));
     } finally {
@@ -48,6 +79,80 @@ export default function RadiologyDashboardScreen({ onOpenOrder }) {
   useEffect(() => {
     loadDashboard();
   }, []);
+
+  const handleSelectKpi = kpiKey => {
+    if (activeKpi === kpiKey) {
+      setActiveKpi(null);
+      setDetailError('');
+      return;
+    }
+    if (kpiKey === 'totalOrders') setOrderScopeFilter('ALL');
+    if (kpiKey === 'statCritical') {
+      if ((dashboard?.statOrders || 0) > 0) setStatFilter('stat');
+      else setStatFilter('critical');
+    }
+    setActiveKpi(kpiKey);
+    loadOrdersPool();
+    requestAnimationFrame(() => {
+      if (detailRef.current) scrollElementIntoView(detailRef.current, 'start');
+    });
+  };
+
+  const filteredDetailOrders = useMemo(() => {
+    if (!activeKpi) return [];
+    if (activeKpi === 'totalOrders') {
+      if (orderScopeFilter === 'ALL') return ordersPool;
+      return ordersPool.filter(o => o.encounterType === orderScopeFilter);
+    }
+    if (activeKpi === 'pendingScan') {
+      return ordersPool.filter(o =>
+        (o.items || []).some(it => it.itemStatus === 'ORDERED' || it.itemStatus === 'SCHEDULED')
+      );
+    }
+    if (activeKpi === 'pendingReporting') {
+      return ordersPool.filter(o =>
+        (o.items || []).some(it => it.itemStatus === 'SCAN_COMPLETED' || it.itemStatus === 'REPORTED')
+      );
+    }
+    if (activeKpi === 'verified') {
+      return ordersPool.filter(o => (o.items || []).some(it => it.itemStatus === 'VERIFIED'));
+    }
+    if (activeKpi === 'statCritical') {
+      if (statFilter === 'critical') return ordersPool.filter(o => o.hasCriticalFinding);
+      return ordersPool.filter(o => o.priority === 'STAT');
+    }
+    if (activeKpi === 'overdueTat') {
+      return ordersPool.filter(o => o.hasOverdueTat);
+    }
+    return [];
+  }, [activeKpi, ordersPool, orderScopeFilter, statFilter]);
+
+  const kpiMeta = {
+    totalOrders: {
+      title: `Radiology Orders (${filteredDetailOrders.length})`,
+      subtitle: 'All active OP and IP radiology orders matching the selected date and scope.'
+    },
+    pendingScan: {
+      title: `Pending Scan Queue (${filteredDetailOrders.length})`,
+      subtitle: 'Orders with studies waiting for scan acquisition (ORDERED / SCHEDULED).'
+    },
+    pendingReporting: {
+      title: `Pending Reporting / Verify (${filteredDetailOrders.length})`,
+      subtitle: 'Orders with completed scans waiting for reporting or radiologist verification.'
+    },
+    verified: {
+      title: `Verified Reports (${filteredDetailOrders.length})`,
+      subtitle: 'Orders with finalized verified radiology reports.'
+    },
+    statCritical: {
+      title: `STAT Orders & Critical Findings (${filteredDetailOrders.length})`,
+      subtitle: 'High-priority STAT orders and studies flagged with critical findings.'
+    },
+    overdueTat: {
+      title: `Overdue TAT Alerts (${filteredDetailOrders.length})`,
+      subtitle: 'Orders exceeding expected turnaround time.'
+    }
+  };
 
   return (
     <div className="old-reg-stack">
@@ -112,55 +217,219 @@ export default function RadiologyDashboardScreen({ onOpenOrder }) {
           </div>
         )}
 
-        {error && <div className="notice error">{error}</div>}
+        {error && (
+          <div className="notice error">
+            <span>{error}</span>
+            <button type="button" className="notice-close" onClick={() => setError('')} aria-label="Dismiss message">
+              ×
+            </button>
+          </div>
+        )}
 
         {dashboard && (
           <div className="stats" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 0 }}>
-            <div className="stat">
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'totalOrders' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('totalOrders')}
+            >
               <div className="stat-icon blue"><Scan /></div>
               <div>
-                <small>TOTAL ORDERS (OP / IP)</small>
+                <small>Total Orders (OP / IP)</small>
                 <strong>{dashboard.totalOrders} ({dashboard.opOrders} / {dashboard.ipOrders})</strong>
               </div>
-            </div>
-            <div className="stat">
+            </button>
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'pendingScan' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('pendingScan')}
+            >
               <div className="stat-icon" style={{ background: '#fef3c7', color: '#b45309' }}><Clock /></div>
               <div>
-                <small>PENDING SCAN QUEUE</small>
+                <small>Pending Scan Queue</small>
                 <strong>{dashboard.pendingScanQueue}</strong>
               </div>
-            </div>
-            <div className="stat">
+            </button>
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'pendingReporting' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('pendingReporting')}
+            >
               <div className="stat-icon purple"><FileText /></div>
               <div>
-                <small>PENDING REPORTING / VERIFY</small>
+                <small>Pending Reporting / Verify</small>
                 <strong>{dashboard.pendingReportingQueue}</strong>
               </div>
-            </div>
-            <div className="stat">
+            </button>
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'verified' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('verified')}
+            >
               <div className="stat-icon green"><CheckCircle2 /></div>
               <div>
-                <small>VERIFIED REPORTS</small>
+                <small>Verified Reports</small>
                 <strong>{dashboard.verifiedCount}</strong>
               </div>
-            </div>
-            <div className="stat">
+            </button>
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'statCritical' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('statCritical')}
+            >
               <div className="stat-icon" style={{ background: '#fee2e2', color: '#b91c1c' }}><Siren /></div>
               <div>
-                <small>STAT ORDERS / CRITICAL</small>
+                <small>STAT Orders / Critical</small>
                 <strong>{dashboard.statOrders} / {dashboard.criticalFindingsCount}</strong>
               </div>
-            </div>
-            <div className="stat">
+            </button>
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'overdueTat' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('overdueTat')}
+            >
               <div className="stat-icon" style={{ background: '#ffedd5', color: '#c2410c' }}><AlertTriangle /></div>
               <div>
-                <small>OVERDUE TAT ALERTS</small>
+                <small>Overdue TAT Alerts</small>
                 <strong>{dashboard.overdueTatCount}</strong>
               </div>
-            </div>
+            </button>
           </div>
         )}
       </div>
+
+      {dashboard && activeKpi && (
+        <div ref={detailRef} className="card search-card">
+          <div className="section-title" style={{ marginTop: 0 }}>
+            <div className="section-icon"><Scan size={18} /></div>
+            <div className="section-heading-row">
+              <div>
+                <h2>{kpiMeta[activeKpi]?.title}</h2>
+                <p>{kpiMeta[activeKpi]?.subtitle}</p>
+              </div>
+              <button type="button" className="btn light btn-sm" onClick={() => setActiveKpi(null)}>
+                <X size={14} /> Close
+              </button>
+            </div>
+          </div>
+
+          {activeKpi === 'totalOrders' && (
+            <div className="actions" style={{ marginBottom: 14 }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${orderScopeFilter === 'ALL' ? 'primary' : 'outline'}`}
+                onClick={() => setOrderScopeFilter('ALL')}
+              >
+                All ({ordersPool.length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${orderScopeFilter === 'OP' ? 'primary' : 'outline'}`}
+                onClick={() => setOrderScopeFilter('OP')}
+              >
+                OP ({ordersPool.filter(o => o.encounterType === 'OP').length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${orderScopeFilter === 'IP' ? 'primary' : 'outline'}`}
+                onClick={() => setOrderScopeFilter('IP')}
+              >
+                IP ({ordersPool.filter(o => o.encounterType === 'IP').length})
+              </button>
+            </div>
+          )}
+
+          {activeKpi === 'statCritical' && (
+            <div className="actions" style={{ marginBottom: 14 }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${statFilter === 'stat' ? 'primary' : 'outline'}`}
+                onClick={() => setStatFilter('stat')}
+              >
+                STAT Orders ({dashboard.statOrders})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${statFilter === 'critical' ? 'primary' : 'outline'}`}
+                onClick={() => setStatFilter('critical')}
+              >
+                Critical Findings ({dashboard.criticalFindingsCount})
+              </button>
+            </div>
+          )}
+
+          {detailError && (
+            <div className="notice error">
+              <span>{detailError}</span>
+              <button type="button" className="notice-close" onClick={() => setDetailError('')} aria-label="Dismiss message">
+                ×
+              </button>
+            </div>
+          )}
+
+          {detailBusy ? (
+            <div className="empty">Loading orders...</div>
+          ) : filteredDetailOrders.length === 0 ? (
+            <div className="empty">No matching radiology orders found for this metric.</div>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Order / Accession</th>
+                    <th>Patient</th>
+                    <th>Encounter</th>
+                    <th>Studies</th>
+                    <th>Priority / Flags</th>
+                    <th>Status</th>
+                    {onOpenOrder && <th>Action</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredDetailOrders.map(o => (
+                    <tr key={o.id}>
+                      <td>
+                        <b>{o.radOrderNo}</b>
+                        <small>{o.accessionNo}</small>
+                      </td>
+                      <td>
+                        <b>{o.patientName}</b>
+                        <small>{o.pmrn}</small>
+                      </td>
+                      <td>
+                        <span className="badge locked-badge">{o.encounterType}</span>
+                        <small>{o.ipid || o.opid || '-'}</small>
+                      </td>
+                      <td style={{ whiteSpace: 'normal' }}>
+                        {(o.items || []).map(i => i.studyName).join(', ')}
+                      </td>
+                      <td>
+                        {o.priority === 'STAT' && (
+                          <span className="badge" style={{ background: '#fee2e2', color: '#b91c1c' }}>STAT</span>
+                        )}{' '}
+                        {o.hasCriticalFinding && (
+                          <span className="badge" style={{ background: '#fee2e2', color: '#991b1b' }}>CRITICAL</span>
+                        )}{' '}
+                        {o.hasOverdueTat && (
+                          <span className="badge source-system">OVERDUE TAT</span>
+                        )}
+                      </td>
+                      <td><span className="badge source-system">{o.status}</span></td>
+                      {onOpenOrder && (
+                        <td>
+                          <button type="button" className="btn outline btn-sm" onClick={() => onOpenOrder(o)}>
+                            Open
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {dashboard && (
         <>

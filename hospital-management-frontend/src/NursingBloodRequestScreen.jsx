@@ -192,11 +192,11 @@ export default function NursingBloodRequestScreen({
               />
             </div>
             <div className="field">
-              <label>UHID / PMRN</label>
+              <label>UHID</label>
               <input
                 value={reqForm.pmrn}
                 onChange={e => setReqForm({ ...reqForm, pmrn: e.target.value })}
-                placeholder="PMRN"
+                placeholder="UHID"
               />
             </div>
             <div className="field">

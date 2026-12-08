@@ -256,7 +256,7 @@ export default function IpReportsScreen() {
     if (!report.detailRows?.length) return;
     const headers = [
       'IPID',
-      'PMRN',
+      'UHID',
       'OPID',
       ...(canSelectSource ? ['Source'] : []),
       'Status',
@@ -382,7 +382,7 @@ export default function IpReportsScreen() {
         ? `${summaryLine}  |  Actual: ${report.actualCount ?? 0}  |  System: ${report.systemCount ?? 0}`
         : summaryLine,
       head: [[
-        'IPID / PMRN',
+        'IPID / UHID',
         ...(canSelectSource ? ['Src'] : []),
         'Status',
         'Admit Date & Time',
@@ -829,7 +829,7 @@ export default function IpReportsScreen() {
                     <table>
                       <thead>
                         <tr>
-                          <th>IPID / PMRN / OPID</th>
+                          <th>IPID / UHID / OPID</th>
                           {canSelectSource && <th>Source</th>}
                           <th>Status</th>
                           <th>Admit Date &amp; Time</th>

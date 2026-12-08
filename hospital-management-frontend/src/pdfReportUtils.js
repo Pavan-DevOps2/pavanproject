@@ -255,9 +255,9 @@ export function exportLabReportPdf({
   doc.text(patient.name || 'Sample Patient (Preview)', leftCol + 24, 34);
 
   doc.setFont('helvetica', 'bold');
-  doc.text(`PMRN / OPID: `, leftCol, 40);
+  doc.text(`UHID / OPID: `, leftCol, 40);
   doc.setFont('helvetica', 'normal');
-  doc.text(`${patient.pmrn || 'PMRN-SAMPLE'} / ${patient.opid || 'OP-SAMPLE'}`, leftCol + 24, 40);
+  doc.text(`${patient.pmrn || 'UHID-SAMPLE'} / ${patient.opid || 'OP-SAMPLE'}`, leftCol + 24, 40);
 
   doc.setFont('helvetica', 'bold');
   doc.text(`Age / Sex: `, leftCol, 46);
@@ -487,7 +487,7 @@ export function exportBillingReceiptPdf({
   doc.text(patient.name || '-', left + 18, 32.5);
 
   doc.setFont('helvetica', 'bold');
-  doc.text('PMRN:', left, 38.5);
+  doc.text('UHID:', left, 38.5);
   doc.setFont('helvetica', 'normal');
   doc.text(patient.pmrn || '-', left + 18, 38.5);
 
@@ -676,7 +676,7 @@ export function exportPharmacyBillPdf({ sale, action = 'print', onPopupBlocked =
   doc.text(`Encounter: ${sale.encounterType || '-'}`, pageWidth - marginX, y, { align: 'right' });
   y += 5;
   const refIds = [
-    sale.pmrn ? `PMRN: ${sale.pmrn}` : '',
+    sale.pmrn ? `UHID: ${sale.pmrn}` : '',
     sale.opid ? `OPID: ${sale.opid}` : '',
     sale.ipid ? `IPID: ${sale.ipid}` : ''
   ]
@@ -797,7 +797,7 @@ export function exportPharmacyIpAdvanceReceiptPdf({ advance, action = 'print', o
     head: [['Field', 'Details']],
     body: [
       ['Patient Name', advance.patientName || '-'],
-      ['PMRN / IPID', `${advance.pmrn || '-'} / ${advance.ipid || '-'}`],
+      ['UHID / IPID', `${advance.pmrn || '-'} / ${advance.ipid || '-'}`],
       ['Entry Type', advance.entryType || 'ADVANCE'],
       ['Payment Mode', advance.paymentMode || 'CASH'],
       ['Reference No', advance.referenceNo || '-'],
@@ -837,7 +837,7 @@ export function exportPharmacyIpSummaryBillPdf({ summary, action = 'print', onPo
   doc.setFontSize(8.5);
   doc.setTextColor(71, 85, 105);
   doc.text(`IPID: ${summary.ipid || '-'}`, pageWidth - marginX, 14, { align: 'right' });
-  doc.text(`PMRN: ${summary.pmrn || '-'}`, pageWidth - marginX, 19, { align: 'right' });
+  doc.text(`UHID: ${summary.pmrn || '-'}`, pageWidth - marginX, 19, { align: 'right' });
   doc.text(`Status: ${summary.admissionStatus || '-'}`, pageWidth - marginX, 24, { align: 'right' });
 
   doc.setDrawColor(215, 224, 232);

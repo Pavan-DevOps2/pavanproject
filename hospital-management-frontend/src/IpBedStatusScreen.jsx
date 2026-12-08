@@ -243,7 +243,7 @@ export default function IpBedStatusScreen({
                   {selectedBed.status === 'OCCUPIED' ? (
                     <p>
                       Occupied by <b>{selectedBed.patientName}</b> · IPID:{' '}
-                      <b>{selectedBed.currentIpid}</b> · PMRN: {selectedBed.pmrn} · Doctor:{' '}
+                      <b>{selectedBed.currentIpid}</b> · UHID: {selectedBed.pmrn} · Doctor:{' '}
                       {selectedBed.doctor}
                     </p>
                   ) : (

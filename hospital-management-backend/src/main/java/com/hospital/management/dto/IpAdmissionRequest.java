@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
 
 public record IpAdmissionRequest(
     @NotBlank(message = "OPID is required") String opid,
-    @NotBlank(message = "PMRN is required") String pmrn,
+    @NotBlank(message = "UHID is required") String pmrn,
     LocalDateTime admitDateTime,
     String unitName,
     @NotBlank(message = "Specialization is required") String specialization,

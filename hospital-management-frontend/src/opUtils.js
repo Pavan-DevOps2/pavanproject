@@ -443,7 +443,7 @@ export function printOpTicket(
     emptyFallback: ''
   });
   const rows = [
-    ['PMRN', patient.pmrn],
+    ['UHID', patient.pmrn],
     ['OPID', visit?.opid || patient.opid],
     [
       'Registration / Visit Date & Time',

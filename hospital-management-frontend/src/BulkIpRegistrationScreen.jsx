@@ -158,7 +158,7 @@ export default function BulkIpRegistrationScreen() {
     const rows = [
       ['IPID', target.ipid],
       ['OPID', target.opid],
-      ['PMRN', target.pmrn],
+      ['UHID', target.pmrn],
       ['Status', target.status],
       ['Admit Date & Time', target.admitDateTime?.replace('T', ' ')],
       ['Patient Name', target.patientName],
@@ -367,7 +367,7 @@ export default function BulkIpRegistrationScreen() {
               <thead>
                 <tr>
                   <th>IPID / OPID</th>
-                  <th>PMRN</th>
+                  <th>UHID</th>
                   <th>Patient Name</th>
                   <th>Gender / Age</th>
                   <th>Department / Doctor</th>

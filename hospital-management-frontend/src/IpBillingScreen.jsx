@@ -292,13 +292,13 @@ export default function IpBillingScreen() {
             getOptionKey={a => a.id || a.ipid}
             renderPrimary={a => `${a.patientName} (${a.ipid})`}
             renderSecondary={a =>
-              `PMRN: ${a.pmrn || '-'} · ${a.wardName || '-'} / Bed ${a.bedNumber || '-'} · ${a.status || '-'} · Dr. ${a.doctor || '-'}`
+              `UHID: ${a.pmrn || '-'} · ${a.wardName || '-'} / Bed ${a.bedNumber || '-'} · ${a.status || '-'} · Dr. ${a.doctor || '-'}`
             }
             onSelect={a => {
               setQuery(a.ipid || a.patientName || '');
               openLedger(a.id);
             }}
-            placeholder="Enter min 3 characters (IPID, PMRN, Patient Name, or Mobile)..."
+            placeholder="Enter min 3 characters (IPID, UHID, Patient Name, or Mobile)..."
             emptyText="No matching IP admissions found."
           />
           <button type="submit" className="btn primary">
@@ -310,7 +310,7 @@ export default function IpBillingScreen() {
           <table>
             <thead>
               <tr>
-                <th>IPID / PMRN</th>
+                <th>IPID / UHID</th>
                 <th>Patient</th>
                 <th>Ward / Bed</th>
                 <th>Department / Doctor</th>

@@ -302,7 +302,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
               </div>
               <div>
                 <h2>Select Existing OP Registered Patient</h2>
-                <p>Search using PMRN, OPID, patient name or mobile number.</p>
+                <p>Search using UHID, OPID, patient name or mobile number.</p>
               </div>
             </div>
 
@@ -318,7 +318,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                   return `OPID: ${latest?.opid || p.opid || '-'} · ${p.mobileNumber || '-'} · ${formatRecordAddress(p)}`;
                 }}
                 onSelect={p => applyOpPatientToDonor(p)}
-                placeholder="Enter min 3 characters (PMRN, OPID, name, or mobile)..."
+                placeholder="Enter min 3 characters (UHID, OPID, name, or mobile)..."
                 emptyText="No matching OP patients found."
               />
               <button type="submit" className="btn primary" disabled={opSearching}>
@@ -344,7 +344,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                 <table>
                   <thead>
                     <tr>
-                      <th>PMRN / Latest OPID</th>
+                      <th>UHID / Latest OPID</th>
                       <th>Patient name</th>
                       <th>Age / Gender</th>
                       <th>Address</th>
@@ -387,7 +387,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
               opHasSearched &&
               !opSearching && (
                 <div className="empty">
-                  No matching OP patients found. Try searching with another PMRN, OPID, name or mobile number.
+                  No matching OP patients found. Try searching with another UHID, OPID, name or mobile number.
                 </div>
               )
             )}
@@ -409,7 +409,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                 <div>
                   <b>Selected OP Patient: {formatPatientName(linkedOpPatient)}</b>
                   <span>
-                    PMRN: {linkedOpPatient.pmrn || '—'} · OPID: {getLatestConsultation(linkedOpPatient)?.opid || linkedOpPatient.opid || '—'} · Mob: {linkedOpPatient.mobileNumber || '—'}
+                    UHID: {linkedOpPatient.pmrn || '—'} · OPID: {getLatestConsultation(linkedOpPatient)?.opid || linkedOpPatient.opid || '—'} · Mob: {linkedOpPatient.mobileNumber || '—'}
                   </span>
                 </div>
                 <button type="button" className="btn outline btn-sm" onClick={clearLinkedOpPatient}>

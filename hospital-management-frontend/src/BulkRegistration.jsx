@@ -382,7 +382,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
             <table>
               <thead>
                 <tr>
-                  <th>PMRN / OPID</th>
+                  <th>UHID / OPID</th>
                   <th>Reg. date & time</th>
                   <th>Reg. type</th>
                   <th>Source</th>

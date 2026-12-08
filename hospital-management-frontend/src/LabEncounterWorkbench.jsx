@@ -426,7 +426,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder={`Search by Order No, Bill Ref, ${isIp ? 'IPID' : 'OPID'}, PMRN, or patient name...`}
+            placeholder={`Search by Order No, Bill Ref, ${isIp ? 'IPID' : 'OPID'}, UHID, or patient name...`}
           />
           <select
             value={statusFilter}

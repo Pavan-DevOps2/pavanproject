@@ -343,7 +343,7 @@ export default function PharmacyDispenseScreen() {
 
           <div className="four-col-grid">
             <div className="field span-2">
-              <label>Search Registered OP Patient (PMRN / OPID / Name / Mobile) <b>*</b></label>
+              <label>Search Registered OP Patient (UHID / OPID / Name / Mobile) <b>*</b></label>
               <AsyncPatientSearchInput
                 value={patientQuery}
                 onChange={v => {
@@ -735,7 +735,7 @@ export default function PharmacyDispenseScreen() {
           <div className="section-icon"><Search size={18} /></div>
           <div>
             <h2>Pharmacy Sales &amp; Issue Register ({salesPage.totalElements})</h2>
-            <p>Search OP bills and IP pharmacy vouchers by bill number, PMRN, IPID, or patient name.</p>
+            <p>Search OP bills and IP pharmacy vouchers by bill number, UHID, IPID, or patient name.</p>
           </div>
         </div>
 
@@ -761,7 +761,7 @@ export default function PharmacyDispenseScreen() {
             <input
               value={salesQuery}
               onChange={e => setSalesQuery(e.target.value)}
-              placeholder="Bill No / PMRN / Name..."
+              placeholder="Bill No / UHID / Name..."
             />
           </div>
           <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>

@@ -430,7 +430,7 @@ public class BloodBankService {
             scope = "IP";
         } else if (trimToNull(r.pmrn()) != null) {
             patient = patientRepository.findByPmrn(r.pmrn().trim())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found for PMRN: " + r.pmrn()));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found for UHID: " + r.pmrn()));
         }
 
         String pName = trimToNull(r.patientName());

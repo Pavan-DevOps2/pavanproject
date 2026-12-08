@@ -271,7 +271,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
 
     if (!report.records?.length) return;
     const headers = [
-      'PMRN',
+      'UHID',
       'OPID',
       ...(canSelectSource ? ['Source'] : []),
       'Registration Type',
@@ -411,7 +411,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
         ? `Total: ${report.totalCount}  |  Actual: ${report.actualCount}  |  System: ${report.systemCount}  |  New: ${report.newCount}  |  Old: ${report.oldCount}`
         : `Total: ${report.totalCount}  |  New: ${report.newCount}  |  Old: ${report.oldCount}`,
       head: [[
-        'PMRN / OPID',
+        'UHID / OPID',
         ...(canSelectSource ? ['Src'] : []),
         'Type',
         'Date & Time',
@@ -871,7 +871,7 @@ export default function Reports({ opDepartments: propDepts = [] }) {
                   <table>
                     <thead>
                       <tr>
-                        <th>PMRN / OPID</th>
+                        <th>UHID / OPID</th>
                         {canSelectSource && <th>Source</th>}
                         <th>Reg. type</th>
                         <th>Date</th>

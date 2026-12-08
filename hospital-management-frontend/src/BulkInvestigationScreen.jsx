@@ -331,10 +331,10 @@ export default function BulkInvestigationScreen({ scope = 'OP', opDepartments = 
               </select>
             </div>
             <div className="field">
-              <label>Search Patient / {isIp ? 'IPID' : 'OPID'} / PMRN</label>
+              <label>Search Patient / {isIp ? 'IPID' : 'OPID'} / UHID</label>
               <input
                 type="text"
-                placeholder="Name, PMRN, OPID/IPID..."
+                placeholder="Name, UHID, OPID/IPID..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
               />
@@ -583,7 +583,7 @@ export default function BulkInvestigationScreen({ scope = 'OP', opDepartments = 
                     title="Select/Deselect current page"
                   />
                 </th>
-                <th>PMRN / {isIp ? 'IPID' : 'OPID'}</th>
+                <th>UHID / {isIp ? 'IPID' : 'OPID'}</th>
                 <th>Source</th>
                 <th>Patient Name</th>
                 <th>Age / Gender</th>
@@ -680,7 +680,7 @@ export default function BulkInvestigationScreen({ scope = 'OP', opDepartments = 
               <thead>
                 <tr>
                   <th>Order No / Ref</th>
-                  <th>PMRN / {isIp ? 'IPID' : 'OPID'}</th>
+                  <th>UHID / {isIp ? 'IPID' : 'OPID'}</th>
                   <th>Patient</th>
                   <th>Status</th>
                   <th>Auto-Verified Normal Reports &amp; Print</th>

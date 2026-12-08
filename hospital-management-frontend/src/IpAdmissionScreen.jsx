@@ -192,7 +192,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
       const { data } = await lookupOpForIp(trimmed);
       if (data.length === 0) {
         setOpMatches([]);
-        setNotice('No Outpatient record found for that OPID, PMRN, or Name.');
+        setNotice('No Outpatient record found for that OPID, UHID, or Name.');
       } else if (data.length === 1) {
         applyOpRecord(data[0]);
         setOpMatches([]);
@@ -311,7 +311,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
   const handleAdmit = async e => {
     e.preventDefault();
     if (!form.opid || !form.pmrn) {
-      setNotice('Please fetch and select an Outpatient (OPID / PMRN) first.');
+      setNotice('Please fetch and select an Outpatient (OPID / UHID) first.');
       return;
     }
     if (!form.wardName || !form.bedNumber) {
@@ -446,7 +446,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
     const rows = [
       ['IPID', target.ipid],
       ['OPID', target.opid],
-      ['PMRN', target.pmrn],
+      ['UHID', target.pmrn],
       ['Status', target.status],
       ['Admit Date & Time', target.admitDateTime?.replace('T', ' ')],
       ['Patient Name', target.patientName],
@@ -475,7 +475,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
           <div className="section-heading-row">
             <div>
               <h2>In Patient Admission</h2>
-              <p>Enter OPID or PMRN to fetch Outpatient details, then assign Ward and Bed Number.</p>
+              <p>Enter OPID or UHID to fetch Outpatient details, then assign Ward and Bed Number.</p>
             </div>
             <button
               type="button"
@@ -500,14 +500,14 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
               `${[op.title, op.firstName, op.middleName, op.lastName].filter(Boolean).join(' ')} (${op.opid})`
             }
             renderSecondary={op =>
-              `PMRN: ${op.pmrn || '-'} · ${op.specialization || '-'} · Dr. ${op.doctor || '-'} · ${op.mobileNumber || '-'}`
+              `UHID: ${op.pmrn || '-'} · ${op.specialization || '-'} · Dr. ${op.doctor || '-'} · ${op.mobileNumber || '-'}`
             }
             onSelect={op => {
               applyOpRecord(op);
               setOpMatches([]);
               setNotice('');
             }}
-            placeholder="Enter min 3 characters (OPID, PMRN, Outpatient Name, or Mobile)..."
+            placeholder="Enter min 3 characters (OPID, UHID, Outpatient Name, or Mobile)..."
             emptyText="No matching OP patients found."
           />
           <button type="submit" className="btn primary">
@@ -520,7 +520,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
             <table>
               <thead>
                 <tr>
-                  <th>OPID / PMRN</th>
+                  <th>OPID / UHID</th>
                   <th>Patient name</th>
                   <th>Age / Sex</th>
                   <th>Specialization / Doctor</th>
@@ -574,7 +574,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
               <strong>{form.opid || 'Fetch OP patient'}</strong>
             </div>
             <div>
-              <small>PMRN</small>
+              <small>UHID</small>
               <strong>{form.pmrn || '—'}</strong>
             </div>
             <div>
@@ -918,13 +918,13 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
               getOptionKey={r => r.id || r.ipid}
               renderPrimary={r => `${r.patientName} (${r.ipid})`}
               renderSecondary={r =>
-                `PMRN: ${r.pmrn || '-'} · ${r.wardName || '-'} / Bed ${r.bedNumber || '-'} · ${r.status || '-'} · Dr. ${r.doctor || '-'}`
+                `UHID: ${r.pmrn || '-'} · ${r.wardName || '-'} / Bed ${r.bedNumber || '-'} · ${r.status || '-'} · Dr. ${r.doctor || '-'}`
               }
               onSelect={r => {
                 setIpSearchQuery(r.ipid || r.patientName || '');
                 setIpResults([r]);
               }}
-              placeholder="Enter min 3 characters (IPID, PMRN, OPID, or Patient Name)..."
+              placeholder="Enter min 3 characters (IPID, UHID, OPID, or Patient Name)..."
               emptyText="No matching IP admissions found."
             />
             <button type="submit" className="btn primary">
@@ -937,7 +937,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
               <table>
                 <thead>
                   <tr>
-                    <th>IPID / PMRN</th>
+                    <th>IPID / UHID</th>
                     <th>Patient name</th>
                     <th>Ward / Bed</th>
                     <th>Doctor</th>

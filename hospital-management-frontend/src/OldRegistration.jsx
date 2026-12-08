@@ -264,7 +264,7 @@ export default function OldRegistration({
       setSavedVisit(data.consultation);
       setConsultationForm(buildConsultationDefaults(data.patient, departments, schedules));
       setNotice(
-        `New consultation saved. Existing PMRN ${data.patient.pmrn} kept unchanged; new OPID ${data.consultation.opid} generated.`
+        `New consultation saved. Existing UHID ${data.patient.pmrn} kept unchanged; new OPID ${data.consultation.opid} generated.`
       );
       if (andPrint) {
         printOpTicket(data.patient, data.consultation, setNotice);
@@ -337,7 +337,7 @@ export default function OldRegistration({
           </div>
           <div>
             <h2>Old Registration — Search Existing Patient</h2>
-            <p>Search by patient Name, PMRN, or OPID to select an existing patient for a new OP visit.</p>
+            <p>Search by patient Name, UHID, or OPID to select an existing patient for a new OP visit.</p>
           </div>
         </div>
 
@@ -367,7 +367,7 @@ export default function OldRegistration({
               return `OPID: ${latest?.opid || p.opid || '-'} · Dr. ${latest?.doctor || p.doctor || '-'} · ${p.mobileNumber || '-'}`;
             }}
             onSelect={p => selectPatient(p)}
-            placeholder="Enter min 3 characters (Patient Name, PMRN, OPID, or Mobile)..."
+            placeholder="Enter min 3 characters (Patient Name, UHID, OPID, or Mobile)..."
             emptyText="No matching patients found."
           />
           <button className="btn primary" disabled={searching}>
@@ -380,7 +380,7 @@ export default function OldRegistration({
             <table>
               <thead>
                 <tr>
-                  <th>PMRN / Latest OPID</th>
+                  <th>UHID / Latest OPID</th>
                   <th>Patient name</th>
                   <th>Age / Gender</th>
                   <th>Last consultation</th>
@@ -430,8 +430,8 @@ export default function OldRegistration({
         ) : (
           <div className="empty">
             {hasSearched
-              ? 'No matching patients found. Try searching with another Name, PMRN, or OPID.'
-              : 'Enter a patient Name, PMRN, or OPID above to search.'}
+              ? 'No matching patients found. Try searching with another Name, UHID, or OPID.'
+              : 'Enter a patient Name, UHID, or OPID above to search.'}
           </div>
         )}
       </div>
@@ -482,13 +482,13 @@ export default function OldRegistration({
           </div>
           <div>
             <h2>Patient identification</h2>
-            <p>Existing PMRN remains unchanged; a new OPID is generated for every new consultation.</p>
+            <p>Existing UHID remains unchanged; a new OPID is generated for every new consultation.</p>
           </div>
         </div>
 
         <div className="id-row">
           <div>
-            <small>PMRN Number (Unchanged)</small>
+            <small>UHID (Unchanged)</small>
             <strong>{selectedPatient.pmrn}</strong>
           </div>
           <div>
@@ -753,7 +753,7 @@ export default function OldRegistration({
             <div>
               <b>New OP consultation registered</b>
               <span>
-                PMRN: {selectedPatient.pmrn} (unchanged) · New OPID: {savedVisit.opid}
+                UHID: {selectedPatient.pmrn} (unchanged) · New OPID: {savedVisit.opid}
               </span>
             </div>
             <button

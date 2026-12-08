@@ -363,7 +363,7 @@ export default function RadiologyWorkbenchScreen({ encounterType = 'OP', initial
 
           <div className="four-col-grid" style={{ marginBottom: 14 }}>
             <div className="field span-2">
-              <label>{isIp ? 'Select Admitted IP Patient *' : 'Search OP Patient (PMRN / OPID / Name) *'}</label>
+              <label>{isIp ? 'Select Admitted IP Patient *' : 'Search OP Patient (UHID / OPID / Name) *'}</label>
               {isIp ? (
                 <IpPatientPicker
                   patients={admissions}
@@ -385,7 +385,7 @@ export default function RadiologyWorkbenchScreen({ encounterType = 'OP', initial
                   getOptionKey={p => p.id}
                   renderPrimary={p => `${[p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ')} (${p.pmrn})`}
                   renderSecondary={p => `OPID: ${p.opid || '-'} · Dr. ${p.doctor || '-'}`}
-                  placeholder="Type PMRN, OPID, name, or mobile..."
+                  placeholder="Type UHID, OPID, name, or mobile..."
                 />
               )}
             </div>
@@ -490,7 +490,7 @@ export default function RadiologyWorkbenchScreen({ encounterType = 'OP', initial
           </div>
           <div className="field span-2">
             <label>Search Order / Accession / Patient</label>
-            <input value={q} onChange={e => setQ(e.target.value)} placeholder="RAD- / ACC- / PMRN / Name..." />
+            <input value={q} onChange={e => setQ(e.target.value)} placeholder="RAD- / ACC- / UHID / Name..." />
           </div>
           <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
             <button type="button" className="btn primary" style={{ width: '100%' }} onClick={() => loadOrders(0, ordersPage.size)}>

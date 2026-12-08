@@ -210,7 +210,7 @@ export default function IpTransferScreen({ preselectedIpid = '', onTransferred }
                 <strong>{admission.ipid}</strong>
               </div>
               <div>
-                <small>PMRN</small>
+                <small>UHID</small>
                 <strong>{admission.pmrn}</strong>
               </div>
               <div>

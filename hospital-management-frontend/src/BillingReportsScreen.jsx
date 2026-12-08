@@ -496,7 +496,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
     }
 
     if (scope === 'OP' && opDetailMode === 'BILLS') {
-      const headers = ['Bill No', 'Bill Date', 'PMRN', 'OPID', 'Patient Name', 'Mobile', 'Specialization', 'Doctor', 'Patient Type', 'Unit', 'Fee Type', 'Pay Mode', 'Items', 'Gross', 'Discount', 'Charity', 'Net', 'Paid', 'Due', 'Address'];
+      const headers = ['Bill No', 'Bill Date', 'UHID', 'OPID', 'Patient Name', 'Mobile', 'Specialization', 'Doctor', 'Patient Type', 'Unit', 'Fee Type', 'Pay Mode', 'Items', 'Gross', 'Discount', 'Charity', 'Net', 'Paid', 'Due', 'Address'];
       const rows = detailRows.map(b => [
         b.billNo, b.billDate, b.pmrn, b.opid, b.patientName, b.mobileNumber, b.specialization, b.doctor,
         b.patientType, b.unitName, b.feeType, b.paymentMode, b.matchedItemCount,
@@ -508,7 +508,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
     }
 
     if (scope === 'OP') {
-      const headers = ['Bill No', 'Bill Date', 'PMRN', 'OPID', 'Patient Name', 'Specialization', 'Doctor', 'Patient Type', 'Unit', 'Fee Type', 'Service Category', 'Lab Dept', 'Code', 'Investigation / Service', 'Qty', 'Rate', 'Item Gross', 'Item Disc', 'Item Net', 'Pay Mode', 'Address'];
+      const headers = ['Bill No', 'Bill Date', 'UHID', 'OPID', 'Patient Name', 'Specialization', 'Doctor', 'Patient Type', 'Unit', 'Fee Type', 'Service Category', 'Lab Dept', 'Code', 'Investigation / Service', 'Qty', 'Rate', 'Item Gross', 'Item Disc', 'Item Net', 'Pay Mode', 'Address'];
       const rows = detailRows.map(r => [
         r.billNo, r.billDate, r.pmrn, r.opid, r.patientName, r.specialization, r.doctor,
         r.patientType, r.unitName, r.feeType, r.serviceCategory, r.labDepartment || '-',
@@ -521,7 +521,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
     }
 
     if (filters.reportType === 'ADVANCES') {
-      const headers = ['Receipt No', 'Date/Time', 'IPID', 'PMRN', 'Patient Name', 'Specialization', 'Ward', 'Entry Type', 'Pay Mode', 'Reference No', 'Amount', 'Status', 'Remarks'];
+      const headers = ['Receipt No', 'Date/Time', 'IPID', 'UHID', 'Patient Name', 'Specialization', 'Ward', 'Entry Type', 'Pay Mode', 'Reference No', 'Amount', 'Status', 'Remarks'];
       const rows = detailRows.map(r => [
         r.receiptNo, formatDateTimeCell(r.receivedAt), r.ipid, r.pmrn, r.patientName, r.specialization,
         r.wardName, r.entryType, r.paymentMode, r.referenceNo, formatMoney(r.amount),
@@ -532,7 +532,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
     }
 
     if (filters.reportType === 'FINAL_BILLS') {
-      const headers = ['Bill No', 'Bill Date', 'IPID', 'PMRN', 'Patient Name', 'Specialization', 'Doctor', 'Ward', 'Bed Type', 'Gross', 'Discount', 'Charity', 'Net', 'Advance Adj', 'Balance Paid', 'Refund', 'Due', 'Status'];
+      const headers = ['Bill No', 'Bill Date', 'IPID', 'UHID', 'Patient Name', 'Specialization', 'Doctor', 'Ward', 'Bed Type', 'Gross', 'Discount', 'Charity', 'Net', 'Advance Adj', 'Balance Paid', 'Refund', 'Due', 'Status'];
       const rows = detailRows.map(r => [
         r.billNo, r.billDate, r.ipid, r.pmrn, r.patientName, r.specialization, r.doctor, r.wardName,
         r.bedType, formatMoney(r.grossAmount), formatMoney(r.discountAmount), formatMoney(r.charityAmount),
@@ -543,7 +543,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
       return;
     }
 
-    const headers = ['Charge Date', 'IPID', 'PMRN', 'Patient Name', 'Specialization', 'Sub Dept', 'Doctor', 'Ward / Bed', 'Bed Type', 'Category', 'Lab Dept', 'Code', 'Investigation / Charge', 'Source', 'State', 'Qty', 'Rate', 'Gross', 'Discount', 'Net'];
+    const headers = ['Charge Date', 'IPID', 'UHID', 'Patient Name', 'Specialization', 'Sub Dept', 'Doctor', 'Ward / Bed', 'Bed Type', 'Category', 'Lab Dept', 'Code', 'Investigation / Charge', 'Source', 'State', 'Qty', 'Rate', 'Gross', 'Discount', 'Net'];
     const rows = detailRows.map(r => [
       formatDateTimeCell(r.chargeDate), r.ipid, r.pmrn, r.patientName, r.specialization, r.subDepartment,
       r.doctor, `${r.wardName || '-'} / ${r.bedNumber || '-'}`, r.bedType, r.serviceCategory,
@@ -585,7 +585,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
           title: 'OP BILLING REPORT (BILL-WISE)',
           filterSummary,
           summaryLine,
-          head: [['Bill No', 'Date', 'PMRN / OPID', 'Patient', 'Spec / Doctor', 'Unit / Pat.Type', 'Pay Mode', 'Items', 'Net', 'Paid', 'Due']],
+          head: [['Bill No', 'Date', 'UHID / OPID', 'Patient', 'Spec / Doctor', 'Unit / Pat.Type', 'Pay Mode', 'Items', 'Net', 'Paid', 'Due']],
           body: detailRows.map(b => [
             b.billNo, b.billDate, `${b.pmrn}\n${b.opid || '-'}`, b.patientName,
             `${b.specialization || '-'}\n${b.doctor || '-'}`, `${b.unitName || '-'}\n${b.patientType || '-'}`,
@@ -603,7 +603,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
         title: 'OP BILLING REPORT (DEPARTMENT & INVESTIGATION DETAIL)',
         filterSummary,
         summaryLine,
-        head: [['Bill No', 'Date', 'PMRN / OPID', 'Patient', 'Spec / Doctor', 'Category', 'Lab Dept', 'Investigation / Service', 'Qty', 'Gross', 'Disc', 'Net', 'Mode']],
+        head: [['Bill No', 'Date', 'UHID / OPID', 'Patient', 'Spec / Doctor', 'Category', 'Lab Dept', 'Investigation / Service', 'Qty', 'Gross', 'Disc', 'Net', 'Mode']],
         body: detailRows.map(r => [
           r.billNo, r.billDate, `${r.pmrn}\n${r.opid || '-'}`, r.patientName,
           `${r.specialization || '-'}\n${r.doctor || '-'}`, r.serviceCategory || '-',
@@ -642,7 +642,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
         title: 'IP ADVANCES & REFUNDS REPORT',
         filterSummary,
         summaryLine: ipSummaryLine,
-        head: [['Receipt No', 'Date/Time', 'IPID / PMRN', 'Patient', 'Dept / Ward', 'Entry Type', 'Pay Mode', 'Ref No', 'Amount', 'State']],
+        head: [['Receipt No', 'Date/Time', 'IPID / UHID', 'Patient', 'Dept / Ward', 'Entry Type', 'Pay Mode', 'Ref No', 'Amount', 'State']],
         body: detailRows.map(r => [
           r.receiptNo, formatDateTimeCell(r.receivedAt), `${r.ipid}\n${r.pmrn}`, r.patientName,
           `${r.specialization || '-'}\n${r.wardName || '-'}`, r.entryType, r.paymentMode,
@@ -661,7 +661,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
         title: 'IP FINAL DISCHARGE BILLS REPORT',
         filterSummary,
         summaryLine: ipSummaryLine,
-        head: [['Bill No', 'Date', 'IPID / PMRN', 'Patient', 'Dept / Ward', 'Gross', 'Disc/Char', 'Net', 'Adv Adj', 'Bal Paid', 'Due', 'Status']],
+        head: [['Bill No', 'Date', 'IPID / UHID', 'Patient', 'Dept / Ward', 'Gross', 'Disc/Char', 'Net', 'Adv Adj', 'Bal Paid', 'Due', 'Status']],
         body: detailRows.map(r => [
           r.billNo, r.billDate, `${r.ipid}\n${r.pmrn}`, r.patientName,
           `${r.specialization || '-'}\n${r.wardName || '-'}`, formatMoney(r.grossAmount),
@@ -681,7 +681,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
       title: 'IP BILLING CHARGES & INVESTIGATION REPORT',
       filterSummary,
       summaryLine: ipSummaryLine,
-      head: [['Date/Time', 'IPID / PMRN', 'Patient', 'Dept / Ward', 'Category', 'Lab Dept', 'Investigation / Charge', 'Source', 'State', 'Qty', 'Gross', 'Disc', 'Net']],
+      head: [['Date/Time', 'IPID / UHID', 'Patient', 'Dept / Ward', 'Category', 'Lab Dept', 'Investigation / Charge', 'Source', 'State', 'Qty', 'Gross', 'Disc', 'Net']],
       body: detailRows.map(r => [
         formatDateTimeCell(r.chargeDate), `${r.ipid}\n${r.pmrn}`, r.patientName,
         `${r.specialization || '-'}\n${r.wardName || '-'}`, r.serviceCategory || '-',
@@ -1031,10 +1031,10 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
             )}
 
             <div className="field">
-              <label>Search (Bill/Receipt, PMRN, {scope === 'OP' ? 'OPID' : 'IPID'}, Name)</label>
+              <label>Search (Bill/Receipt, UHID, {scope === 'OP' ? 'OPID' : 'IPID'}, Name)</label>
               <input
                 type="text"
-                placeholder="Bill No, PMRN, Patient, Item..."
+                placeholder="Bill No, UHID, Patient, Item..."
                 value={filters.search}
                 onChange={e => updateFilter('search', e.target.value)}
               />
@@ -1335,7 +1335,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
                 <thead>
                   <tr>
                     <th>Bill No / Date</th>
-                    <th>PMRN / OPID</th>
+                    <th>UHID / OPID</th>
                     <th>Patient</th>
                     <th>Specialization / Doctor</th>
                     <th>Pat. Type / Unit / Fee</th>
@@ -1399,7 +1399,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
                 <thead>
                   <tr>
                     <th>Bill No / Date</th>
-                    <th>PMRN / OPID</th>
+                    <th>UHID / OPID</th>
                     <th>Patient</th>
                     <th>Specialization / Doctor</th>
                     <th>Pat. Type / Unit / Fee</th>
@@ -1458,7 +1458,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
                 <thead>
                   <tr>
                     <th>Charge Date</th>
-                    <th>IPID / PMRN</th>
+                    <th>IPID / UHID</th>
                     <th>Patient</th>
                     <th>Specialization / Ward</th>
                     <th>Category</th>
@@ -1516,7 +1516,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
                 <thead>
                   <tr>
                     <th>Receipt No / Date</th>
-                    <th>IPID / PMRN</th>
+                    <th>IPID / UHID</th>
                     <th>Patient</th>
                     <th>Specialization / Ward</th>
                     <th>Entry Type</th>
@@ -1564,7 +1564,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
                 <thead>
                   <tr>
                     <th>Bill No / Date</th>
-                    <th>IPID / PMRN</th>
+                    <th>IPID / UHID</th>
                     <th>Patient</th>
                     <th>Specialization / Doctor</th>
                     <th>Ward / Bed</th>

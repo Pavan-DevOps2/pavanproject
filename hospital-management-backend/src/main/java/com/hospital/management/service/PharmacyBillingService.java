@@ -116,7 +116,7 @@ public class PharmacyBillingService {
             if (patient == null) {
                 throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Registered OP patient (PMRN / Patient ID) is required; walk-in dispensing is disabled"
+                    "Registered OP patient (UHID / Patient ID) is required; walk-in dispensing is disabled"
                 );
             }
             pmrn = patient.getPmrn();
@@ -914,7 +914,7 @@ public class PharmacyBillingService {
             return patientRepository.search(pmrn).stream()
                 .filter(p -> pmrn.equalsIgnoreCase(p.getPmrn()))
                 .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found for PMRN: " + pmrn));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found for UHID: " + pmrn));
         }
         return null;
     }

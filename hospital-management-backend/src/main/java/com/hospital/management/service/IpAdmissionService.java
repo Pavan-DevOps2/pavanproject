@@ -110,7 +110,7 @@ public class IpAdmissionService {
         Patient patient = opVisit.getPatient();
         if (!patient.getPmrn().equalsIgnoreCase(r.pmrn().trim())) {
             throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "PMRN does not match the selected OPID"
+                HttpStatus.BAD_REQUEST, "UHID does not match the selected OPID"
             );
         }
 

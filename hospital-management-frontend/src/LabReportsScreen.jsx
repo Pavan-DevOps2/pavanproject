@@ -368,7 +368,7 @@ export default function LabReportsScreen({ scope = 'OP' }) {
     }
 
     const headers = [
-      'Order No', 'Order Date', 'PMRN', isIp ? 'IPID' : 'OPID', 'Patient Name',
+      'Order No', 'Order Date', 'UHID', isIp ? 'IPID' : 'OPID', 'Patient Name',
       'Age / Gender',
       ...(canSelectSource ? ['Source'] : []),
       'Specialization', 'Doctor',
@@ -417,7 +417,7 @@ export default function LabReportsScreen({ scope = 'OP' }) {
       filterSummary,
       summaryLine,
       head: [[
-        'Order No / Date', 'PMRN / ID', 'Patient', 'Spec / Doctor',
+        'Order No / Date', 'UHID / ID', 'Patient', 'Spec / Doctor',
         'Lab Dept', 'Investigation', 'Sample / Barcode', 'Billing / Ref', 'Status'
       ]],
       body: detailRows.map(r => [
@@ -674,10 +674,10 @@ export default function LabReportsScreen({ scope = 'OP' }) {
             )}
 
             <div className="field">
-              <label>Search (Order, Bill Ref, PMRN, {isIp ? 'IPID' : 'OPID'}, Name)</label>
+              <label>Search (Order, Bill Ref, UHID, {isIp ? 'IPID' : 'OPID'}, Name)</label>
               <input
                 type="text"
-                placeholder="Order No, Barcode, PMRN, Patient..."
+                placeholder="Order No, Barcode, UHID, Patient..."
                 value={filters.search}
                 onChange={e => updateFilter('search', e.target.value)}
               />
@@ -835,7 +835,7 @@ export default function LabReportsScreen({ scope = 'OP' }) {
               <thead>
                 <tr>
                   <th>Order No / Date</th>
-                  <th>PMRN / {isIp ? 'IPID' : 'OPID'}</th>
+                  <th>UHID / {isIp ? 'IPID' : 'OPID'}</th>
                   <th>Patient</th>
                   <th>Specialization / Doctor</th>
                   {isIp && <th>Ward / Bed</th>}

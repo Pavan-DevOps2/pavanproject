@@ -106,7 +106,7 @@ function printSummaryPdf(summary) {
   doc.line(marginX, y, pageWidth - marginX, y);
 
   const infoLines = [
-    `Patient: ${summary.patientName || '-'} (${summary.age || '-'} / ${summary.gender || '-'})   |   PMRN: ${summary.pmrn || '-'}`,
+    `Patient: ${summary.patientName || '-'} (${summary.age || '-'} / ${summary.gender || '-'})   |   UHID: ${summary.pmrn || '-'}`,
     `IPID: ${summary.ipid}   |   Ward / Bed: ${summary.wardName || '-'} / ${summary.bedNumber || '-'} (${summary.bedType || '-'})`,
     `Consultant: ${summary.doctor || '-'} (${summary.specialization || '-'})`,
     `Admitted: ${formatDt(summary.admitDateTime)}   |   Discharged: ${formatDt(summary.dischargeDateTime)}`,
@@ -434,7 +434,7 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
             <input
               value={searchInput}
               onChange={e => setSearchInput(e.target.value)}
-              placeholder="Search by IPID, PMRN, Patient Name, Doctor, Mobile, or Summary Code..."
+              placeholder="Search by IPID, UHID, Patient Name, Doctor, Mobile, or Summary Code..."
             />
             <select
               aria-label="Admission Status"
@@ -621,7 +621,7 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
                 {selectedRecord.patientName} · {selectedRecord.ipid}
               </strong>
               <small style={{ display: 'block', marginTop: 4 }}>
-                PMRN: {selectedRecord.pmrn} · {selectedRecord.wardName} /{' '}
+                UHID: {selectedRecord.pmrn} · {selectedRecord.wardName} /{' '}
                 {selectedRecord.bedNumber} · Dr. {selectedRecord.doctor} · Admission:{' '}
                 <b>{selectedRecord.admissionStatus}</b>
                 {selectedRecord.summaryCode ? ` · Summary: ${selectedRecord.summaryCode}` : ''}

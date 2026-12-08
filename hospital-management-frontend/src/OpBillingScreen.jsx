@@ -304,7 +304,7 @@ export default function OpBillingScreen() {
           </div>
           <div>
             <h2>OP Billing</h2>
-            <p>Lookup an outpatient visit (`OPID` / `PMRN`), bill services or lab tests, and print receipts.</p>
+            <p>Lookup an outpatient visit (`OPID` / `UHID`), bill services or lab tests, and print receipts.</p>
           </div>
         </div>
 
@@ -327,14 +327,14 @@ export default function OpBillingScreen() {
               `${[v.title, v.firstName, v.middleName, v.lastName].filter(Boolean).join(' ')} (${v.opid})`
             }
             renderSecondary={v =>
-              `PMRN: ${v.pmrn || '-'} · ${v.specialization || '-'} · Dr. ${v.doctor || '-'} · ${v.mobileNumber || '-'}`
+              `UHID: ${v.pmrn || '-'} · ${v.specialization || '-'} · Dr. ${v.doctor || '-'} · ${v.mobileNumber || '-'}`
             }
             onSelect={v => {
               setLookupQuery(v.opid || '');
               setSelectedVisit(v);
               setLookupResults([]);
             }}
-            placeholder="Enter min 3 characters (OPID, PMRN, Name, or Mobile)..."
+            placeholder="Enter min 3 characters (OPID, UHID, Name, or Mobile)..."
             emptyText="No matching OP patients found."
           />
           <button type="submit" className="btn primary">
@@ -347,7 +347,7 @@ export default function OpBillingScreen() {
             <table>
               <thead>
                 <tr>
-                  <th>OPID / PMRN</th>
+                  <th>OPID / UHID</th>
                   <th>Patient</th>
                   <th>Department / Doctor</th>
                   <th>Date</th>
@@ -635,7 +635,7 @@ export default function OpBillingScreen() {
           <input
             value={billSearch}
             onChange={e => setBillSearch(e.target.value)}
-            placeholder="Search by Bill No, OPID, PMRN, or patient name..."
+            placeholder="Search by Bill No, OPID, UHID, or patient name..."
           />
           <select
             value={statusFilter}

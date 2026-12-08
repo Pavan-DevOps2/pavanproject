@@ -140,17 +140,17 @@ const pageMeta = {
   register: {
     crumb: 'New Registration',
     title: 'Patient Registration',
-    subtitle: 'Register a new outpatient and generate PMRN & OPID.'
+    subtitle: 'Register a new outpatient and generate UHID & OPID.'
   },
   old: {
     crumb: 'Old Registration',
     title: 'Old Patient Registration',
-    subtitle: 'Search an existing patient and register a new OP consultation with PMRN unchanged.'
+    subtitle: 'Search an existing patient and register a new OP consultation with UHID unchanged.'
   },
   search: {
     crumb: 'Search Patient',
     title: 'Search Patient Records',
-    subtitle: 'Find existing patients by Name, PMRN, or OPID and review previous OP visits.'
+    subtitle: 'Find existing patients by Name, UHID, or OPID and review previous OP visits.'
   },
   reports: {
     crumb: 'Reports',
@@ -1400,21 +1400,21 @@ function AppShell() {
                   </div>
                 </div>
                 <div className="stat">
-                  <div className="stat-icon green">
-                    <UserPlus />
-                  </div>
-                  <div>
-                    <small>Total OP consultations</small>
-                    <strong>{totalVisits}</strong>
-                  </div>
-                </div>
-                <div className="stat">
                   <div className="stat-icon purple">
                     <UserCheck />
                   </div>
                   <div>
                     <small>Follow-up visits today</small>
                     <strong>{oldVisits}</strong>
+                  </div>
+                </div>
+                <div className="stat">
+                  <div className="stat-icon green">
+                    <UserPlus />
+                  </div>
+                  <div>
+                    <small>Total OP consultations</small>
+                    <strong>{totalVisits}</strong>
                   </div>
                 </div>
               </div>
@@ -1495,7 +1495,7 @@ function AppShell() {
               </div>
               <div className="id-row">
                 <div>
-                  <small>PMRN Number</small>
+                  <small>UHID</small>
                   <strong>Generated on save</strong>
                 </div>
                 <div>
@@ -2043,7 +2043,7 @@ function AppShell() {
           {tab === 'search' && (
             <div className="card search-card">
               <h2>Find patient</h2>
-              <p>Search using PMRN, OPID, patient name or mobile number.</p>
+              <p>Search using UHID, OPID, patient name or mobile number.</p>
               <form
                 className="searchbar"
                 onSubmit={search}
@@ -2070,7 +2070,7 @@ function AppShell() {
                     setNoticeType('');
                     setNotice('');
                   }}
-                  placeholder="Enter min 3 characters (PMRN, OPID, name, or mobile)..."
+                  placeholder="Enter min 3 characters (UHID, OPID, name, or mobile)..."
                   emptyText="No matching patients found."
                 />
                 <button className="btn primary">
@@ -2104,7 +2104,7 @@ function AppShell() {
                   >
                     <div>
                       <h3 style={{ margin: 0 }}>
-                        Edit Patient Details — PMRN: {editingPatient.pmrn}
+                        Edit Patient Details — UHID: {editingPatient.pmrn}
                       </h3>
                       <small style={{ color: '#64748b' }}>
                         Update demographic, contact, ID, or address information for this patient.
@@ -2466,7 +2466,7 @@ function AppShell() {
                   <table>
                     <thead>
                       <tr>
-                        <th>PMRN / Latest OPID</th>
+                        <th>UHID / Latest OPID</th>
                         <th>Patient name</th>
                         <th>Age / Gender</th>
                         <th>Doctor</th>

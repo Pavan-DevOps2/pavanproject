@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -9,14 +9,18 @@ import {
   RefreshCw,
   ShieldAlert,
   Timer,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react';
 import {
+  getBloodBankCollections,
   getBloodBankDashboard,
   getBloodBankInventory,
+  getBloodBankIssues,
+  getBloodBankRequests,
   updateBloodBankInventoryStatus
 } from './api';
-import { extractErrorMessage } from './opUtils';
+import { extractErrorMessage, getTodayIso, scrollElementIntoView } from './opUtils';
 
 const COMPONENT_COLUMNS = [
   { key: 'WHOLE_BLOOD', label: 'Whole Blood' },
@@ -68,6 +72,73 @@ export default function BloodBankDashboardInventoryScreen({
   const [discardReason, setDiscardReason] = useState('');
   const [savingStatus, setSavingStatus] = useState(false);
 
+  const [activeKpi, setActiveKpi] = useState(null);
+  const [detailBusy, setDetailBusy] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [detailUnits, setDetailUnits] = useState([]);
+  const [detailCollections, setDetailCollections] = useState([]);
+  const [detailIssues, setDetailIssues] = useState([]);
+  const [detailRequests, setDetailRequests] = useState([]);
+  const detailRef = useRef(null);
+
+  const loadKpiDetail = async kpiKey => {
+    if (!kpiKey) return;
+    setDetailBusy(true);
+    setDetailError('');
+    try {
+      const today = getTodayIso();
+      if (kpiKey === 'totalUnits') {
+        const res = await getBloodBankInventory({ componentType: 'ALL', stockStatus: 'ALL' });
+        setDetailUnits(
+          (res.data || []).filter(
+            u => !['ISSUED', 'TRANSFUSED', 'DISCARDED', 'EXPIRED'].includes(u.stockStatus)
+          )
+        );
+      } else if (kpiKey === 'availableUnits') {
+        const res = await getBloodBankInventory({ componentType: 'ALL', stockStatus: 'AVAILABLE' });
+        setDetailUnits(res.data || []);
+      } else if (kpiKey === 'nearExpiryUnits') {
+        const res = await getBloodBankInventory({ componentType: 'ALL', stockStatus: 'ALL' });
+        const now = Date.now();
+        const fiveDaysMs = 5 * 24 * 60 * 60 * 1000;
+        setDetailUnits(
+          (res.data || []).filter(u => {
+            if (u.stockStatus !== 'AVAILABLE' && u.stockStatus !== 'RESERVED') return false;
+            if (u.nearExpiry) return true;
+            if (!u.expiryDateTime) return false;
+            const expMs = new Date(u.expiryDateTime).getTime();
+            return !Number.isNaN(expMs) && expMs >= now && expMs <= now + fiveDaysMs;
+          })
+        );
+      } else if (kpiKey === 'discardUnits') {
+        const res = await getBloodBankInventory({ componentType: 'ALL', stockStatus: 'DISCARDED' });
+        setDetailUnits(res.data || []);
+      } else if (kpiKey === 'quarantineUnits') {
+        const res = await getBloodBankInventory({ componentType: 'ALL', stockStatus: 'QUARANTINE' });
+        setDetailUnits(res.data || []);
+      } else if (kpiKey === 'todaysCollection') {
+        const res = await getBloodBankCollections({});
+        setDetailCollections(
+          (res.data || []).filter(c => String(c.collectionDateTime || '').startsWith(today))
+        );
+      } else if (kpiKey === 'todaysIssue') {
+        const res = await getBloodBankIssues({});
+        setDetailIssues(
+          (res.data || []).filter(i => String(i.issueDateTime || '').startsWith(today))
+        );
+      } else if (kpiKey === 'pendingRequests') {
+        const res = await getBloodBankRequests({});
+        setDetailRequests(
+          (res.data || []).filter(r => r.status !== 'ISSUED' && r.status !== 'CANCELLED')
+        );
+      }
+    } catch (err) {
+      setDetailError(extractErrorMessage(err, 'Unable to load list for this metric.'));
+    } finally {
+      setDetailBusy(false);
+    }
+  };
+
   const loadData = async () => {
     setLoading(true);
     setNotice({ type: '', text: '' });
@@ -75,6 +146,9 @@ export default function BloodBankDashboardInventoryScreen({
       if (mode === 'dashboard') {
         const res = await getBloodBankDashboard();
         setDashboard(res.data);
+        if (activeKpi) {
+          await loadKpiDetail(activeKpi);
+        }
       } else {
         const res = await getBloodBankInventory({
           query: query.trim() || undefined,
@@ -118,6 +192,73 @@ export default function BloodBankDashboardInventoryScreen({
       setSavingStatus(false);
     }
   };
+
+  const handleSelectKpi = kpiKey => {
+    if (activeKpi === kpiKey) {
+      setActiveKpi(null);
+      setDetailError('');
+      return;
+    }
+    setActiveKpi(kpiKey);
+    loadKpiDetail(kpiKey);
+    requestAnimationFrame(() => {
+      if (detailRef.current) scrollElementIntoView(detailRef.current, 'start');
+    });
+  };
+
+  const kpiMeta = useMemo(
+    () => ({
+      totalUnits: {
+        title: `Active Blood Stock Units (${detailUnits.length})`,
+        subtitle: 'All active blood component units currently held in inventory.',
+        jumpTab: 'inventory',
+        jumpLabel: 'Open Full Inventory'
+      },
+      availableUnits: {
+        title: `Available Units (${detailUnits.length})`,
+        subtitle: 'Crossmatch-ready component bags with AVAILABLE status.',
+        jumpTab: 'inventory',
+        jumpLabel: 'Open Full Inventory'
+      },
+      todaysCollection: {
+        title: `Today's Collections (${detailCollections.length})`,
+        subtitle: 'Donor blood collections recorded today.',
+        jumpTab: 'donor',
+        jumpLabel: 'Donor & Collection'
+      },
+      todaysIssue: {
+        title: `Today's Blood Issues (${detailIssues.length})`,
+        subtitle: 'Component units issued to patients today.',
+        jumpTab: 'issue',
+        jumpLabel: 'Issue & Transfusion'
+      },
+      pendingRequests: {
+        title: `Pending Blood Requests (${detailRequests.length})`,
+        subtitle: 'Open blood requests awaiting sample decision, crossmatch, or issue.',
+        jumpTab: 'requests',
+        jumpLabel: 'Requests & Crossmatch'
+      },
+      nearExpiryUnits: {
+        title: `Near Expiry Units ≤ 5 Days (${detailUnits.length})`,
+        subtitle: 'Available or reserved bags expiring within the next 5 days.',
+        jumpTab: 'inventory',
+        jumpLabel: 'Manage Inventory'
+      },
+      discardUnits: {
+        title: `Discarded Units (${detailUnits.length})`,
+        subtitle: 'Component bags marked DISCARDED with recorded discard reasons.',
+        jumpTab: 'inventory',
+        jumpLabel: 'Open Full Inventory'
+      },
+      quarantineUnits: {
+        title: `Quarantine Units (${detailUnits.length})`,
+        subtitle: 'Units held in QUARANTINE pending TTI screening or review.',
+        jumpTab: 'inventory',
+        jumpLabel: 'Open Full Inventory'
+      }
+    }),
+    [detailUnits.length, detailCollections.length, detailIssues.length, detailRequests.length]
+  );
 
   if (mode === 'dashboard') {
     const d = dashboard || {};
@@ -168,93 +309,368 @@ export default function BloodBankDashboardInventoryScreen({
           </div>
 
           <div className="four-col-grid" style={{ marginBottom: 12 }}>
-            <div className="stat">
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'totalUnits' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('totalUnits')}
+            >
               <div className="stat-icon blue">
                 <Droplets />
               </div>
               <div>
-                <small>TOTAL UNITS</small>
+                <small>Total Units</small>
                 <strong>{d.totalUnits ?? 0}</strong>
               </div>
-            </div>
+            </button>
 
-            <div className="stat">
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'availableUnits' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('availableUnits')}
+            >
               <div className="stat-icon" style={{ background: '#dcfce7', color: '#15803d' }}>
                 <CheckCircle2 />
               </div>
               <div>
-                <small>AVAILABLE UNITS</small>
+                <small>Available Units</small>
                 <strong>{d.availableUnits ?? 0}</strong>
               </div>
-            </div>
+            </button>
 
-            <div className="stat">
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'todaysCollection' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('todaysCollection')}
+            >
               <div className="stat-icon" style={{ background: '#e6f6f3', color: '#0f766e' }}>
                 <Activity />
               </div>
               <div>
-                <small>TODAY&apos;S COLLECTION</small>
+                <small>Today&apos;s Collection</small>
                 <strong>{d.todaysCollection ?? 0}</strong>
               </div>
-            </div>
+            </button>
 
-            <div className="stat">
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'todaysIssue' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('todaysIssue')}
+            >
               <div className="stat-icon purple">
                 <PackageCheck />
               </div>
               <div>
-                <small>TODAY&apos;S ISSUE</small>
+                <small>Today&apos;s Issue</small>
                 <strong>{d.todaysIssue ?? 0}</strong>
               </div>
-            </div>
+            </button>
           </div>
 
           <div className="four-col-grid" style={{ marginBottom: 0 }}>
-            <div className="stat">
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'pendingRequests' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('pendingRequests')}
+            >
               <div className="stat-icon" style={{ background: '#fef3c7', color: '#b45309' }}>
                 <AlertTriangle />
               </div>
               <div>
-                <small>PENDING REQUESTS</small>
+                <small>Pending Requests</small>
                 <strong>{d.pendingRequests ?? 0}</strong>
               </div>
-            </div>
+            </button>
 
-            <div className="stat">
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'nearExpiryUnits' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('nearExpiryUnits')}
+            >
               <div className="stat-icon" style={{ background: '#fef9c3', color: '#a16207' }}>
                 <Timer />
               </div>
               <div>
-                <small>NEAR EXPIRY (&le;5 DAYS)</small>
+                <small>Near Expiry (&le;5 Days)</small>
                 <strong>{d.nearExpiryUnits ?? 0}</strong>
               </div>
-            </div>
+            </button>
 
-            <div className="stat">
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'discardUnits' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('discardUnits')}
+            >
               <div className="stat-icon" style={{ background: '#f1f5f9', color: '#334155' }}>
                 <Trash2 />
               </div>
               <div>
-                <small>DISCARD UNITS</small>
+                <small>Discard Units</small>
                 <strong>{d.discardUnits ?? 0}</strong>
               </div>
-            </div>
+            </button>
 
-            <div className="stat">
+            <button
+              type="button"
+              className={`stat stat-clickable ${activeKpi === 'quarantineUnits' ? 'active' : ''}`}
+              onClick={() => handleSelectKpi('quarantineUnits')}
+            >
               <div className="stat-icon" style={{ background: '#fee2e2', color: '#b91c1c' }}>
                 <ShieldAlert />
               </div>
               <div>
-                <small>QUARANTINE UNITS</small>
+                <small>Quarantine Units</small>
                 <strong>{d.quarantineUnits ?? 0}</strong>
               </div>
-            </div>
+            </button>
           </div>
         </div>
 
         {notice.text && (
           <div className={`notice ${notice.type === 'error' ? 'error' : 'success'}`}>
-            {notice.text}
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              className="notice-close"
+              onClick={() => setNotice({ type: '', text: '' })}
+              aria-label="Dismiss message"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {activeKpi && (
+          <div ref={detailRef} className="card search-card">
+            <div className="section-title" style={{ marginTop: 0 }}>
+              <div className="section-icon" style={{ background: '#fee2e2', color: '#b91c1c' }}>
+                <Droplets size={18} />
+              </div>
+              <div className="section-heading-row">
+                <div>
+                  <h2>{kpiMeta[activeKpi]?.title}</h2>
+                  <p>{kpiMeta[activeKpi]?.subtitle}</p>
+                </div>
+                <div className="actions">
+                  {onJumpTab && kpiMeta[activeKpi]?.jumpTab && (
+                    <button
+                      type="button"
+                      className="btn outline btn-sm"
+                      onClick={() => onJumpTab(kpiMeta[activeKpi].jumpTab)}
+                    >
+                      {kpiMeta[activeKpi].jumpLabel}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn light btn-sm"
+                    onClick={() => setActiveKpi(null)}
+                  >
+                    <X size={14} /> Close
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {detailError && (
+              <div className="notice error">
+                <span>{detailError}</span>
+                <button
+                  type="button"
+                  className="notice-close"
+                  onClick={() => setDetailError('')}
+                  aria-label="Dismiss message"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
+            {detailBusy ? (
+              <div className="empty">Loading list...</div>
+            ) : (
+              <>
+                {(activeKpi === 'totalUnits' ||
+                  activeKpi === 'availableUnits' ||
+                  activeKpi === 'nearExpiryUnits' ||
+                  activeKpi === 'discardUnits' ||
+                  activeKpi === 'quarantineUnits') &&
+                  (detailUnits.length === 0 ? (
+                    <div className="empty">No blood component units found for this metric.</div>
+                  ) : (
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Component Bag</th>
+                            <th>Donation Code</th>
+                            <th>Blood Group</th>
+                            <th>Component</th>
+                            <th>Volume (mL)</th>
+                            <th>Expiry</th>
+                            <th>Storage</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailUnits.map(u => {
+                            const badge = STOCK_BADGE_STYLE[u.stockStatus] || {
+                              background: '#f1f5f9',
+                              color: '#334155'
+                            };
+                            return (
+                              <tr key={u.id}>
+                                <td>
+                                  <b>{u.componentBagNumber}</b>
+                                  <small>Parent: {u.parentBagNumber || '—'}</small>
+                                </td>
+                                <td>{u.donationCode || '—'}</td>
+                                <td>
+                                  <span className="pill" style={{ background: '#fee2e2', color: '#991b1b', fontWeight: 700 }}>
+                                    {u.bloodGroup}
+                                  </span>
+                                </td>
+                                <td>{u.componentType}</td>
+                                <td>{u.volumeMl ?? '—'}</td>
+                                <td>{fmtDateTime(u.expiryDateTime)}</td>
+                                <td>
+                                  {u.storageCentre || 'Main Hospital'}
+                                  <small>{u.storageEquipment || '—'}</small>
+                                </td>
+                                <td>
+                                  <span className="pill" style={badge}>{u.stockStatus}</span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+
+                {activeKpi === 'todaysCollection' &&
+                  (detailCollections.length === 0 ? (
+                    <div className="empty">No donor blood collections recorded today.</div>
+                  ) : (
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Donation Code</th>
+                            <th>Donor</th>
+                            <th>Blood Group</th>
+                            <th>Bag Number</th>
+                            <th>Volume</th>
+                            <th>Collected At</th>
+                            <th>Lab Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailCollections.map(c => (
+                            <tr key={c.id}>
+                              <td><b>{c.donationCode}</b></td>
+                              <td>
+                                <b>{c.donorName}</b>
+                                <small>{c.donorCode}</small>
+                              </td>
+                              <td>
+                                <span className="pill" style={{ background: '#fee2e2', color: '#991b1b', fontWeight: 700 }}>
+                                  {c.bloodGroup}
+                                </span>
+                              </td>
+                              <td><b>{c.collectionBagNumber}</b> ({c.bagType})</td>
+                              <td>{c.collectionVolumeMl ?? '—'} mL</td>
+                              <td>{fmtDateTime(c.collectionDateTime)}</td>
+                              <td><span className="pill">{c.labStatus || c.collectionStatus}</span></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+
+                {activeKpi === 'todaysIssue' &&
+                  (detailIssues.length === 0 ? (
+                    <div className="empty">No blood units issued today.</div>
+                  ) : (
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Issue Code</th>
+                            <th>Patient</th>
+                            <th>Bag / Component</th>
+                            <th>Issued / Received By</th>
+                            <th>Request Code</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailIssues.map(i => (
+                            <tr key={i.id}>
+                              <td>
+                                <b>{i.issueCode}</b>
+                                <small>{fmtDateTime(i.issueDateTime)}</small>
+                              </td>
+                              <td>
+                                <b>{i.patientName}</b> ({i.patientScope})
+                                <small>{i.ipid || i.pmrn || '—'} · {i.wardOrDepartment || '—'}</small>
+                              </td>
+                              <td><b>{i.componentBagNumber}</b> ({i.bloodGroup} {i.componentType})</td>
+                              <td>
+                                {i.issuedBy || '—'}
+                                <small>Recv: {i.receivedBy || '—'}</small>
+                              </td>
+                              <td>{i.requestCode || '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+
+                {activeKpi === 'pendingRequests' &&
+                  (detailRequests.length === 0 ? (
+                    <div className="empty">No pending blood requests.</div>
+                  ) : (
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Request Code</th>
+                            <th>Patient</th>
+                            <th>Blood Group</th>
+                            <th>Component</th>
+                            <th>Issued / Req</th>
+                            <th>Priority</th>
+                            <th>Sample / Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailRequests.map(r => (
+                            <tr key={r.id}>
+                              <td><b>{r.requestCode}</b></td>
+                              <td>
+                                <b>{r.patientName}</b> ({r.patientScope})
+                                <small>{r.ipid || r.pmrn || '—'} · {r.wardOrDepartment || '—'}</small>
+                              </td>
+                              <td>
+                                <span className="pill" style={{ background: '#fee2e2', color: '#991b1b', fontWeight: 700 }}>
+                                  {r.patientBloodGroup}
+                                </span>
+                              </td>
+                              <td>{r.componentRequired}</td>
+                              <td>{r.unitsIssued} / {r.unitsRequested}</td>
+                              <td>{r.priority}</td>
+                              <td>
+                                <span className="pill">{r.sampleDecision} · {r.status}</span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+              </>
+            )}
           </div>
         )}
 
