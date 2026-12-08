@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { FlaskConical, Sparkles, Users } from 'lucide-react';
+import { Clock, FlaskConical, Sparkles, Users } from 'lucide-react';
+import BulkAutoScheduleScreen from './BulkAutoScheduleScreen';
 import BulkInvestigationScreen from './BulkInvestigationScreen';
 import BulkIpRegistrationScreen from './BulkIpRegistrationScreen';
 import BulkRegistration from './BulkRegistration';
@@ -15,6 +16,12 @@ export default function BulkModule({ opDepartments = [], onOpGenerated }) {
           onClick={() => setBulkTab('bulkOp')}
         >
           <Users size={16} /> Bulk OP Registration
+        </button>
+        <button
+          className={bulkTab === 'autoOp' ? 'selected' : ''}
+          onClick={() => setBulkTab('autoOp')}
+        >
+          <Clock size={16} /> Auto-Schedule Agent
         </button>
         <button
           className={bulkTab === 'bulkIp' ? 'selected' : ''}
@@ -38,6 +45,9 @@ export default function BulkModule({ opDepartments = [], onOpGenerated }) {
 
       {bulkTab === 'bulkOp' && (
         <BulkRegistration opDepartments={opDepartments} onGenerated={onOpGenerated} />
+      )}
+      {bulkTab === 'autoOp' && (
+        <BulkAutoScheduleScreen opDepartments={opDepartments} onGenerated={onOpGenerated} />
       )}
       {bulkTab === 'bulkIp' && <BulkIpRegistrationScreen />}
       {bulkTab === 'bulkOpInv' && (

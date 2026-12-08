@@ -102,6 +102,19 @@ export const updateAddress = (id, data) => api.put(`/addresses/${id}`, data);
 export const toggleAddressStatus = id => api.patch(`/addresses/${id}/status`);
 export const getBulkPoolSummary = (params = {}) => api.get('/bulk-patients/pool', { params });
 export const generateBulkPatients = data => api.post('/bulk-patients/generate', data);
+export const getBulkAutoSchedules = () => api.get('/bulk-patients/auto-schedules');
+export const createBulkAutoSchedule = data => api.post('/bulk-patients/auto-schedules', data);
+export const updateBulkAutoSchedule = (id, data) =>
+  api.put(`/bulk-patients/auto-schedules/${id}`, data);
+export const toggleBulkAutoSchedule = id =>
+  api.patch(`/bulk-patients/auto-schedules/${id}/toggle`);
+export const deleteBulkAutoSchedule = id => api.delete(`/bulk-patients/auto-schedules/${id}`);
+export const getBulkAutoScheduleProgress = id =>
+  api.get(`/bulk-patients/auto-schedules/${id}/progress`);
+export const runBulkAutoScheduleNow = id =>
+  api.post(`/bulk-patients/auto-schedules/${id}/run-now`);
+export const getBulkAutoScheduleLogs = (params = {}) =>
+  api.get('/bulk-patients/auto-schedules/logs', { params });
 
 export const lookupOpForIp = query => api.get('/ip/lookup-op', { params: { query } });
 export const admitIpPatient = data => api.post('/ip/admissions', data);

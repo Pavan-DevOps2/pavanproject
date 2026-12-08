@@ -39,6 +39,14 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
     List<OpConsultation> findByDataSourceWithPatient(@Param("dataSource") String dataSource);
 
     @Query("""
+        select c.specialization, coalesce(c.dataSource, 'ACTUAL'), coalesce(c.registrationType, 'NEW'), count(c)
+        from OpConsultation c
+        where c.registrationDate = :date
+        group by c.specialization, coalesce(c.dataSource, 'ACTUAL'), coalesce(c.registrationType, 'NEW')
+        """)
+    List<Object[]> countGroupedBySpecializationAndSource(@Param("date") LocalDate date);
+
+    @Query("""
         select c from OpConsultation c
         join fetch c.patient p
         where :q = ''

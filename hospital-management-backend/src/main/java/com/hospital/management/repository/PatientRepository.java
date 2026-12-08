@@ -38,6 +38,11 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
 
     List<Patient> findByDataSource(String dataSource);
 
+    List<Patient> findByDataSourceOrderByCreatedAtDescIdDesc(String dataSource, Pageable pageable);
+
+    @Query("select p from Patient p order by p.createdAt desc, p.id desc")
+    List<Patient> findRecentForBulk(Pageable pageable);
+
     long countByDataSourceAndRegistrationDate(String dataSource, LocalDate registrationDate);
 
     List<Patient> findByDataSourceIsNull();
