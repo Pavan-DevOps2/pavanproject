@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 export function buildReportPdfDoc({
-  hospitalName = 'HOSPITAL MANAGEMENT SYSTEM',
+  hospitalName = 'HEALTH MANAGEMENT INFORMATION SYSTEM (HMIS)',
   title,
   subtitle = '',
   filterSummary = '',

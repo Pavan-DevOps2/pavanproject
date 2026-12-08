@@ -45,7 +45,7 @@ public class IpAdmissionController {
     }
 
     @GetMapping("/admissions")
-    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'IP_DISCHARGE_SUMMARY', 'IP_ROUNDS', 'IP_DIET_SERVICES', 'NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'IP_DISCHARGE_SUMMARY', 'IP_ROUNDS', 'IP_DIET_SERVICES', 'NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS', 'BB_VIEW', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE')")
     public List<IpAdmissionResponse> searchAdmissions(
         @RequestParam(defaultValue = "") String query,
         @RequestParam(defaultValue = "ALL") String status
@@ -54,7 +54,7 @@ public class IpAdmissionController {
     }
 
     @GetMapping("/admissions/{ipid}")
-    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'IP_DISCHARGE_SUMMARY', 'IP_ROUNDS', 'IP_DIET_SERVICES', 'NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS')")
+    @PreAuthorize("hasAnyAuthority('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'IP_DISCHARGE_SUMMARY', 'IP_ROUNDS', 'IP_DIET_SERVICES', 'NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS', 'BILLING_IP', 'BILLING_REPORTS', 'LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS', 'BULK_OPERATIONS', 'BB_VIEW', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE')")
     public IpAdmissionResponse getByIpid(@PathVariable String ipid) {
         return ipService.getByIpid(ipid);
     }

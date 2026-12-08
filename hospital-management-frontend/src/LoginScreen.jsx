@@ -62,7 +62,7 @@ export default function LoginScreen() {
             <HeartPulse size={24} />
           </div>
           <div>
-            <h1 style={{ fontSize: 20, margin: 0, color: '#0f172a' }}>Hospital Management System</h1>
+            <h1 style={{ fontSize: 20, margin: 0, color: '#0f172a' }}>Health Management Information System (HMIS)</h1>
           </div>
         </div>
 

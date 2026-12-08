@@ -63,7 +63,15 @@ export function formatAgeDisplay(age, ageUnit = 'Y') {
   return `${age} ${String(ageUnit || 'Y').toUpperCase()}`;
 }
 
-export const patientTypes = ['General', 'Private', 'Corporate', 'Insurance', 'Emergency'];
+export const patientTypes = [
+  'General',
+  'Private',
+  'Corporate',
+  'Insurance',
+  'Emergency',
+  'Aarogyasri',
+  'CAMP'
+];
 export const unitOptions = [];
 export const feeTypes = ['Cash', 'Credit', 'Insurance', 'Free'];
 export const caseTypes = ['New', 'Review', 'Follow-up'];

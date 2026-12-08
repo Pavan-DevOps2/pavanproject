@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 export default function AddressFilterInput({
   value,
@@ -9,6 +9,8 @@ export default function AddressFilterInput({
   placeholder = 'Search by locality, village, mandal, district, or pin...'
 }) {
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const listRef = useRef(null);
 
   const filteredSuggestions = useMemo(() => {
     const q = (value || '').trim().toLowerCase();
@@ -22,6 +24,16 @@ export default function AddressFilterInput({
     });
   }, [savedAddresses, value]);
 
+  const visibleSuggestions = filteredSuggestions.slice(0, 12);
+
+  useEffect(() => {
+    if (!showSuggestions || !listRef.current) return;
+    const el = listRef.current.children?.[activeIndex];
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  }, [activeIndex, showSuggestions]);
+
   const handleSelect = chosen => {
     const selectedText =
       [chosen.locality, chosen.village, chosen.mandal, chosen.district, chosen.pin]
@@ -30,8 +42,9 @@ export default function AddressFilterInput({
       [chosen.state, chosen.country].filter(Boolean).join(', ');
     onChange(selectedText);
     setShowSuggestions(false);
+    setActiveIndex(0);
     if (onSelect) {
-      onSelect(selectedText);
+      onSelect(selectedText, chosen);
     }
   };
 
@@ -40,29 +53,58 @@ export default function AddressFilterInput({
       <input
         type="text"
         value={value}
-        onFocus={() => setShowSuggestions(true)}
+        onFocus={() => {
+          setActiveIndex(0);
+          setShowSuggestions(true);
+        }}
         onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
         onChange={e => {
           onChange(e.target.value);
+          setActiveIndex(0);
           setShowSuggestions(true);
         }}
         onKeyDown={e => {
-          if (e.key === 'Enter' && onEnter) {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (!showSuggestions) {
+              setShowSuggestions(true);
+              setActiveIndex(0);
+            } else if (visibleSuggestions.length > 0) {
+              setActiveIndex(i => (i + 1) % visibleSuggestions.length);
+            }
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!showSuggestions) {
+              setShowSuggestions(true);
+              setActiveIndex(Math.max(0, visibleSuggestions.length - 1));
+            } else if (visibleSuggestions.length > 0) {
+              setActiveIndex(i => (i - 1 + visibleSuggestions.length) % visibleSuggestions.length);
+            }
+          } else if (e.key === 'Enter') {
+            if (showSuggestions && visibleSuggestions.length > 0) {
+              e.preventDefault();
+              handleSelect(visibleSuggestions[activeIndex] || visibleSuggestions[0]);
+            } else if (onEnter) {
+              e.preventDefault();
+              setShowSuggestions(false);
+              onEnter();
+            }
+          } else if (e.key === 'Escape' && showSuggestions) {
             e.preventDefault();
             setShowSuggestions(false);
-            onEnter();
           }
         }}
         placeholder={placeholder}
       />
       {showSuggestions && savedAddresses.length > 0 && (
-        <div className="suggestions-list">
-          {filteredSuggestions.length > 0 ? (
-            filteredSuggestions.slice(0, 12).map(a => (
+        <div className="suggestions-list" ref={listRef}>
+          {visibleSuggestions.length > 0 ? (
+            visibleSuggestions.map((a, idx) => (
               <button
                 key={a.id}
                 type="button"
-                className="suggestion-item"
+                className={`suggestion-item ${idx === activeIndex ? 'active' : ''}`}
+                onMouseEnter={() => setActiveIndex(idx)}
                 onMouseDown={e => {
                   e.preventDefault();
                   handleSelect(a);

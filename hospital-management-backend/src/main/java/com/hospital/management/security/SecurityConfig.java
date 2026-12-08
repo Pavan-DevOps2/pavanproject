@@ -96,7 +96,8 @@ public class SecurityConfig {
                     "OP_REG", "OP_VIEW", "IP_ADMIT", "IP_VIEW", "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES",
                     "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
                     "BILLING_OP", "BILLING_IP", "LAB_WORKBENCH", "LAB_VERIFY",
-                    "OP_REPORTS", "IP_REPORTS", "BILLING_REPORTS", "LAB_REPORTS", "BULK_OPERATIONS"
+                    "OP_REPORTS", "IP_REPORTS", "BILLING_REPORTS", "LAB_REPORTS", "BULK_OPERATIONS",
+                    "BB_VIEW", "BB_DONOR_COLLECTION", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE"
                 )
                 .requestMatchers("/api/patients/**").hasAuthority("OP_REG")
 
@@ -122,7 +123,8 @@ public class SecurityConfig {
                     "IP_ADMIT", "IP_VIEW", "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES", "IP_REPORTS",
                     "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
                     "BILLING_IP", "BILLING_REPORTS",
-                    "LAB_WORKBENCH", "LAB_VERIFY", "LAB_REPORTS", "BULK_OPERATIONS"
+                    "LAB_WORKBENCH", "LAB_VERIFY", "LAB_REPORTS", "BULK_OPERATIONS",
+                    "BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE"
                 )
                 .requestMatchers("/api/ip/**").hasAuthority("IP_ADMIT")
 
@@ -149,6 +151,15 @@ public class SecurityConfig {
                 .requestMatchers("/api/lab/**").hasAuthority("LAB_MASTERS")
                 .requestMatchers(HttpMethod.GET, "/api/pharmacy/**").hasAnyAuthority("PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS")
                 .requestMatchers("/api/pharmacy/**").hasAnyAuthority("PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE")
+
+                // Blood Centre Management
+                .requestMatchers(HttpMethod.GET, "/api/blood-bank/**").hasAnyAuthority(
+                    "BB_VIEW", "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS",
+                    "NURSING_VIEW", "NURSING_CARE"
+                )
+                .requestMatchers("/api/blood-bank/**").hasAnyAuthority(
+                    "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "NURSING_CARE"
+                )
 
                 .anyRequest().authenticated()
             )
