@@ -1,14 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Banknote,
   BedDouble,
-  CheckCircle2,
   ClipboardList,
   Download,
   FileText,
   Plus,
   Printer,
   RotateCcw,
+  Save,
   ShieldCheck,
   ShoppingBag,
   Trash2,
@@ -37,7 +37,7 @@ import {
   exportPharmacyIpAdvanceReceiptPdf,
   exportPharmacyIpSummaryBillPdf
 } from './pdfReportUtils';
-import { extractErrorMessage, formatMoney, getTodayIso } from './opUtils';
+import { extractErrorMessage, formatMoney, getTodayIso, isFormFieldInteraction } from './opUtils';
 
 export default function PharmacyIpIssueScreen() {
   const { hasPermission } = useAuth();
@@ -73,6 +73,8 @@ export default function PharmacyIpIssueScreen() {
   const [issueRemarks, setIssueRemarks] = useState('');
   const [issueBusy, setIssueBusy] = useState(false);
   const [lastBill, setLastBill] = useState(null);
+  const ipBillFormRef = useRef(null);
+  const ipSaveShortcutRef = useRef(null);
 
   // Due collection form
   const [collectTarget, setCollectTarget] = useState(null);
@@ -302,8 +304,7 @@ export default function PharmacyIpIssueScreen() {
     }
   };
 
-  const submitIpBill = async e => {
-    e.preventDefault();
+  const saveIpBill = async (andPrint = false) => {
     if (!ipContext?.ipid) return;
     setNotice(null);
     const valid = lines.filter(l => l.medicineId && Number(l.quantity) > 0);
@@ -335,6 +336,13 @@ export default function PharmacyIpIssueScreen() {
         type: 'success',
         text: `Generated IP Pharmacy Bill ${res.data.billNo} (Net ₹${formatMoney(res.data.netAmount)} · Status ${res.data.status}).`
       });
+      if (andPrint) {
+        exportPharmacyBillPdf({
+          sale: res.data,
+          action: 'print',
+          onPopupBlocked: msg => setNotice({ type: 'error', text: msg })
+        });
+      }
       setLines([]);
       setMedicineSearch('');
       setDiscountAmount('0');
@@ -348,6 +356,47 @@ export default function PharmacyIpIssueScreen() {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to create IP pharmacy bill.') });
     } finally {
       setIssueBusy(false);
+    }
+  };
+
+  const triggerIpBillSave = (andPrint = false) => {
+    if (issueBusy || !canDispense || !ipContext?.ipid || ipContext.admissionStatus === 'DISCHARGED') return;
+    saveIpBill(andPrint);
+  };
+
+  ipSaveShortcutRef.current = triggerIpBillSave;
+
+  useEffect(() => {
+    if (!canDispense || !ipContext?.ipid || ipContext.admissionStatus === 'DISCHARGED') return;
+    const onKeyDown = e => {
+      const activeForm = document.activeElement?.closest?.('form');
+      if (activeForm && ipBillFormRef.current && activeForm !== ipBillFormRef.current) return;
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const key = e.key.toLowerCase();
+        if (key === 's') {
+          e.preventDefault();
+          ipSaveShortcutRef.current?.(false);
+        } else if (key === 'p') {
+          e.preventDefault();
+          ipSaveShortcutRef.current?.(true);
+        }
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        ipSaveShortcutRef.current?.(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canDispense, ipContext?.ipid, ipContext?.admissionStatus]);
+
+  const submitIpBill = e => {
+    e.preventDefault();
+    triggerIpBillSave(false);
+  };
+
+  const clearErrorOnInteract = e => {
+    if (notice?.type === 'error' && isFormFieldInteraction(e)) {
+      setNotice(null);
     }
   };
 
@@ -484,7 +533,14 @@ export default function PharmacyIpIssueScreen() {
         </div>
       </div>
 
-      {notice && <div className={`notice ${notice.type}`}>{notice.text}</div>}
+      {notice && (
+        <div className={`notice ${notice.type}`}>
+          <span>{notice.text}</span>
+          <button type="button" className="notice-close" onClick={() => setNotice(null)} aria-label="Dismiss message">
+            ×
+          </button>
+        </div>
+      )}
 
       {busyContext && <div className="card form-card">Loading inpatient pharmacy ledger &amp; summary...</div>}
 
@@ -574,7 +630,14 @@ export default function PharmacyIpIssueScreen() {
 
           {/* OP-Style IP Pharmacy Billing Form */}
           {canDispense && ipContext.admissionStatus !== 'DISCHARGED' && (
-            <form className="card form-card" onSubmit={submitIpBill}>
+            <form
+              ref={ipBillFormRef}
+              className="card form-card"
+              onSubmit={submitIpBill}
+              onMouseDownCapture={clearErrorOnInteract}
+              onFocusCapture={clearErrorOnInteract}
+              onChangeCapture={clearErrorOnInteract}
+            >
               <div className="section-title" style={{ marginTop: 0 }}>
                 <div className="section-icon"><ShoppingBag size={18} /></div>
                 <div>
@@ -771,8 +834,38 @@ export default function PharmacyIpIssueScreen() {
               </div>
 
               <div className="form-actions">
-                <button type="submit" className="btn primary" disabled={issueBusy}>
-                  <CheckCircle2 size={15} /> {issueBusy ? 'Generating IP Bill...' : 'Complete IP Sale & Generate Bill'}
+                <button
+                  type="submit"
+                  disabled={issueBusy}
+                  className="btn outline"
+                  accessKey="s"
+                  title="Shortcut: Alt + S"
+                >
+                  <Save size={16} />
+                  <span>
+                    {issueBusy ? 'Saving...' : (
+                      <>
+                        <u style={{ textUnderlineOffset: 3 }}>S</u>ave
+                      </>
+                    )}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={issueBusy}
+                  className="btn primary"
+                  accessKey="p"
+                  title="Shortcut: Alt + P"
+                  onClick={() => triggerIpBillSave(true)}
+                >
+                  <Printer size={16} />
+                  <span>
+                    {issueBusy ? 'Saving...' : (
+                      <>
+                        Save &amp; <u style={{ textUnderlineOffset: 3 }}>P</u>rint
+                      </>
+                    )}
+                  </span>
                 </button>
               </div>
             </form>

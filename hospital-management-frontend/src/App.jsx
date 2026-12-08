@@ -72,6 +72,7 @@ import {
   getScheduleMatchForDoctorOnDay,
   getTodayDayOfWeek,
   getTodayIso,
+  isFormFieldInteraction,
   isValidIndianMobile,
   parseDdMmYyyyToIso,
   patientTypes,
@@ -283,6 +284,17 @@ function AppShell() {
     setNoticeSeq(s => s + 1);
   };
 
+  const clearNotice = () => {
+    setNotice('');
+    setNoticeType('');
+  };
+
+  const clearErrorOnInteract = e => {
+    if (notice && noticeType !== 'success' && !registered && isFormFieldInteraction(e)) {
+      clearNotice();
+    }
+  };
+
   useEffect(() => {
     if (noticeType === 'error' && notice && noticeRef.current) {
       noticeRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -356,18 +368,33 @@ function AppShell() {
       }
     };
 
-    document.addEventListener('click', onEditButtonClick, true);
+    const onGlobalClick = e => {
+      if (!(e.target instanceof HTMLElement)) return;
+      if (e.target.closest('.nav-item, .tabs button')) {
+        setNotice('');
+        setNoticeType('');
+      }
+      onEditButtonClick(e);
+    };
+
+    document.addEventListener('click', onGlobalClick, true);
     return () => {
       observer.disconnect();
-      document.removeEventListener('click', onEditButtonClick, true);
+      document.removeEventListener('click', onGlobalClick, true);
     };
   }, []);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [totalPatients, setTotalPatients] = useState(0);
+  const [oldVisits, setOldVisits] = useState(0);
   const [totalVisits, setTotalVisits] = useState(0);
   const [tab, setTab] = useState('register');
   const [oldPatient, setOldPatient] = useState(null);
+
+  useEffect(() => {
+    setNotice('');
+    setNoticeType('');
+  }, [tab]);
   const [expandedPatientId, setExpandedPatientId] = useState(null);
   const [editingPatient, setEditingPatient] = useState(null);
   const [editForm, setEditForm] = useState(null);
@@ -450,6 +477,7 @@ function AppShell() {
     })
       .then(({ data }) => {
         setTotalPatients(data?.newCount || 0);
+        setOldVisits(data?.oldCount || 0);
         setTotalVisits(data?.totalCount || 0);
       })
       .catch(() => {});
@@ -1151,7 +1179,7 @@ function AppShell() {
             <small>HEALTH MANAGEMENT INFORMATION SYSTEM</small>
           </div>
         </div>
-        <div className="nav-caption">MAIN MENU</div>
+        <div className="nav-caption">Main Menu</div>
         {canOpReg && (
           <button
             className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' || tab === 'reports' ? 'active' : ''}`}
@@ -1382,11 +1410,11 @@ function AppShell() {
                 </div>
                 <div className="stat">
                   <div className="stat-icon purple">
-                    <CalendarDays />
+                    <UserCheck />
                   </div>
                   <div>
-                    <small>Registration date & time</small>
-                    <strong>{formatLiveDateTime(now)}</strong>
+                    <small>Follow-up visits today</small>
+                    <strong>{oldVisits}</strong>
                   </div>
                 </div>
               </div>
@@ -1421,12 +1449,41 @@ function AppShell() {
 
           {(tab === 'register' || tab === 'search') && notice && (
             <div ref={noticeRef} className={`notice ${noticeType || (registered ? 'success' : '')}`}>
-              {notice}
+              <span>{notice}</span>
+              <button type="button" className="notice-close" onClick={clearNotice} aria-label="Dismiss message">
+                ×
+              </button>
+            </div>
+          )}
+
+          {tab === 'register' && registered && (
+            <div className="saved-ticket" style={{ marginTop: 0, marginBottom: 16 }}>
+              <div>
+                <b>Registration successful</b>
+                <span>
+                  {registered.pmrn} · {registered.opid}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn outline"
+                onClick={() => printOpTicket(registered, null, setNotice)}
+              >
+                <Printer size={16} /> Print OP ticket
+              </button>
             </div>
           )}
 
           {tab === 'register' && (
-            <form ref={opFormRef} className="card form-card" onSubmit={submit} noValidate>
+            <form
+              ref={opFormRef}
+              className="card form-card"
+              onSubmit={submit}
+              onMouseDownCapture={clearErrorOnInteract}
+              onFocusCapture={clearErrorOnInteract}
+              onChangeCapture={clearErrorOnInteract}
+              noValidate
+            >
               <div className="section-title">
                 <div className="section-icon">
                   <Users size={18} />
@@ -1438,15 +1495,15 @@ function AppShell() {
               </div>
               <div className="id-row">
                 <div>
-                  <small>PMRN NUMBER</small>
+                  <small>PMRN Number</small>
                   <strong>Generated on save</strong>
                 </div>
                 <div>
-                  <small>OPID NUMBER</small>
+                  <small>OPID Number</small>
                   <strong>Generated on save</strong>
                 </div>
                 <div>
-                  <small>REGISTRATION DATE & TIME</small>
+                  <small>Registration Date &amp; Time</small>
                   <strong>{formatLiveDateTime(now)}</strong>
                 </div>
               </div>
@@ -1889,59 +1946,59 @@ function AppShell() {
                 </Field>
               </div>
 
-              <div className="form-actions">
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="btn outline"
-                  accessKey="s"
-                  title="Shortcut: Alt + S"
-                >
-                  <Save size={16} />
+              <div className="sticky-form-actions" role="region" aria-label="Registration actions">
+                <div className="sticky-actions-meta">
                   <span>
-                    {busy ? 'Saving...' : (
-                      <>
-                        <u style={{ textUnderlineOffset: 3 }}>S</u>ave
-                      </>
-                    )}
+                    {form.firstName || form.lastName
+                      ? `Patient: ${[form.title, form.firstName, form.lastName].filter(Boolean).join(' ')}`
+                      : 'New OP Registration'}
+                    {form.specialization ? ` · ${form.specialization}` : ''}
                   </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="btn primary"
-                  accessKey="p"
-                  title="Shortcut: Alt + P"
-                  onClick={() => triggerRegistrationSave(true)}
-                >
-                  <Printer size={16} />
-                  <span>
-                    {busy ? 'Saving...' : (
-                      <>
-                        Save &amp; <u style={{ textUnderlineOffset: 3 }}>P</u>rint
-                      </>
-                    )}
-                  </span>
-                </button>
-              </div>
-
-              {registered && (
-                <div className="saved-ticket">
-                  <div>
-                    <b>Registration successful</b>
-                    <span>
-                      {registered.pmrn} · {registered.opid}
-                    </span>
-                  </div>
+                </div>
+                <div className="sticky-actions-buttons">
                   <button
                     type="button"
-                    className="btn outline"
-                    onClick={() => printOpTicket(registered, null, setNotice)}
+                    disabled={busy}
+                    className="btn light"
+                    onClick={clear}
                   >
-                    <Printer size={16} /> Print OP ticket
+                    <RotateCcw size={15} /> Clear
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="btn outline"
+                    accessKey="s"
+                    title="Shortcut: Alt + S"
+                  >
+                    <Save size={16} />
+                    <span>
+                      {busy ? 'Saving...' : (
+                        <>
+                          <u style={{ textUnderlineOffset: 3 }}>S</u>ave
+                        </>
+                      )}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="btn primary"
+                    accessKey="p"
+                    title="Shortcut: Alt + P"
+                    onClick={() => triggerRegistrationSave(true)}
+                  >
+                    <Printer size={16} />
+                    <span>
+                      {busy ? 'Saving...' : (
+                        <>
+                          Save &amp; <u style={{ textUnderlineOffset: 3 }}>P</u>rint
+                        </>
+                      )}
+                    </span>
                   </button>
                 </div>
-              )}
+              </div>
             </form>
           )}
 
@@ -1987,7 +2044,12 @@ function AppShell() {
             <div className="card search-card">
               <h2>Find patient</h2>
               <p>Search using PMRN, OPID, patient name or mobile number.</p>
-              <form className="searchbar" onSubmit={search}>
+              <form
+                className="searchbar"
+                onSubmit={search}
+                onMouseDownCapture={clearErrorOnInteract}
+                onFocusCapture={clearErrorOnInteract}
+              >
                 <AsyncPatientSearchInput
                   value={query}
                   onChange={setQuery}
@@ -2020,6 +2082,15 @@ function AppShell() {
                 <form
                   ref={editFormRef}
                   onSubmit={handleSaveEditedPatient}
+                  onMouseDownCapture={e => {
+                    if (editNotice && isFormFieldInteraction(e)) setEditNotice('');
+                  }}
+                  onFocusCapture={e => {
+                    if (editNotice && isFormFieldInteraction(e)) setEditNotice('');
+                  }}
+                  onChangeCapture={e => {
+                    if (editNotice && isFormFieldInteraction(e)) setEditNotice('');
+                  }}
                   className="card"
                   style={{ padding: 20, marginBottom: 18, border: '1.5px solid #0d9488', background: '#f8fafc' }}
                 >
@@ -2053,7 +2124,14 @@ function AppShell() {
                     </button>
                   </div>
 
-                  {editNotice && <div className="notice">{editNotice}</div>}
+                  {editNotice && (
+                    <div className="notice">
+                      <span>{editNotice}</span>
+                      <button type="button" className="notice-close" onClick={() => setEditNotice('')} aria-label="Dismiss message">
+                        ×
+                      </button>
+                    </div>
+                  )}
 
                   <div className="personal-first-row">
                     <Field label="Title">

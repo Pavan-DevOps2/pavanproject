@@ -39,6 +39,7 @@ import {
   getTodayDayOfWeek,
   getUnitForDoctorOnDay,
   isAgeAllowedForDept,
+  isFormFieldInteraction,
   patientTypes,
   printOpTicket,
   resolveDepartmentDayRoster,
@@ -315,6 +316,12 @@ export default function OldRegistration({
     triggerConsultationSave(false);
   };
 
+  const clearErrorOnInteract = e => {
+    if (notice && !savedVisit && isFormFieldInteraction(e)) {
+      setNotice('');
+    }
+  };
+
   const changePatient = () => {
     setSelectedPatient(null);
     setSavedVisit(null);
@@ -334,9 +341,21 @@ export default function OldRegistration({
           </div>
         </div>
 
-        {notice && <div className="notice">{notice}</div>}
+        {notice && (
+          <div className="notice">
+            <span>{notice}</span>
+            <button type="button" className="notice-close" onClick={() => setNotice('')} aria-label="Dismiss message">
+              ×
+            </button>
+          </div>
+        )}
 
-        <form className="searchbar" onSubmit={handleSearch}>
+        <form
+          className="searchbar"
+          onSubmit={handleSearch}
+          onMouseDownCapture={clearErrorOnInteract}
+          onFocusCapture={clearErrorOnInteract}
+        >
           <AsyncPatientSearchInput
             value={query}
             onChange={setQuery}
@@ -448,7 +467,14 @@ export default function OldRegistration({
           </button>
         </div>
 
-        {notice && <div className={`notice ${savedVisit ? 'success' : ''}`}>{notice}</div>}
+        {notice && (
+          <div className={`notice ${savedVisit ? 'success' : ''}`}>
+            <span>{notice}</span>
+            <button type="button" className="notice-close" onClick={() => setNotice('')} aria-label="Dismiss message">
+              ×
+            </button>
+          </div>
+        )}
 
         <div className="section-title">
           <div className="section-icon">
@@ -462,15 +488,15 @@ export default function OldRegistration({
 
         <div className="id-row">
           <div>
-            <small>PMRN NUMBER (UNCHANGED)</small>
+            <small>PMRN Number (Unchanged)</small>
             <strong>{selectedPatient.pmrn}</strong>
           </div>
           <div>
-            <small>NEW OPID NUMBER</small>
+            <small>New OPID Number</small>
             <strong>{savedVisit ? savedVisit.opid : 'Generated on save'}</strong>
           </div>
           <div>
-            <small>CONSULTATION DATE & TIME</small>
+            <small>Consultation Date &amp; Time</small>
             <strong>{formatLiveDateTime()}</strong>
           </div>
         </div>
@@ -550,7 +576,13 @@ export default function OldRegistration({
           </div>
         </div>
 
-        <form ref={oldFormRef} onSubmit={handleSubmit}>
+        <form
+          ref={oldFormRef}
+          onSubmit={handleSubmit}
+          onMouseDownCapture={clearErrorOnInteract}
+          onFocusCapture={clearErrorOnInteract}
+          onChangeCapture={clearErrorOnInteract}
+        >
           <div className="section-title">
             <div className="section-icon">
               <Activity size={18} />
@@ -671,40 +703,48 @@ export default function OldRegistration({
             </div>
           </div>
 
-          <div className="form-actions">
-            <button
-              type="submit"
-              disabled={busy}
-              className="btn outline"
-              accessKey="s"
-              title="Shortcut: Alt + S"
-            >
-              <Save size={16} />
+          <div className="sticky-form-actions" role="region" aria-label="Old registration actions">
+            <div className="sticky-actions-meta">
               <span>
-                {busy ? 'Saving...' : (
-                  <>
-                    <u style={{ textUnderlineOffset: 3 }}>S</u>ave
-                  </>
-                )}
+                Patient: {[selectedPatient.title, selectedPatient.firstName, selectedPatient.lastName].filter(Boolean).join(' ')} ({selectedPatient.pmrn})
+                {consultationForm.specialization ? ` · ${consultationForm.specialization}` : ''}
               </span>
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              className="btn primary"
-              accessKey="p"
-              title="Shortcut: Alt + P"
-              onClick={() => triggerConsultationSave(true)}
-            >
-              <Printer size={16} />
-              <span>
-                {busy ? 'Saving...' : (
-                  <>
-                    Save &amp; <u style={{ textUnderlineOffset: 3 }}>P</u>rint
-                  </>
-                )}
-              </span>
-            </button>
+            </div>
+            <div className="sticky-actions-buttons">
+              <button
+                type="submit"
+                disabled={busy}
+                className="btn outline"
+                accessKey="s"
+                title="Shortcut: Alt + S"
+              >
+                <Save size={16} />
+                <span>
+                  {busy ? 'Saving...' : (
+                    <>
+                      <u style={{ textUnderlineOffset: 3 }}>S</u>ave
+                    </>
+                  )}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className="btn primary"
+                accessKey="p"
+                title="Shortcut: Alt + P"
+                onClick={() => triggerConsultationSave(true)}
+              >
+                <Printer size={16} />
+                <span>
+                  {busy ? 'Saving...' : (
+                    <>
+                      Save &amp; <u style={{ textUnderlineOffset: 3 }}>P</u>rint
+                    </>
+                  )}
+                </span>
+              </button>
+            </div>
           </div>
         </form>
 

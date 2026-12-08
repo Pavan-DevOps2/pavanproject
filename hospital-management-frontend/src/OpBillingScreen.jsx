@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FileText,
   Printer,
   Receipt,
   RotateCcw,
+  Save,
   Search,
   Trash2,
   Wallet,
@@ -22,7 +23,7 @@ import PaginationBar from './PaginationBar';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportBillingReceiptPdf } from './pdfReportUtils';
-import { extractErrorMessage, formatMoney } from './opUtils';
+import { extractErrorMessage, formatMoney, isFormFieldInteraction } from './opUtils';
 
 export default function OpBillingScreen() {
   const { hasPermission } = useAuth();
@@ -51,6 +52,7 @@ export default function OpBillingScreen() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+  const saveShortcutRef = useRef(null);
 
   const loadServices = async () => {
     try {
@@ -124,8 +126,7 @@ export default function OpBillingScreen() {
     ]);
   };
 
-  const handleGenerateBill = async e => {
-    e.preventDefault();
+  const saveBill = async (andPrint = false) => {
     if (!selectedVisit) {
       setIsSuccess(false);
       setNotice('Search and select an OP patient first.');
@@ -165,6 +166,9 @@ export default function OpBillingScreen() {
         `OP Bill ${data.billNo} created (Net ₹${formatMoney(data.netAmount)}).` +
         (hasLabItems ? ' Lab investigations queued in OP Laboratory for sample collection.' : '')
       );
+      if (andPrint) {
+        printBill(data, 'print');
+      }
       setItems([]);
       setDiscountAmount('0');
       setCharityAmount('0');
@@ -178,6 +182,44 @@ export default function OpBillingScreen() {
       setNotice(extractErrorMessage(err, 'Failed to create OP bill.'));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const triggerBillSave = (andPrint = false) => {
+    if (busy) return;
+    saveBill(andPrint);
+  };
+
+  saveShortcutRef.current = triggerBillSave;
+
+  useEffect(() => {
+    const onKeyDown = e => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const key = e.key.toLowerCase();
+        if (key === 's') {
+          e.preventDefault();
+          saveShortcutRef.current?.(false);
+        } else if (key === 'p') {
+          e.preventDefault();
+          saveShortcutRef.current?.(true);
+        }
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveShortcutRef.current?.(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleGenerateBill = e => {
+    e.preventDefault();
+    triggerBillSave(false);
+  };
+
+  const clearErrorOnInteract = e => {
+    if (notice && !isSuccess && isFormFieldInteraction(e)) {
+      setNotice('');
     }
   };
 
@@ -250,7 +292,12 @@ export default function OpBillingScreen() {
 
   return (
     <div className="old-reg-stack">
-      <div className="card form-card">
+      <div
+        className="card form-card"
+        onMouseDownCapture={clearErrorOnInteract}
+        onFocusCapture={clearErrorOnInteract}
+        onChangeCapture={clearErrorOnInteract}
+      >
         <div className="section-title">
           <div className="section-icon">
             <Receipt size={18} />
@@ -261,7 +308,14 @@ export default function OpBillingScreen() {
           </div>
         </div>
 
-        {notice && <div className={`notice ${isSuccess ? 'success' : ''}`}>{notice}</div>}
+        {notice && (
+          <div className={`notice ${isSuccess ? 'success' : ''}`}>
+            <span>{notice}</span>
+            <button type="button" className="notice-close" onClick={() => setNotice('')} aria-label="Dismiss message">
+              ×
+            </button>
+          </div>
+        )}
 
         <form className="searchbar" onSubmit={handleSearchPatient} style={{ marginTop: 6 }}>
           <AsyncPatientSearchInput
@@ -531,8 +585,38 @@ export default function OpBillingScreen() {
           </div>
 
           <div className="form-actions">
-            <button type="submit" className="btn primary" disabled={busy}>
-              <Receipt size={15} /> Generate OP Bill
+            <button
+              type="submit"
+              disabled={busy}
+              className="btn outline"
+              accessKey="s"
+              title="Shortcut: Alt + S"
+            >
+              <Save size={16} />
+              <span>
+                {busy ? 'Saving...' : (
+                  <>
+                    <u style={{ textUnderlineOffset: 3 }}>S</u>ave
+                  </>
+                )}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              className="btn primary"
+              accessKey="p"
+              title="Shortcut: Alt + P"
+              onClick={() => triggerBillSave(true)}
+            >
+              <Printer size={16} />
+              <span>
+                {busy ? 'Saving...' : (
+                  <>
+                    Save &amp; <u style={{ textUnderlineOffset: 3 }}>P</u>rint
+                  </>
+                )}
+              </span>
             </button>
           </div>
         </form>

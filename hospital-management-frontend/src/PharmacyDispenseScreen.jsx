@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Banknote, Download, Plus, Printer, RotateCcw, Search, ShoppingBag, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Banknote, Download, Plus, Printer, RotateCcw, Save, Search, ShoppingBag, Trash2 } from 'lucide-react';
 import {
   collectPharmacyPayment,
   createPharmacySale,
@@ -15,7 +15,7 @@ import PaginationBar from './PaginationBar';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportPharmacyBillPdf } from './pdfReportUtils';
-import { extractErrorMessage, formatMoney, getTodayIso } from './opUtils';
+import { extractErrorMessage, formatMoney, getTodayIso, isFormFieldInteraction } from './opUtils';
 
 const EMPTY_CART_LINE = () => ({
   medicineId: '',
@@ -48,6 +48,7 @@ export default function PharmacyDispenseScreen() {
   const [lines, setLines] = useState([]);
   const [saleBusy, setSaleBusy] = useState(false);
   const [lastBill, setLastBill] = useState(null);
+  const saleShortcutRef = useRef(null);
 
   const [salesPage, setSalesPage] = useState({ content: [], page: 0, size: 15, totalElements: 0, totalPages: 0 });
   const [salesQuery, setSalesQuery] = useState('');
@@ -171,8 +172,7 @@ export default function PharmacyDispenseScreen() {
     setDoctorName(p.doctor || '');
   };
 
-  const submitSale = async e => {
-    e.preventDefault();
+  const saveSale = async (andPrint = false) => {
     setNotice(null);
     if (!selectedPatient) {
       setNotice({ type: 'error', text: 'Search and select a registered OP patient first.' });
@@ -206,6 +206,13 @@ export default function PharmacyDispenseScreen() {
       });
       setLastBill(res.data);
       setNotice({ type: 'success', text: `Generated Pharmacy Bill ${res.data.billNo} (₹${formatMoney(res.data.netAmount)}).` });
+      if (andPrint) {
+        exportPharmacyBillPdf({
+          sale: res.data,
+          action: 'print',
+          onPopupBlocked: msg => setNotice({ type: 'error', text: msg })
+        });
+      }
       setLines([]);
       setMedicineSearch('');
       setDiscountAmount('0');
@@ -217,6 +224,45 @@ export default function PharmacyDispenseScreen() {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to create pharmacy bill.') });
     } finally {
       setSaleBusy(false);
+    }
+  };
+
+  const triggerSaleSave = (andPrint = false) => {
+    if (saleBusy || !canDispense) return;
+    saveSale(andPrint);
+  };
+
+  saleShortcutRef.current = triggerSaleSave;
+
+  useEffect(() => {
+    if (!canDispense || collectTarget || returnTarget) return;
+    const onKeyDown = e => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const key = e.key.toLowerCase();
+        if (key === 's') {
+          e.preventDefault();
+          saleShortcutRef.current?.(false);
+        } else if (key === 'p') {
+          e.preventDefault();
+          saleShortcutRef.current?.(true);
+        }
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saleShortcutRef.current?.(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canDispense, collectTarget, returnTarget]);
+
+  const submitSale = e => {
+    e.preventDefault();
+    triggerSaleSave(false);
+  };
+
+  const clearErrorOnInteract = e => {
+    if (notice?.type === 'error' && isFormFieldInteraction(e)) {
+      setNotice(null);
     }
   };
 
@@ -270,10 +316,23 @@ export default function PharmacyDispenseScreen() {
 
   return (
     <div className="old-reg-stack">
-      {notice && <div className={`notice ${notice.type}`}>{notice.text}</div>}
+      {notice && (
+        <div className={`notice ${notice.type}`}>
+          <span>{notice.text}</span>
+          <button type="button" className="notice-close" onClick={() => setNotice(null)} aria-label="Dismiss message">
+            ×
+          </button>
+        </div>
+      )}
 
       {canDispense && (
-        <form className="card form-card" onSubmit={submitSale}>
+        <form
+          className="card form-card"
+          onSubmit={submitSale}
+          onMouseDownCapture={clearErrorOnInteract}
+          onFocusCapture={clearErrorOnInteract}
+          onChangeCapture={clearErrorOnInteract}
+        >
           <div className="section-title" style={{ marginTop: 0 }}>
             <div className="section-icon"><ShoppingBag size={18} /></div>
             <div>
@@ -513,8 +572,38 @@ export default function PharmacyDispenseScreen() {
           </div>
 
           <div className="form-actions">
-            <button type="submit" className="btn primary" disabled={saleBusy}>
-              <ShoppingBag size={15} /> {saleBusy ? 'Generating Bill...' : 'Complete OP Sale & Generate Bill'}
+            <button
+              type="submit"
+              disabled={saleBusy}
+              className="btn outline"
+              accessKey="s"
+              title="Shortcut: Alt + S"
+            >
+              <Save size={16} />
+              <span>
+                {saleBusy ? 'Saving...' : (
+                  <>
+                    <u style={{ textUnderlineOffset: 3 }}>S</u>ave
+                  </>
+                )}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={saleBusy}
+              className="btn primary"
+              accessKey="p"
+              title="Shortcut: Alt + P"
+              onClick={() => triggerSaleSave(true)}
+            >
+              <Printer size={16} />
+              <span>
+                {saleBusy ? 'Saving...' : (
+                  <>
+                    Save &amp; <u style={{ textUnderlineOffset: 3 }}>P</u>rint
+                  </>
+                )}
+              </span>
             </button>
           </div>
         </form>
