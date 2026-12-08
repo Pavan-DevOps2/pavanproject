@@ -84,6 +84,11 @@ public class AuthSeedService {
             new PermSeed("BB_CROSSMATCH_ISSUE", "BLOODBANK", "Blood Requests, Crossmatch & Issue", "Raise patient blood requests, accept samples, perform crossmatch, issue bags, and process returns"),
             new PermSeed("BB_TRANSFUSION_NURSE", "BLOODBANK", "Bedside Transfusion Monitoring", "Record baseline/during/end transfusion vitals and adverse reactions"),
             new PermSeed("BB_REPORTS", "REPORTS", "Blood Centre Reports & Registers", "View and export blood stock, TTI, crossmatch/issue, reaction, and discard reports"),
+            new PermSeed("RAD_VIEW", "RADIOLOGY", "Radiology Dashboard & View", "View radiology dashboard KPIs, modality matrix, and imaging orders"),
+            new PermSeed("RAD_WORKBENCH", "RADIOLOGY", "Radiology Scheduling & Scan Acquisition", "Create radiology orders, schedule scans, record contrast/safety checks, and complete acquisition"),
+            new PermSeed("RAD_VERIFY", "RADIOLOGY", "Radiology Reporting & Verification", "Draft, authorize, and verify final radiology reports and critical finding alerts"),
+            new PermSeed("RAD_MASTERS", "RADIOLOGY", "Radiology Masters Setup", "Configure radiology modalities, imaging studies/tariffs, and report templates"),
+            new PermSeed("RAD_REPORTS", "REPORTS", "Radiology Analytics & Registers", "View and export OP/IP radiology registers, modality analytics, and verified reports"),
             new PermSeed("REPORT_PATIENT_SOURCE", "REPORTS", "Patient List Source", "Filter Actual vs System patient source across all reports"),
             new PermSeed("ADMIN_MASTER", "ADMIN", "Hospital Setup Masters", "Manage OP specializations, IP wards/beds, address masters"),
             new PermSeed("ADMIN_USERS", "ADMIN", "User & Role Security Management", "Create staff users, manage roles/permissions, view login audits")
@@ -168,6 +173,18 @@ public class AuthSeedService {
                 "Blood Centre Officer & Technician",
                 "Full Blood Centre operations: donors, collection, TTI lab screening, components, inventory, crossmatch, issue, returns, and reports",
                 Set.of("BB_VIEW", "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS", "OP_VIEW", "IP_VIEW")
+            ),
+            new RoleSeed(
+                "RADIOLOGY_TECH",
+                "Radiology Technician",
+                "Radiology dashboard, scan scheduling, contrast/safety checks, scan acquisition, and imaging reports",
+                Set.of("RAD_VIEW", "RAD_WORKBENCH", "RAD_REPORTS", "OP_VIEW", "IP_VIEW")
+            ),
+            new RoleSeed(
+                "RADIOLOGIST",
+                "Consultant Radiologist",
+                "Full radiology access including reporting, verification, critical alerts, masters, and analytics",
+                Set.of("RAD_VIEW", "RAD_WORKBENCH", "RAD_VERIFY", "RAD_MASTERS", "RAD_REPORTS", "OP_VIEW", "IP_VIEW")
             )
         );
 
@@ -195,11 +212,12 @@ public class AuthSeedService {
             "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES",
             "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
             "PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS",
-            "BB_VIEW", "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS"
+            "BB_VIEW", "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS",
+            "RAD_VIEW", "RAD_WORKBENCH", "RAD_VERIFY", "RAD_MASTERS", "RAD_REPORTS"
         ));
         syncRolePermissions(map.get("PATHOLOGIST"), perms, List.of("BB_VIEW", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_REPORTS"));
-        syncRolePermissions(map.get("DOCTOR"), perms, List.of("BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS"));
-        syncRolePermissions(map.get("NURSE"), perms, List.of("BB_VIEW", "BB_TRANSFUSION_NURSE", "BB_CROSSMATCH_ISSUE"));
+        syncRolePermissions(map.get("DOCTOR"), perms, List.of("BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS", "RAD_VIEW", "RAD_REPORTS"));
+        syncRolePermissions(map.get("NURSE"), perms, List.of("BB_VIEW", "BB_TRANSFUSION_NURSE", "BB_CROSSMATCH_ISSUE", "RAD_VIEW"));
         return map;
     }
 

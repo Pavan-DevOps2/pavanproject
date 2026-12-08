@@ -272,17 +272,40 @@ export default function BloodBankDashboardInventoryScreen({
             )}
           </div>
 
-          <div className="table-wrap">
-            <table>
+          <div className="table-wrap" style={{ overflowX: 'visible' }}>
+            <table style={{ width: '100%', tableLayout: 'fixed' }}>
               <thead>
                 <tr>
-                  <th>Blood Group</th>
+                  <th style={{ width: '7.5%', padding: '8px 4px', whiteSpace: 'normal', lineHeight: 1.2 }}>
+                    Blood Group
+                  </th>
                   {COMPONENT_COLUMNS.map(col => (
-                    <th key={col.key} style={{ textAlign: 'center' }}>
+                    <th
+                      key={col.key}
+                      style={{
+                        textAlign: 'center',
+                        padding: '8px 3px',
+                        fontSize: 9.5,
+                        whiteSpace: 'normal',
+                        lineHeight: 1.2,
+                        wordBreak: 'break-word'
+                      }}
+                    >
                       {col.label}
                     </th>
                   ))}
-                  <th style={{ textAlign: 'center' }}>Total Available</th>
+                  <th
+                    style={{
+                      width: '8%',
+                      textAlign: 'center',
+                      padding: '8px 4px',
+                      fontSize: 9.5,
+                      whiteSpace: 'normal',
+                      lineHeight: 1.2
+                    }}
+                  >
+                    Total Available
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -295,7 +318,7 @@ export default function BloodBankDashboardInventoryScreen({
                 ) : (
                   matrix.map(row => (
                     <tr key={row.bloodGroup}>
-                      <td>
+                      <td style={{ padding: '8px 4px' }}>
                         <span
                           className="pill"
                           style={{ background: '#fee2e2', color: '#991b1b', fontWeight: 700 }}
@@ -312,12 +335,14 @@ export default function BloodBankDashboardInventoryScreen({
                               ? { color: '#b45309', fontWeight: 700, background: '#fffbeb' }
                               : { color: '#166534', fontWeight: 700, background: '#f0fdf4' };
                         return (
-                          <td key={col.key} style={{ textAlign: 'center', ...style }}>
+                          <td key={col.key} style={{ textAlign: 'center', padding: '8px 3px', ...style }}>
                             {count}
                           </td>
                         );
                       })}
-                      <td style={{ textAlign: 'center', fontWeight: 700 }}>{row.totalAvailable ?? 0}</td>
+                      <td style={{ textAlign: 'center', padding: '8px 4px', fontWeight: 700 }}>
+                        {row.totalAvailable ?? 0}
+                      </td>
                     </tr>
                   ))
                 )}

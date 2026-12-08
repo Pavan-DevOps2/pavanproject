@@ -18,6 +18,7 @@ import {
   Receipt,
   RotateCcw,
   Save,
+  Scan,
   Search,
   Settings,
   Stethoscope,
@@ -45,6 +46,7 @@ import IpModule from './IpModule';
 import LabModule from './LabModule';
 import NursingModule from './NursingModule';
 import PharmacyModule from './PharmacyModule';
+import RadiologyModule from './RadiologyModule';
 import LoginScreen from './LoginScreen';
 import OldRegistration from './OldRegistration';
 import Reports from './Reports';
@@ -193,6 +195,11 @@ const pageMeta = {
     crumb: 'Blood Centre',
     title: 'Blood Centre & Transfusion Management',
     subtitle: 'Manage donors, collections, TTI lab screening, component inventory, crossmatch, issue with IP billing, and returns.'
+  },
+  radiology: {
+    crumb: 'Radiology & Imaging',
+    title: 'Radiology & Imaging Management',
+    subtitle: 'Manage live imaging dashboard, modality queues, contrast/safety screening, scan acquisition, reporting, and radiology masters.'
   }
 };
 
@@ -244,6 +251,13 @@ function AppShell() {
     'BB_CROSSMATCH_ISSUE',
     'BB_TRANSFUSION_NURSE',
     'BB_REPORTS'
+  );
+  const canRadiology = hasAnyPermission(
+    'RAD_VIEW',
+    'RAD_WORKBENCH',
+    'RAD_VERIFY',
+    'RAD_MASTERS',
+    'RAD_REPORTS'
   );
 
   const [showPwdModal, setShowPwdModal] = useState(false);
@@ -465,7 +479,8 @@ function AppShell() {
       billing: canBilling,
       nursing: canNursing,
       pharmacy: canPharmacy,
-      bloodbank: canBloodBank
+      bloodbank: canBloodBank,
+      radiology: canRadiology
     };
     if (!allowedTabs[tab]) {
       const next =
@@ -477,13 +492,14 @@ function AppShell() {
         (canBilling && 'billing') ||
         (canPharmacy && 'pharmacy') ||
         (canBloodBank && 'bloodbank') ||
+        (canRadiology && 'radiology') ||
         (canLab && 'lab') ||
         (canBulk && 'bulk') ||
         (canAdmin && 'admin') ||
         'register';
       setTab(next);
     }
-  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canBloodBank]);
+  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canBloodBank, canRadiology]);
 
   const todayDay = getTodayDayOfWeek();
   const doctorsMap = buildDoctorsMap(opDepartments);
@@ -1216,6 +1232,14 @@ function AppShell() {
             <Droplets size={18} /> Blood Centre
           </button>
         )}
+        {canRadiology && (
+          <button
+            className={`nav-item ${tab === 'radiology' ? 'active' : ''}`}
+            onClick={() => setTab('radiology')}
+          >
+            <Scan size={18} /> Radiology
+          </button>
+        )}
         <div className="sidebar-bottom" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div className="avatar">{(user?.fullName || user?.username || 'U').slice(0, 1).toUpperCase()}</div>
@@ -1254,44 +1278,6 @@ function AppShell() {
       </aside>
 
       <main className="main">
-        <header className="topbar">
-          <div>
-            <span className="crumb">Health Management Information System</span>
-            <span className="slash"> / </span>
-            <span className="crumb">
-              {tab === 'ip'
-                ? 'IP Registration'
-                : tab === 'bulk'
-                  ? 'Bulk Registration'
-                  : tab === 'admin'
-                    ? 'Administration'
-                    : tab === 'lab'
-                      ? 'Laboratory'
-                      : tab === 'billing'
-                        ? 'Billing'
-                        : tab === 'nursing'
-                          ? 'Nursing Station'
-                          : tab === 'pharmacy'
-                            ? 'Central Pharmacy'
-                            : tab === 'bloodbank'
-                              ? 'Blood Centre'
-                              : 'OP Registration'}
-            </span>
-            <span className="slash"> / </span>
-            <b>{meta.crumb}</b>
-          </div>
-          <div className="top-right">
-            <span className="online-dot"></span> System Online{' '}
-            <span className="date">
-              {new Date().toLocaleDateString('en-IN', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric'
-              })}
-            </span>
-          </div>
-        </header>
-
         <div className="content">
           {forbiddenNotice && (
             <div
@@ -1323,37 +1309,53 @@ function AppShell() {
                                 ? 'CENTRAL PHARMACY'
                                 : tab === 'bloodbank'
                                   ? 'BLOOD CENTRE SERVICES'
-                                  : 'OUTPATIENT DEPARTMENT'}
+                                  : tab === 'radiology'
+                                    ? 'RADIOLOGY & IMAGING'
+                                    : 'OUTPATIENT DEPARTMENT'}
               </div>
               <h1>{meta.title}</h1>
               <p>{meta.subtitle}</p>
             </div>
-            <div className="heading-icon">
-              {tab === 'old' ? (
-                <UserCheck size={25} />
-              ) : tab === 'search' ? (
-                <Search size={25} />
-              ) : tab === 'reports' ? (
-                <BarChart3 size={25} />
-              ) : tab === 'admin' ? (
-                <Settings size={25} />
-              ) : tab === 'bulk' ? (
-                <Layers size={25} />
-              ) : tab === 'ip' ? (
-                <Users size={25} />
-              ) : tab === 'lab' ? (
-                <Activity size={25} />
-              ) : tab === 'billing' ? (
-                <Receipt size={25} />
-              ) : tab === 'nursing' ? (
-                <Stethoscope size={25} />
-              ) : tab === 'pharmacy' ? (
-                <Pill size={25} />
-              ) : tab === 'bloodbank' ? (
-                <Droplets size={25} />
-              ) : (
-                <UserPlus size={25} />
-              )}
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, flexShrink: 0 }}>
+              <div className="heading-icon">
+                {tab === 'old' ? (
+                  <UserCheck size={25} />
+                ) : tab === 'search' ? (
+                  <Search size={25} />
+                ) : tab === 'reports' ? (
+                  <BarChart3 size={25} />
+                ) : tab === 'admin' ? (
+                  <Settings size={25} />
+                ) : tab === 'bulk' ? (
+                  <Layers size={25} />
+                ) : tab === 'ip' ? (
+                  <Users size={25} />
+                ) : tab === 'lab' ? (
+                  <Activity size={25} />
+                ) : tab === 'billing' ? (
+                  <Receipt size={25} />
+                ) : tab === 'nursing' ? (
+                  <Stethoscope size={25} />
+                ) : tab === 'pharmacy' ? (
+                  <Pill size={25} />
+                ) : tab === 'bloodbank' ? (
+                  <Droplets size={25} />
+                ) : tab === 'radiology' ? (
+                  <Scan size={25} />
+                ) : (
+                  <UserPlus size={25} />
+                )}
+              </div>
+              <div className="top-right" style={{ fontSize: 12 }}>
+                <span className="online-dot"></span> System Online{' '}
+                <span className="date" style={{ marginLeft: 10 }}>
+                  {new Date().toLocaleDateString('en-IN', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric'
+                  })}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -1978,6 +1980,8 @@ function AppShell() {
           {tab === 'pharmacy' && <PharmacyModule />}
 
           {tab === 'bloodbank' && <BloodBankModule />}
+
+          {tab === 'radiology' && <RadiologyModule />}
 
           {tab === 'search' && (
             <div className="card search-card">

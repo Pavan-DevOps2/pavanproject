@@ -397,3 +397,30 @@ export const saveBloodBankTransfusion = data => api.post('/blood-bank/transfusio
 export const getBloodBankReturns = (params = {}) => api.get('/blood-bank/returns', { params });
 export const createBloodBankReturn = data => api.post('/blood-bank/returns', data);
 
+// Radiology & Imaging Management
+export const getRadiologyDashboard = (params = {}) => api.get('/radiology/dashboard', { params });
+export const getRadiologyModalities = (params = {}) => api.get('/radiology/modalities', { params });
+export const createRadiologyModality = data => api.post('/radiology/modalities', data);
+export const updateRadiologyModality = (id, data) => api.put(`/radiology/modalities/${id}`, data);
+export const toggleRadiologyModalityStatus = id => api.post(`/radiology/modalities/${id}/toggle-status`);
+
+export const getRadiologyStudies = (params = {}) => api.get('/radiology/studies', { params });
+export const createRadiologyStudy = data => api.post('/radiology/studies', data);
+export const updateRadiologyStudy = (id, data) => api.put(`/radiology/studies/${id}`, data);
+export const toggleRadiologyStudyStatus = id => api.post(`/radiology/studies/${id}/toggle-status`);
+export const syncRadiologyStudiesToServices = () => api.post('/radiology/studies/sync-services');
+
+export const getRadiologyTemplates = (params = {}) => api.get('/radiology/templates', { params });
+export const createRadiologyTemplate = data => api.post('/radiology/templates', data);
+export const updateRadiologyTemplate = (id, data) => api.put(`/radiology/templates/${id}`, data);
+export const toggleRadiologyTemplateStatus = id => api.post(`/radiology/templates/${id}/toggle-status`);
+
+export const getRadiologyOrders = (params = {}) => api.get('/radiology/orders', { params });
+export const getRadiologyOrderById = id => api.get(`/radiology/orders/${id}`);
+export const createRadiologyOrder = data => api.post('/radiology/orders', data);
+export const scheduleRadiologyItem = (itemId, data) => api.post(`/radiology/orders/items/${itemId}/schedule`, data);
+export const completeRadiologyScan = (itemId, data) => api.post(`/radiology/orders/items/${itemId}/scan-complete`, data);
+export const saveRadiologyReport = (itemId, data) => api.post(`/radiology/orders/items/${itemId}/report`, data);
+export const verifyRadiologyReport = (itemId, data) => api.post(`/radiology/orders/items/${itemId}/verify`, data);
+export const fetchRadiologyReportSummary = (params = {}) => api.get('/radiology/reports/summary', { params });
+

@@ -34,6 +34,10 @@ public class ServiceMaster extends LabAuditEntity {
     @JoinColumn(name = "lab_test_id", foreignKey = @ForeignKey(name = "fk_service_lab_test"))
     private LabTest labTest;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "radiology_study_id", foreignKey = @ForeignKey(name = "fk_service_rad_study"))
+    private RadiologyStudy radiologyStudy;
+
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal opRate = BigDecimal.ZERO;
 
@@ -76,6 +80,9 @@ public class ServiceMaster extends LabAuditEntity {
 
     public LabTest getLabTest() { return labTest; }
     public void setLabTest(LabTest labTest) { this.labTest = labTest; }
+
+    public RadiologyStudy getRadiologyStudy() { return radiologyStudy; }
+    public void setRadiologyStudy(RadiologyStudy radiologyStudy) { this.radiologyStudy = radiologyStudy; }
 
     public BigDecimal getOpRate() { return opRate; }
     public void setOpRate(BigDecimal opRate) { this.opRate = opRate; }

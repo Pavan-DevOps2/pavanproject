@@ -1,0 +1,63 @@
+package com.hospital.management.repository;
+
+import com.hospital.management.entity.RadiologyOrder;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+public interface RadiologyOrderRepository extends JpaRepository<RadiologyOrder, Long> {
+    @Query("select max(o.radOrderNo) from RadiologyOrder o where o.radOrderNo like concat(:prefix, '%')")
+    Optional<String> findMaxOrderNoByPrefix(@Param("prefix") String prefix);
+
+    boolean existsByRadOrderNo(String radOrderNo);
+
+    @Query("select max(o.accessionNo) from RadiologyOrder o where o.accessionNo like concat(:prefix, '%')")
+    Optional<String> findMaxAccessionNoByPrefix(@Param("prefix") String prefix);
+
+    boolean existsByAccessionNo(String accessionNo);
+
+    Optional<RadiologyOrder> findFirstByBillRefNoIgnoreCase(String billRefNo);
+
+    @Query("""
+        select o from RadiologyOrder o
+        join fetch o.patient p
+        left join fetch o.consultation c
+        left join fetch o.ipAdmission a
+        where o.id = :id
+        """)
+    Optional<RadiologyOrder> findDetailedById(@Param("id") Long id);
+
+    @Query("""
+        select o from RadiologyOrder o
+        join fetch o.patient p
+        where (:encounterType is null or trim(:encounterType) = '' or upper(o.encounterType) = upper(:encounterType))
+          and (:status is null or trim(:status) = '' or upper(o.status) = upper(:status))
+          and (:priority is null or trim(:priority) = '' or upper(o.priority) = upper(:priority))
+          and (:billingStatus is null or trim(:billingStatus) = '' or upper(o.billingStatus) = upper(:billingStatus))
+          and (:fromDt is null or o.orderDateTime >= :fromDt)
+          and (:toDt is null or o.orderDateTime <= :toDt)
+          and (:q is null or trim(:q) = ''
+               or lower(o.radOrderNo) like lower(concat('%', :q, '%'))
+               or lower(o.accessionNo) like lower(concat('%', :q, '%'))
+               or lower(o.pmrn) like lower(concat('%', :q, '%'))
+               or lower(coalesce(o.opid, '')) like lower(concat('%', :q, '%'))
+               or lower(coalesce(o.ipid, '')) like lower(concat('%', :q, '%'))
+               or lower(coalesce(p.firstName, '')) like lower(concat('%', :q, '%'))
+               or lower(coalesce(p.lastName, '')) like lower(concat('%', :q, '%'))
+               or coalesce(p.mobileNumber, '') like concat('%', :q, '%'))
+        order by case when upper(o.priority) = 'STAT' then 0 else 1 end asc, o.orderDateTime desc, o.id desc
+        """)
+    List<RadiologyOrder> search(
+        @Param("encounterType") String encounterType,
+        @Param("status") String status,
+        @Param("priority") String priority,
+        @Param("billingStatus") String billingStatus,
+        @Param("fromDt") LocalDateTime fromDt,
+        @Param("toDt") LocalDateTime toDt,
+        @Param("q") String q
+    );
+}

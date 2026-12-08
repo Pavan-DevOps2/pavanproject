@@ -5,11 +5,14 @@ import com.hospital.management.dto.ServiceCategoryResponse;
 import com.hospital.management.dto.ServiceMasterRequest;
 import com.hospital.management.dto.ServiceMasterResponse;
 import com.hospital.management.entity.LabTest;
+import com.hospital.management.entity.RadiologyStudy;
 import com.hospital.management.entity.ServiceCategory;
 import com.hospital.management.entity.ServiceMaster;
 import com.hospital.management.repository.LabTestRepository;
+import com.hospital.management.repository.RadiologyStudyRepository;
 import com.hospital.management.repository.ServiceCategoryRepository;
 import com.hospital.management.repository.ServiceMasterRepository;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -34,6 +37,7 @@ public class ServiceMasterService {
     private final ServiceCategoryRepository categoryRepository;
     private final ServiceMasterRepository serviceRepository;
     private final LabTestRepository labTestRepository;
+    private ObjectProvider<RadiologyStudyRepository> radiologyStudyRepositoryProvider;
     private JdbcTemplate jdbcTemplate;
 
     public ServiceMasterService(
@@ -49,6 +53,11 @@ public class ServiceMasterService {
     @Autowired(required = false)
     public void setJdbcTemplate(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    @Autowired(required = false)
+    public void setRadiologyStudyRepositoryProvider(ObjectProvider<RadiologyStudyRepository> radiologyStudyRepositoryProvider) {
+        this.radiologyStudyRepositoryProvider = radiologyStudyRepositoryProvider;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -188,10 +197,19 @@ public class ServiceMasterService {
             labTest = labTestRepository.findById(request.labTestId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lab test not found"));
         }
+        RadiologyStudy radStudy = null;
+        if (request.radiologyStudyId() != null && radiologyStudyRepositoryProvider != null) {
+            RadiologyStudyRepository radRepo = radiologyStudyRepositoryProvider.getIfAvailable();
+            if (radRepo != null) {
+                radStudy = radRepo.findById(request.radiologyStudyId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Radiology study not found"));
+            }
+        }
         entity.setCode(code);
         entity.setName(request.name().trim());
         entity.setCategory(category);
         entity.setLabTest(labTest);
+        entity.setRadiologyStudy(radStudy);
         entity.setOpRate(request.opRate());
         entity.setIpGeneralRate(request.ipGeneralRate());
         entity.setIpSpecialRate(request.ipSpecialRate());

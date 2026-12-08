@@ -15,6 +15,8 @@ public interface ServiceMasterRepository extends JpaRepository<ServiceMaster, Lo
 
     Optional<ServiceMaster> findByLabTestId(Long labTestId);
 
+    Optional<ServiceMaster> findByRadiologyStudyId(Long radiologyStudyId);
+
     boolean existsByCodeIgnoreCase(String code);
 
     boolean existsByCodeIgnoreCaseAndIdNot(String code, Long id);
@@ -22,7 +24,7 @@ public interface ServiceMasterRepository extends JpaRepository<ServiceMaster, Lo
     @Query("select distinct s.feeType from ServiceMaster s where s.feeType is not null and trim(s.feeType) <> '' order by s.feeType asc")
     List<String> findDistinctFeeTypes();
 
-    @Query("select s from ServiceMaster s join fetch s.category left join fetch s.labTest where s.id = :id")
+    @Query("select s from ServiceMaster s join fetch s.category left join fetch s.labTest left join fetch s.radiologyStudy where s.id = :id")
     Optional<ServiceMaster> findDetailedById(@Param("id") Long id);
 
     @Query(
@@ -30,6 +32,7 @@ public interface ServiceMasterRepository extends JpaRepository<ServiceMaster, Lo
             select s from ServiceMaster s
             join fetch s.category c
             left join fetch s.labTest lt
+            left join fetch s.radiologyStudy rs
             where (:active is null or s.active = :active)
               and (:categoryId is null or c.id = :categoryId)
               and (:feeType is null or upper(s.feeType) = upper(:feeType))

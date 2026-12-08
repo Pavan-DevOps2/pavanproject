@@ -6,6 +6,7 @@ import com.hospital.management.dto.IpChargeRequest;
 import com.hospital.management.dto.IpFinalizeBillRequest;
 import com.hospital.management.dto.LabOrderCreateRequest;
 import com.hospital.management.dto.LabPageResponse;
+import com.hospital.management.dto.RadiologyDtos;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpAdvance;
 import com.hospital.management.entity.IpCharge;
@@ -45,6 +46,7 @@ public class IpBillingService {
     private final IpFinalBillRepository finalBillRepository;
     private final ServiceMasterRepository serviceRepository;
     private ObjectProvider<LabOrderService> labOrderServiceProvider;
+    private ObjectProvider<RadiologyOrderService> radiologyOrderServiceProvider;
 
     public IpBillingService(
         IpAdmissionRepository admissionRepository,
@@ -63,6 +65,11 @@ public class IpBillingService {
     @Autowired(required = false)
     public void setLabOrderServiceProvider(ObjectProvider<LabOrderService> labOrderServiceProvider) {
         this.labOrderServiceProvider = labOrderServiceProvider;
+    }
+
+    @Autowired(required = false)
+    public void setRadiologyOrderServiceProvider(ObjectProvider<RadiologyOrderService> radiologyOrderServiceProvider) {
+        this.radiologyOrderServiceProvider = radiologyOrderServiceProvider;
     }
 
     @Transactional(readOnly = true)
@@ -157,6 +164,28 @@ public class IpBillingService {
                     false,
                     "Auto-created from IP Billing charge #" + savedCharge.getId(),
                     List.of(resolvedLabTestId)
+                ));
+            }
+        }
+
+        boolean createdFromWardSrv = savedCharge.getDescription() != null
+            && (savedCharge.getDescription().contains("(SRV-") || savedCharge.getDescription().contains("(RAD-"));
+        if (service != null && service.getRadiologyStudy() != null && !createdFromWardSrv && radiologyOrderServiceProvider != null) {
+            RadiologyOrderService radOrderService = radiologyOrderServiceProvider.getIfAvailable();
+            if (radOrderService != null) {
+                radOrderService.createOrder(new RadiologyDtos.OrderCreateRequest(
+                    "IP",
+                    admission.getPatient().getId(),
+                    admission.getOpid(),
+                    admission.getId(),
+                    admission.getIpid(),
+                    admission.getDoctor(),
+                    request.priority() != null ? request.priority() : "ROUTINE",
+                    "BILLED",
+                    "CHG-" + savedCharge.getId(),
+                    savedCharge.getDescription(),
+                    "Auto-created from IP Billing charge #" + savedCharge.getId(),
+                    List.of(service.getRadiologyStudy().getId())
                 ));
             }
         }

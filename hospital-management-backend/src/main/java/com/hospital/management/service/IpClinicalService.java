@@ -9,6 +9,7 @@ import com.hospital.management.dto.IpRoundRequest;
 import com.hospital.management.dto.IpRoundResponse;
 import com.hospital.management.dto.IpServiceOrderRequest;
 import com.hospital.management.dto.IpServiceOrderResponse;
+import com.hospital.management.dto.RadiologyDtos;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpDailyRoundNote;
 import com.hospital.management.entity.IpDietMealLog;
@@ -58,6 +59,7 @@ public class IpClinicalService {
     private final IpServiceOrderRepository serviceOrderRepository;
     private final ServiceMasterRepository serviceMasterRepository;
     private final ObjectProvider<IpBillingService> billingServiceProvider;
+    private ObjectProvider<RadiologyOrderService> radiologyOrderServiceProvider;
 
     public IpClinicalService(
         IpAdmissionRepository admissionRepository,
@@ -75,6 +77,11 @@ public class IpClinicalService {
         this.serviceOrderRepository = serviceOrderRepository;
         this.serviceMasterRepository = serviceMasterRepository;
         this.billingServiceProvider = billingServiceProvider;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRadiologyOrderServiceProvider(ObjectProvider<RadiologyOrderService> radiologyOrderServiceProvider) {
+        this.radiologyOrderServiceProvider = radiologyOrderServiceProvider;
     }
 
     // ---- Daily Rounds & Progress Notes ----
@@ -281,7 +288,27 @@ public class IpClinicalService {
         order.setPostToBilling(r.postToBilling() == null || r.postToBilling());
         order.setNotes(trimToNull(r.notes()));
 
-        return IpServiceOrderResponse.from(serviceOrderRepository.save(order));
+        IpServiceOrder savedOrder = serviceOrderRepository.save(order);
+        if (master != null && master.getRadiologyStudy() != null && radiologyOrderServiceProvider != null) {
+            RadiologyOrderService radService = radiologyOrderServiceProvider.getIfAvailable();
+            if (radService != null) {
+                radService.createOrder(new RadiologyDtos.OrderCreateRequest(
+                    "IP",
+                    adm.getPatient().getId(),
+                    adm.getOpid(),
+                    adm.getId(),
+                    adm.getIpid(),
+                    savedOrder.getOrderedBy(),
+                    savedOrder.getPriority(),
+                    "UNBILLED",
+                    savedOrder.getOrderCode(),
+                    trimOrDefault(r.notes(), "IP Ward requisition: " + savedOrder.getServiceName()),
+                    "Auto-created from IP Ward Service " + savedOrder.getOrderCode(),
+                    List.of(master.getRadiologyStudy().getId())
+                ));
+            }
+        }
+        return IpServiceOrderResponse.from(savedOrder);
     }
 
     @Transactional
@@ -315,6 +342,12 @@ public class IpClinicalService {
                     ));
                     if (ledger != null && ledger.charges() != null && !ledger.charges().isEmpty()) {
                         order.setBilledChargeId(ledger.charges().get(0).id());
+                        if (radiologyOrderServiceProvider != null) {
+                            RadiologyOrderService radService = radiologyOrderServiceProvider.getIfAvailable();
+                            if (radService != null) {
+                                radService.markOrderBilledByRef(order.getOrderCode(), "CHG-" + order.getBilledChargeId());
+                            }
+                        }
                     }
                 }
             }

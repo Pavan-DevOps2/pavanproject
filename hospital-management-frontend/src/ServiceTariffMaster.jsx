@@ -406,6 +406,7 @@ export default function ServiceTariffMaster() {
                       <td>
                         {r.name}
                         {r.labTestCode && <small>Lab: {r.labTestCode}</small>}
+                        {r.radiologyStudyCode && <small>Radiology: {r.radiologyStudyCode}</small>}
                       </td>
                       <td>{r.categoryName}</td>
                       <td>{r.feeType || 'Cash'}</td>

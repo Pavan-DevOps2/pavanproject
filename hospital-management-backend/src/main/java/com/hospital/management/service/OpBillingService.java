@@ -5,6 +5,7 @@ import com.hospital.management.dto.LabPageResponse;
 import com.hospital.management.dto.OpBillPaymentRequest;
 import com.hospital.management.dto.OpBillRequest;
 import com.hospital.management.dto.OpBillResponse;
+import com.hospital.management.dto.RadiologyDtos;
 import com.hospital.management.entity.OpBill;
 import com.hospital.management.entity.OpBillItem;
 import com.hospital.management.entity.OpConsultation;
@@ -45,6 +46,7 @@ public class OpBillingService {
     private final OpConsultationRepository consultationRepository;
     private final ServiceMasterRepository serviceRepository;
     private ObjectProvider<LabOrderService> labOrderServiceProvider;
+    private ObjectProvider<RadiologyOrderService> radiologyOrderServiceProvider;
 
     public OpBillingService(
         OpBillRepository billRepository,
@@ -65,6 +67,11 @@ public class OpBillingService {
     @Autowired(required = false)
     public void setLabOrderServiceProvider(ObjectProvider<LabOrderService> labOrderServiceProvider) {
         this.labOrderServiceProvider = labOrderServiceProvider;
+    }
+
+    @Autowired(required = false)
+    public void setRadiologyOrderServiceProvider(ObjectProvider<RadiologyOrderService> radiologyOrderServiceProvider) {
+        this.radiologyOrderServiceProvider = radiologyOrderServiceProvider;
     }
 
     @Transactional(readOnly = true)
@@ -118,6 +125,7 @@ public class OpBillingService {
         }
 
         List<OpBillItem> itemsToSave = new ArrayList<>();
+        List<Long> radStudyIds = new ArrayList<>();
         BigDecimal gross = BigDecimal.ZERO;
 
         for (OpBillRequest.OpBillItemRequest line : request.items()) {
@@ -125,6 +133,9 @@ public class OpBillingService {
             if (line.serviceId() != null) {
                 service = serviceRepository.findDetailedById(line.serviceId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Service not found"));
+            }
+            if (service != null && service.getRadiologyStudy() != null) {
+                radStudyIds.add(service.getRadiologyStudy().getId());
             }
             BigDecimal lineGross = line.unitPrice().multiply(BigDecimal.valueOf(line.quantity()));
             BigDecimal lineDisc = line.discountAmount() != null ? line.discountAmount() : BigDecimal.ZERO;
@@ -228,6 +239,27 @@ public class OpBillingService {
                     false,
                     "Auto-created from OP Bill " + savedBill.getBillNo(),
                     labTestIds
+                ));
+            }
+        }
+
+        List<Long> distinctRadStudyIds = radStudyIds.stream().distinct().toList();
+        if (!distinctRadStudyIds.isEmpty() && radiologyOrderServiceProvider != null) {
+            RadiologyOrderService radOrderService = radiologyOrderServiceProvider.getIfAvailable();
+            if (radOrderService != null) {
+                radOrderService.createOrder(new RadiologyDtos.OrderCreateRequest(
+                    "OP",
+                    patient.getId(),
+                    savedBill.getOpid(),
+                    null,
+                    null,
+                    consultation != null ? consultation.getDoctor() : null,
+                    "ROUTINE",
+                    "BILLED",
+                    savedBill.getBillNo(),
+                    "Ordered via OP Bill " + savedBill.getBillNo(),
+                    "Auto-created from OP Bill " + savedBill.getBillNo(),
+                    distinctRadStudyIds
                 ));
             }
         }

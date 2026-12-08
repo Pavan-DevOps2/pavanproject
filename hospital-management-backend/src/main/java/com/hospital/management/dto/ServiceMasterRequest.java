@@ -41,5 +41,23 @@ public record ServiceMasterRequest(
 
     String feeType,
 
-    Boolean active
-) {}
+    Boolean active,
+
+    Long radiologyStudyId
+) {
+    public ServiceMasterRequest(
+        String code,
+        String name,
+        Long categoryId,
+        Long labTestId,
+        BigDecimal opRate,
+        BigDecimal ipGeneralRate,
+        BigDecimal ipSpecialRate,
+        BigDecimal ipIcuRate,
+        BigDecimal taxPercent,
+        String feeType,
+        Boolean active
+    ) {
+        this(code, name, categoryId, labTestId, opRate, ipGeneralRate, ipSpecialRate, ipIcuRate, taxPercent, feeType, active, null);
+    }
+}

@@ -945,3 +945,116 @@ export function exportPharmacyIpSummaryBillPdf({ summary, action = 'print', onPo
     printPdfDoc(doc, onPopupBlocked);
   }
 }
+
+export function exportRadiologyReportPdf({ order, item = null, action = 'print', onPopupBlocked = null }) {
+  if (!order) return;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const marginX = 12;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(13, 148, 136);
+  doc.text('CAREPOINT HOSPITAL — DEPARTMENT OF RADIOLOGY & IMAGING', marginX, 14);
+
+  doc.setFontSize(14);
+  doc.setTextColor(16, 42, 67);
+  doc.text('DIAGNOSTIC IMAGING REPORT', marginX, 21);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text(`Order No: ${order.radOrderNo || '-'}`, pageWidth - marginX, 14, { align: 'right' });
+  doc.text(`Accession No: ${order.accessionNo || '-'}`, pageWidth - marginX, 19, { align: 'right' });
+  doc.text(`Status: ${order.status || '-'}`, pageWidth - marginX, 24, { align: 'right' });
+
+  doc.setDrawColor(215, 224, 232);
+  doc.line(marginX, 27, pageWidth - marginX, 27);
+
+  let y = 33;
+  doc.setFontSize(9);
+  doc.setTextColor(16, 42, 67);
+  doc.text(`Patient: ${order.patientName || '-'} (${order.pmrn || '-'})`, marginX, y);
+  doc.text(
+    `Age/Sex: ${order.age ?? '-'}${order.ageUnit || 'Y'} / ${order.gender || '-'}`,
+    pageWidth - marginX,
+    y,
+    { align: 'right' }
+  );
+  y += 5;
+  const ref = order.encounterType === 'IP'
+    ? `IPID: ${order.ipid || '-'} (${order.wardName || '-'} / ${order.bedNumber || '-'})`
+    : `OPID: ${order.opid || '-'}`;
+  doc.text(ref, marginX, y);
+  doc.text(`Referring Dr.: ${order.orderingDoctor || '-'}`, pageWidth - marginX, y, { align: 'right' });
+  y += 5;
+  doc.text(`Clinical Indication: ${order.clinicalIndication || '-'}`, marginX, y);
+  y += 6;
+
+  const targetItems = item ? [item] : (order.items || []);
+  targetItems.forEach((it, idx) => {
+    if (y > 245) {
+      doc.addPage();
+      y = 18;
+    }
+    doc.setFillColor(241, 245, 249);
+    doc.rect(marginX, y, pageWidth - marginX * 2, 7, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(16, 42, 67);
+    doc.text(`${idx + 1}. ${it.studyName} (${it.modalityName} · ${it.studyCode})`, marginX + 2, y + 4.8);
+    doc.text(it.itemStatus || '-', pageWidth - marginX - 2, y + 4.8, { align: 'right' });
+    y += 11;
+
+    const addSection = (label, val) => {
+      if (!val) return;
+      if (y > 265) {
+        doc.addPage();
+        y = 18;
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`${label}:`, marginX, y);
+      y += 4;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(16, 42, 67);
+      const wrapped = doc.splitTextToSize(String(val), pageWidth - marginX * 2);
+      doc.text(wrapped, marginX, y);
+      y += wrapped.length * 4.2 + 2.5;
+    };
+
+    if (it.criticalFinding) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(185, 28, 28);
+      doc.text(`CRITICAL FINDING ALERT (Notified: ${it.criticalNotifiedTo || 'Recorded'})`, marginX, y);
+      y += 5;
+    }
+
+    addSection('Contrast & Safety', `${it.contrastUsed || 'NONE'}${it.contrastDetails ? ` (${it.contrastDetails})` : ''} | Portable: ${it.portableScan ? 'Yes' : 'No'}`);
+    addSection('Technique', it.technique);
+    addSection('Findings', it.findings);
+    addSection('Impression', it.impression);
+    addSection('Recommendation', it.recommendation);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text(`Performed By: ${it.performedBy || '-'}`, marginX, y + 2);
+    doc.text(
+      `Verified By: ${it.verifiedBy || it.reportedBy || 'Pending Verification'}`,
+      pageWidth - marginX,
+      y + 2,
+      { align: 'right' }
+    );
+    y += 9;
+  });
+
+  if (action === 'download') {
+    doc.save(`${(order.radOrderNo || 'radiology-report').toLowerCase()}.pdf`);
+  } else {
+    printPdfDoc(doc, onPopupBlocked);
+  }
+}
