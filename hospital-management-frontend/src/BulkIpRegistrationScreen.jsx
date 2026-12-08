@@ -24,6 +24,7 @@ export default function BulkIpRegistrationScreen() {
   });
   const [counts, setCounts] = useState({});
   const [admitDateTime, setAdmitDateTime] = useState(getCurrentDateTimeLocal);
+  const [maxDateTimeLocal, setMaxDateTimeLocal] = useState(getCurrentDateTimeLocal);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [result, setResult] = useState(null);
@@ -50,6 +51,23 @@ export default function BulkIpRegistrationScreen() {
   useEffect(() => {
     loadSummary(selectedAdmitDate);
   }, [selectedAdmitDate]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setMaxDateTimeLocal(getCurrentDateTimeLocal()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handleAdmitDateTimeChange = rawValue => {
+    const currentMax = getCurrentDateTimeLocal();
+    setMaxDateTimeLocal(currentMax);
+    if (rawValue && rawValue > currentMax) {
+      setAdmitDateTime(currentMax);
+      setResult(null);
+      setNotice('Admission Date & Time cannot be in the future.');
+      return;
+    }
+    setAdmitDateTime(rawValue);
+  };
 
   const updateCount = (dept, field, raw) => {
     const val = Math.max(0, Math.min(500, Number.parseInt(raw || '0', 10) || 0));
@@ -81,7 +99,16 @@ export default function BulkIpRegistrationScreen() {
   const handleSubmit = async e => {
     e.preventDefault();
     if (grandTotal <= 0) {
+      setResult(null);
       setNotice('Enter at least 1 Male or Female count for any department.');
+      return;
+    }
+    const currentMax = getCurrentDateTimeLocal();
+    setMaxDateTimeLocal(currentMax);
+    if (admitDateTime && admitDateTime > currentMax) {
+      setResult(null);
+      setAdmitDateTime(currentMax);
+      setNotice('Admission Date & Time cannot be in the future.');
       return;
     }
     setBusy(true);
@@ -198,8 +225,10 @@ export default function BulkIpRegistrationScreen() {
               <label>Admission Date &amp; Time</label>
               <input
                 type="datetime-local"
+                max={maxDateTimeLocal}
                 value={admitDateTime}
-                onChange={e => setAdmitDateTime(e.target.value)}
+                onFocus={() => setMaxDateTimeLocal(getCurrentDateTimeLocal())}
+                onChange={e => handleAdmitDateTimeChange(e.target.value)}
               />
             </div>
           </div>

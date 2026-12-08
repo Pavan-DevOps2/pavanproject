@@ -273,4 +273,13 @@ class BulkIpAdmissionServiceTest {
         assertEquals("General Medicine", summary.departments().get(0).department());
         verify(departmentRepository, never()).findAllByOrderByNameAsc();
     }
+
+    @Test
+    void rejectsFutureAdmitDateTime() {
+        BulkIpGenerationRequest req = new BulkIpGenerationRequest(
+            List.of(new BulkIpGenerationRequest.DepartmentGenderCount("General Medicine", 1, 0)),
+            LocalDateTime.now().plusHours(2)
+        );
+        assertThrows(ResponseStatusException.class, () -> service.generate(req));
+    }
 }

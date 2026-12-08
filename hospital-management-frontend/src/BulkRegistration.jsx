@@ -29,6 +29,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
   const [departments, setDepartments] = useState(propDepts);
   const [counts, setCounts] = useState(() => createCountsForDepts(propDepts));
   const [registrationDateTime, setRegistrationDateTime] = useState(getCurrentDateTimeLocal);
+  const [maxDateTimeLocal, setMaxDateTimeLocal] = useState(getCurrentDateTimeLocal);
   const [poolInfo, setPoolInfo] = useState({
     systemPatientCount: 0,
     actualPatientCount: 0
@@ -70,6 +71,23 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
     loadPool(selectedRegDate);
   }, [selectedRegDate]);
 
+  useEffect(() => {
+    const timer = setInterval(() => setMaxDateTimeLocal(getCurrentDateTimeLocal()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handleRegistrationDateTimeChange = rawValue => {
+    const currentMax = getCurrentDateTimeLocal();
+    setMaxDateTimeLocal(currentMax);
+    if (rawValue && rawValue > currentMax) {
+      setRegistrationDateTime(currentMax);
+      setResult(null);
+      setNotice('Registration Date & Time cannot be in the future.');
+      return;
+    }
+    setRegistrationDateTime(rawValue);
+  };
+
   const updateCount = (spec, field, rawValue) => {
     const num = Math.max(0, Math.min(500, Number.parseInt(rawValue || '0', 10) || 0));
     setCounts(prev => ({
@@ -93,7 +111,16 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
   const handleGenerate = async e => {
     e.preventDefault();
     if (grandTotal <= 0) {
+      setResult(null);
       setNotice('Please enter at least 1 Male or Female patient count for any specialization.');
+      return;
+    }
+    const currentMax = getCurrentDateTimeLocal();
+    setMaxDateTimeLocal(currentMax);
+    if (registrationDateTime && registrationDateTime > currentMax) {
+      setResult(null);
+      setRegistrationDateTime(currentMax);
+      setNotice('Registration Date & Time cannot be in the future.');
       return;
     }
     setBusy(true);
@@ -176,8 +203,10 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
               <label>Registration Date &amp; Time</label>
               <input
                 type="datetime-local"
+                max={maxDateTimeLocal}
                 value={registrationDateTime}
-                onChange={e => setRegistrationDateTime(e.target.value)}
+                onFocus={() => setMaxDateTimeLocal(getCurrentDateTimeLocal())}
+                onChange={e => handleRegistrationDateTimeChange(e.target.value)}
               />
             </div>
           </div>
