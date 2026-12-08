@@ -1,62 +1,101 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Banknote,
   BedDouble,
   CheckCircle2,
   ClipboardList,
+  Download,
+  FileText,
   Plus,
   Printer,
   RotateCcw,
   ShieldCheck,
-  Trash2
+  ShoppingBag,
+  Trash2,
+  Wallet,
+  XCircle
 } from 'lucide-react';
 import {
+  cancelPharmacyIpAdvance,
+  collectPharmacyPayment,
   createPharmacySale,
+  getPharmacyBatches,
   getPharmacyIpContext,
+  getPharmacyIpSummary,
   getPharmacyMedicines,
+  recordPharmacyIpAdvance,
   returnPharmacyItems,
   searchIpAdmissions,
-  setPharmacyDischargeClearance
+  setPharmacyDischargeClearance,
+  settlePharmacyIpSummary
 } from './api';
 import { useAuth } from './AuthContext';
 import IpPatientPicker from './IpPatientPicker';
 import SuggestionSelectInput from './SuggestionSelectInput';
-import { exportPharmacyBillPdf } from './pdfReportUtils';
+import {
+  exportPharmacyBillPdf,
+  exportPharmacyIpAdvanceReceiptPdf,
+  exportPharmacyIpSummaryBillPdf
+} from './pdfReportUtils';
 import { extractErrorMessage, formatMoney, getTodayIso } from './opUtils';
-
-const EMPTY_IP_LINE = () => ({
-  medicineId: '',
-  medicineLabel: '',
-  unitName: 'TAB',
-  availableQty: 0,
-  quantity: 1,
-  unitPrice: 0,
-  gstPercent: 5
-});
 
 export default function PharmacyIpIssueScreen() {
   const { hasPermission } = useAuth();
   const canDispense = hasPermission('PHARMACY_DISPENSE');
+  const canCancelAdvance = hasPermission('PHARMACY_MASTER') || hasPermission('BILLING_CANCEL') || canDispense;
 
   const [notice, setNotice] = useState(null);
+  const [admissionFilter, setAdmissionFilter] = useState('ADMITTED');
   const [admissions, setAdmissions] = useState([]);
   const [medicines, setMedicines] = useState([]);
   const [selectedIpid, setSelectedIpid] = useState('');
   const [ipContext, setIpContext] = useState(null);
+  const [ipSummary, setIpSummary] = useState(null);
   const [busyContext, setBusyContext] = useState(false);
 
+  // Advance collection form
+  const [advEntryType, setAdvEntryType] = useState('ADVANCE');
+  const [advAmount, setAdvAmount] = useState('');
+  const [advMode, setAdvMode] = useState('CASH');
+  const [advRef, setAdvRef] = useState('');
+  const [advRemarks, setAdvRemarks] = useState('');
+  const [advBusy, setAdvBusy] = useState(false);
+
+  // OP-style IP billing form
   const [medicineSearch, setMedicineSearch] = useState('');
   const [lines, setLines] = useState([]);
+  const [discountAmount, setDiscountAmount] = useState('0');
+  const [advanceToApply, setAdvanceToApply] = useState('0.00');
+  const [advanceManuallyEdited, setAdvanceManuallyEdited] = useState(false);
+  const [paidAmount, setPaidAmount] = useState('0.00');
+  const [paidManuallyEdited, setPaidManuallyEdited] = useState(false);
+  const [paymentMode, setPaymentMode] = useState('CASH');
   const [issueRemarks, setIssueRemarks] = useState('');
   const [issueBusy, setIssueBusy] = useState(false);
+  const [lastBill, setLastBill] = useState(null);
 
+  // Due collection form
+  const [collectTarget, setCollectTarget] = useState(null);
+  const [collectAmount, setCollectAmount] = useState('');
+  const [collectMode, setCollectMode] = useState('CASH');
+  const [collectRemarks, setCollectRemarks] = useState('');
+
+  // Whole summary settlement form
+  const [settleUseAdvance, setSettleUseAdvance] = useState(true);
+  const [settleCashAmount, setSettleCashAmount] = useState('');
+  const [settleMode, setSettleMode] = useState('CASH');
+  const [settleRemarks, setSettleRemarks] = useState('');
+  const [settleBusy, setSettleBusy] = useState(false);
+
+  // Return items form
   const [returnTarget, setReturnTarget] = useState(null);
   const [returnQtys, setReturnQtys] = useState({});
   const [returnRemarks, setReturnRemarks] = useState('');
 
-  const loadLookups = async () => {
+  const loadLookups = async (statusFilter = admissionFilter) => {
     try {
       const [admRes, medRes] = await Promise.all([
-        searchIpAdmissions('', 'ADMITTED'),
+        searchIpAdmissions('', statusFilter),
         getPharmacyMedicines({ activeOnly: true })
       ]);
       setAdmissions(admRes.data || []);
@@ -67,19 +106,23 @@ export default function PharmacyIpIssueScreen() {
   };
 
   useEffect(() => {
-    loadLookups();
-  }, []);
+    loadLookups(admissionFilter);
+  }, [admissionFilter]);
 
-  const loadIpContext = async ipid => {
+  const loadIpData = async ipid => {
     if (!ipid) {
       setIpContext(null);
+      setIpSummary(null);
       return;
     }
     setBusyContext(true);
-    setNotice(null);
     try {
-      const res = await getPharmacyIpContext(ipid);
-      setIpContext(res.data);
+      const [ctxRes, sumRes] = await Promise.all([
+        getPharmacyIpContext(ipid),
+        getPharmacyIpSummary(ipid)
+      ]);
+      setIpContext(ctxRes.data);
+      setIpSummary(sumRes.data);
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load IP patient pharmacy context.') });
     } finally {
@@ -90,24 +133,109 @@ export default function PharmacyIpIssueScreen() {
   const handleSelectIp = patient => {
     const ipid = patient?.ipid || '';
     setSelectedIpid(ipid);
-    loadIpContext(ipid);
+    setNotice(null);
+    setLastBill(null);
+    setCollectTarget(null);
+    setReturnTarget(null);
+    setLines([]);
+    setDiscountAmount('0');
+    setAdvanceToApply('0.00');
+    setAdvanceManuallyEdited(false);
+    setPaidAmount('0.00');
+    setPaidManuallyEdited(false);
+    loadIpData(ipid);
   };
 
-  const addMedLine = med => {
+  const availableAdvance = Number(ipContext?.availableAdvanceBalance || 0);
+
+  const totals = useMemo(() => {
+    let gross = 0;
+    let tax = 0;
+    for (const l of lines) {
+      const qty = Math.max(0, Number(l.quantity || 0));
+      const rate = Math.max(0, Number(l.unitPrice || 0));
+      const gst = Math.max(0, Number(l.gstPercent || 0));
+      const g = qty * rate;
+      const t = (g * gst) / 100;
+      gross += g;
+      tax += t;
+    }
+    const disc = Math.max(0, Number(discountAmount || 0));
+    const net = Math.max(0, gross + tax - disc);
+    return { gross, tax, disc, net };
+  }, [lines, discountAmount]);
+
+  useEffect(() => {
+    const maxAdv = Math.min(availableAdvance, totals.net);
+    let effectiveAdv = Number(advanceToApply || 0);
+    if (!advanceManuallyEdited) {
+      effectiveAdv = maxAdv;
+      setAdvanceToApply(maxAdv.toFixed(2));
+    } else if (effectiveAdv > maxAdv) {
+      effectiveAdv = maxAdv;
+      setAdvanceToApply(maxAdv.toFixed(2));
+    }
+    const remAfterAdv = Math.max(0, totals.net - effectiveAdv);
+    if (!paidManuallyEdited) {
+      setPaidAmount(remAfterAdv.toFixed(2));
+    }
+  }, [totals.net, availableAdvance, advanceManuallyEdited, paidManuallyEdited]);
+
+  useEffect(() => {
+    if (!ipSummary) return;
+    const totalDue = Number(ipSummary.totalDueBalance || 0);
+    const availAdv = Number(ipSummary.availableAdvanceBalance || 0);
+    const advCover = settleUseAdvance ? Math.min(totalDue, availAdv) : 0;
+    const remCash = Math.max(0, totalDue - advCover);
+    setSettleCashAmount(remCash.toFixed(2));
+  }, [ipSummary, settleUseAdvance]);
+
+  const updateLine = (idx, patch) => {
+    setLines(prev => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+  };
+
+  const addMedLine = async med => {
     if (!med) return;
+    let validBatches = [];
+    try {
+      const bRes = await getPharmacyBatches({ medicineId: med.id, inStockOnly: true, page: 0, size: 50 });
+      validBatches = (bRes.data?.content || []).filter(b => !b.expired && b.active);
+    } catch {
+      validBatches = [];
+    }
+    const fefoRate = validBatches[0]?.saleRate ?? med.defaultSaleRate ?? med.mrp ?? 0;
+    const fefoGst = validBatches[0]?.gstPercent ?? med.gstPercent ?? 5;
     setLines(prev => [
       ...prev,
       {
         medicineId: med.id,
         itemCode: med.itemCode,
         medicineName: med.name,
+        genericName: med.genericName || '',
         unitName: med.unitName || 'TAB',
         availableQty: med.totalAvailableQty || 0,
+        batchId: '',
         quantity: 1,
-        unitPrice: med.defaultSaleRate ?? med.mrp ?? 0,
-        gstPercent: med.gstPercent ?? 5
+        unitPrice: fefoRate,
+        gstPercent: fefoGst,
+        batches: validBatches
       }
     ]);
+  };
+
+  const handleBatchChange = (idx, batchId) => {
+    const line = lines[idx];
+    const b = (line.batches || []).find(x => String(x.id) === String(batchId));
+    if (b) {
+      updateLine(idx, { batchId, unitPrice: b.saleRate, gstPercent: b.gstPercent });
+    } else {
+      const first = line.batches?.[0];
+      updateLine(idx, {
+        batchId: '',
+        unitPrice: first?.saleRate ?? line.unitPrice,
+        gstPercent: first?.gstPercent ?? line.gstPercent
+      });
+    }
   };
 
   const quickMatchMarDrug = drugName => {
@@ -122,21 +250,65 @@ export default function PharmacyIpIssueScreen() {
     if (!match) {
       setNotice({
         type: 'error',
-        text: `No exact catalogue match found for "${drugName}". Pick the medicine manually in the issue table below.`
+        text: `No exact catalogue match found for "${drugName}". Pick the medicine manually in the billing section below.`
       });
       return;
     }
-
     addMedLine(match);
   };
 
-  const submitIpIssue = async e => {
+  const submitIpAdvance = async e => {
+    e.preventDefault();
+    if (!ipContext?.ipid) return;
+    if (!advAmount || Number(advAmount) <= 0) {
+      setNotice({ type: 'error', text: 'Enter a valid advance or refund amount.' });
+      return;
+    }
+    setAdvBusy(true);
+    setNotice(null);
+    try {
+      const res = await recordPharmacyIpAdvance({
+        ipid: ipContext.ipid,
+        amount: Number(advAmount),
+        paymentMode: advMode,
+        entryType: advEntryType,
+        referenceNo: advRef.trim() || null,
+        remarks: advRemarks.trim() || null
+      });
+      setNotice({
+        type: 'success',
+        text: `Recorded ${res.data.entryType} receipt ${res.data.receiptNo} (₹${formatMoney(res.data.amount)}).`
+      });
+      setAdvAmount('');
+      setAdvRef('');
+      setAdvRemarks('');
+      await loadIpData(ipContext.ipid);
+    } catch (err) {
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to record IP pharmacy advance.') });
+    } finally {
+      setAdvBusy(false);
+    }
+  };
+
+  const handleCancelAdvance = async adv => {
+    if (!window.confirm(`Cancel advance receipt ${adv.receiptNo} (₹${formatMoney(adv.amount)})?`)) return;
+    setNotice(null);
+    try {
+      await cancelPharmacyIpAdvance(adv.id);
+      setNotice({ type: 'success', text: `Cancelled receipt ${adv.receiptNo}.` });
+      await loadIpData(ipContext.ipid);
+    } catch (err) {
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Unable to cancel advance entry.') });
+    }
+  };
+
+  const submitIpBill = async e => {
     e.preventDefault();
     if (!ipContext?.ipid) return;
     setNotice(null);
     const valid = lines.filter(l => l.medicineId && Number(l.quantity) > 0);
     if (valid.length === 0) {
-      setNotice({ type: 'error', text: 'Select at least one medicine to issue to the inpatient.' });
+      setNotice({ type: 'error', text: 'Add at least one medicine line to generate IP pharmacy bill.' });
       return;
     }
     setIssueBusy(true);
@@ -145,27 +317,86 @@ export default function PharmacyIpIssueScreen() {
         encounterType: 'IP',
         ipid: ipContext.ipid,
         billDate: getTodayIso(),
+        discountAmount: Number(discountAmount || 0),
+        advanceAmount: advanceToApply === '' ? 0 : Number(advanceToApply),
+        paidAmount: paidAmount === '' ? 0 : Number(paidAmount),
+        paymentMode,
         remarks: issueRemarks.trim() || `Ward ${ipContext.wardName} / Bed ${ipContext.bedNumber}`,
         items: valid.map(l => ({
           medicineId: Number(l.medicineId),
-          batchId: null,
+          batchId: l.batchId ? Number(l.batchId) : null,
           quantity: Number(l.quantity),
           unitPrice: Number(l.unitPrice),
           gstPercent: Number(l.gstPercent)
         }))
       });
+      setLastBill(res.data);
       setNotice({
         type: 'success',
-        text: `Issued voucher ${res.data.billNo} (₹${formatMoney(res.data.netAmount)}) and posted charge to IP Billing.`
+        text: `Generated IP Pharmacy Bill ${res.data.billNo} (Net ₹${formatMoney(res.data.netAmount)} · Status ${res.data.status}).`
       });
       setLines([]);
       setMedicineSearch('');
+      setDiscountAmount('0');
+      setAdvanceToApply('0.00');
+      setAdvanceManuallyEdited(false);
+      setPaidAmount('0.00');
+      setPaidManuallyEdited(false);
       setIssueRemarks('');
-      await Promise.all([loadIpContext(ipContext.ipid), loadLookups()]);
+      await Promise.all([loadIpData(ipContext.ipid), loadLookups(admissionFilter)]);
     } catch (err) {
-      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to issue IP pharmacy stock.') });
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to create IP pharmacy bill.') });
     } finally {
       setIssueBusy(false);
+    }
+  };
+
+  const submitCollectDue = async e => {
+    e.preventDefault();
+    if (!collectTarget) return;
+    setNotice(null);
+    try {
+      const res = await collectPharmacyPayment(collectTarget.id, {
+        amount: Number(collectAmount),
+        paymentMode: collectMode,
+        remarks: collectRemarks.trim() || 'IP Pharmacy due payment collected'
+      });
+      setNotice({
+        type: 'success',
+        text: `Collected ₹${formatMoney(collectAmount)} for ${res.data.billNo} (${res.data.status}).`
+      });
+      setCollectTarget(null);
+      setCollectRemarks('');
+      await loadIpData(ipContext.ipid);
+    } catch (err) {
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'IP due payment failed.') });
+    }
+  };
+
+  const submitSettleSummary = async e => {
+    e.preventDefault();
+    if (!ipContext?.ipid) return;
+    setSettleBusy(true);
+    setNotice(null);
+    try {
+      const res = await settlePharmacyIpSummary({
+        ipid: ipContext.ipid,
+        useAvailableAdvance: settleUseAdvance,
+        cashAmount: settleCashAmount === '' ? 0 : Number(settleCashAmount),
+        paymentMode: settleMode,
+        remarks: settleRemarks.trim() || 'Consolidated IP Pharmacy settlement'
+      });
+      setIpSummary(res.data);
+      setNotice({
+        type: 'success',
+        text: `IP Pharmacy summary dues updated. Remaining Due: ₹${formatMoney(res.data.totalDueBalance)}.`
+      });
+      setSettleRemarks('');
+      await loadIpData(ipContext.ipid);
+    } catch (err) {
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Summary bill settlement failed.') });
+    } finally {
+      setSettleBusy(false);
     }
   };
 
@@ -202,39 +433,60 @@ export default function PharmacyIpIssueScreen() {
       });
       setNotice({
         type: 'success',
-        text: `Returned stock on ${res.data.billNo} and updated IP Billing ledger.`
+        text: `Returned stock on ${res.data.billNo}; unused advance/bill balance updated.`
       });
       setReturnTarget(null);
-      await Promise.all([loadIpContext(ipContext.ipid), loadLookups()]);
+      await Promise.all([loadIpData(ipContext.ipid), loadLookups(admissionFilter)]);
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'IP return failed.') });
     }
   };
+
+  const effectiveAdvPreview = Math.min(
+    availableAdvance,
+    totals.net,
+    Math.max(0, Number(advanceToApply || 0))
+  );
+  const paidPreview = Math.max(0, Number(paidAmount || 0));
+  const duePreview = Math.max(0, totals.net - effectiveAdvPreview - paidPreview);
 
   return (
     <div className="old-reg-stack">
       <div className="card form-card">
         <div className="section-title" style={{ marginTop: 0 }}>
           <div className="section-icon"><BedDouble size={18} /></div>
-          <div>
-            <h2>IP Pharmacy Issue, Nursing MAR &amp; Discharge Clearance</h2>
-            <p>Review active MAR medication orders &amp; doctor round advice, post FEFO issues to IP Billing, and mark Pharmacy Cleared.</p>
+          <div className="section-heading-row" style={{ flex: 1 }}>
+            <div>
+              <h2>IP Pharmacy Advance, Billing &amp; Whole Summary Bill</h2>
+              <p>Collect separate IP Pharmacy advances, bill IP medicines (same as OP Pharmacy), collect dues, and print the Whole Summary Bill.</p>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <select
+                value={admissionFilter}
+                onChange={e => setAdmissionFilter(e.target.value)}
+                style={{ width: 'auto', minHeight: 34 }}
+                title="Filter IP Admissions"
+              >
+                <option value="ADMITTED">Admitted Only</option>
+                <option value="ALL">All IP Admissions</option>
+              </select>
+            </div>
           </div>
         </div>
         <div className="field">
-          <label>Select Admitted Patient</label>
+          <label>Select IP Patient</label>
           <IpPatientPicker
             patients={admissions}
             selectedIpid={selectedIpid}
             onSelect={handleSelectIp}
-            placeholder="Enter min 3 characters to search admitted IP patient by Name / IPID / Bed..."
+            placeholder="Enter min 3 characters to search IP patient by Name / IPID / Bed..."
           />
         </div>
       </div>
 
       {notice && <div className={`notice ${notice.type}`}>{notice.text}</div>}
 
-      {busyContext && <div className="card form-card">Loading inpatient clinical &amp; pharmacy context...</div>}
+      {busyContext && <div className="card form-card">Loading inpatient pharmacy ledger &amp; summary...</div>}
 
       {ipContext && (
         <>
@@ -250,6 +502,24 @@ export default function PharmacyIpIssueScreen() {
                 </p>
               </div>
               <div className="actions">
+                {ipSummary && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn outline btn-sm"
+                      onClick={() => exportPharmacyIpSummaryBillPdf({ summary: ipSummary, action: 'print' })}
+                    >
+                      <Printer size={14} /> Print Summary Bill
+                    </button>
+                    <button
+                      type="button"
+                      className="btn light btn-sm"
+                      onClick={() => exportPharmacyIpSummaryBillPdf({ summary: ipSummary, action: 'download' })}
+                    >
+                      <Download size={14} /> Summary PDF
+                    </button>
+                  </>
+                )}
                 {ipContext.dischargeSummaryCode ? (
                   <>
                     <span className={`badge ${ipContext.pharmacyCleared ? 'source-actual' : 'source-system'}`}>
@@ -272,28 +542,406 @@ export default function PharmacyIpIssueScreen() {
               </div>
             </div>
 
-            <div className="id-row" style={{ marginBottom: 0 }}>
+            <div className="id-row" style={{ gridTemplateColumns: 'repeat(6, 1fr)', marginBottom: 0 }}>
               <div>
-                <small>TOTAL IP PHARMACY BILLED</small>
+                <small>TOTAL BILLED (NET)</small>
                 <strong>₹{formatMoney(ipContext.totalIpPharmacyBilled)}</strong>
               </div>
               <div>
-                <small>ACTIVE MAR ORDERS</small>
-                <strong>{(ipContext.activeMarOrders || []).length}</strong>
+                <small>ADVANCE COLLECTED</small>
+                <strong>₹{formatMoney(ipContext.totalAdvanceCollected)}</strong>
               </div>
               <div>
-                <small>ISSUED VOUCHERS</small>
-                <strong>{(ipContext.issuedSales || []).length}</strong>
+                <small>ADVANCE ADJUSTED</small>
+                <strong>₹{formatMoney(ipContext.totalAdvanceAdjusted)}</strong>
+              </div>
+              <div>
+                <small>AVAILABLE ADVANCE</small>
+                <strong style={{ color: '#0f766e' }}>₹{formatMoney(ipContext.availableAdvanceBalance)}</strong>
+              </div>
+              <div>
+                <small>DIRECT BILLS PAID</small>
+                <strong>₹{formatMoney(ipContext.totalDirectPaid)}</strong>
+              </div>
+              <div>
+                <small>NET DUE BALANCE</small>
+                <strong style={{ color: Number(ipContext.totalDueBalance) > 0 ? '#b91c1c' : '#0f766e' }}>
+                  ₹{formatMoney(ipContext.totalDueBalance)}
+                </strong>
               </div>
             </div>
           </div>
 
+          {/* OP-Style IP Pharmacy Billing Form */}
+          {canDispense && ipContext.admissionStatus !== 'DISCHARGED' && (
+            <form className="card form-card" onSubmit={submitIpBill}>
+              <div className="section-title" style={{ marginTop: 0 }}>
+                <div className="section-icon"><ShoppingBag size={18} /></div>
+                <div>
+                  <h2>IP Pharmacy Billing ({ipContext.ipid})</h2>
+                  <p>Select medicines (FEFO or explicit batch), apply discount, adjust available IP Pharmacy Advance, and collect payment just like OP Pharmacy Billing.</p>
+                </div>
+              </div>
+
+              <div className="searchbar" style={{ marginBottom: 14 }}>
+                <SuggestionSelectInput
+                  options={medicines}
+                  value={medicineSearch}
+                  onChange={setMedicineSearch}
+                  onSelect={addMedLine}
+                  getSearchText={m => `${m.itemCode} ${m.name} ${m.genericName || ''} ${m.manufacturer || ''}`}
+                  renderPrimary={m => `${m.name} (${m.itemCode})`}
+                  renderSecondary={m =>
+                    `${m.genericName || '-'} · FEFO Stock: ${m.totalAvailableQty} ${m.unitName} · Rate: ₹${formatMoney(m.defaultSaleRate)}`
+                  }
+                  placeholder="Enter min 3 characters to search medicine by name, generic, or code..."
+                  emptyText="No matching medicines found."
+                  clearOnSelect
+                />
+              </div>
+
+              {lines.length === 0 ? (
+                <div className="empty" style={{ marginBottom: 18 }}>
+                  Search and select a medicine above (or click Match &amp; Add on an active MAR order).
+                </div>
+              ) : (
+                <div className="table-wrap" style={{ marginBottom: 18 }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th style={{ minWidth: 210 }}>Medicine</th>
+                        <th style={{ minWidth: 165 }}>Batch (FEFO Default)</th>
+                        <th style={{ width: 85 }}>Qty</th>
+                        <th style={{ width: 105 }}>Rate (₹)</th>
+                        <th style={{ width: 80 }}>GST%</th>
+                        <th style={{ width: 115 }}>Line Total</th>
+                        <th style={{ width: 46 }}></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lines.map((l, idx) => {
+                        const g = Number(l.quantity || 0) * Number(l.unitPrice || 0);
+                        const t = g + (g * Number(l.gstPercent || 0)) / 100;
+                        return (
+                          <tr key={`${l.medicineId}-${idx}`}>
+                            <td>
+                              <b>{l.medicineName}</b>
+                              <small>{l.itemCode} · Stock: {l.availableQty} {l.unitName}</small>
+                            </td>
+                            <td>
+                              <select value={l.batchId} onChange={e => handleBatchChange(idx, e.target.value)}>
+                                <option value="">FEFO (Auto)</option>
+                                {(l.batches || []).map(b => (
+                                  <option key={b.id} value={b.id}>
+                                    {b.batchNo} (Qty {b.availableQty} · Exp {b.expiryDate})
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td>
+                              <input
+                                type="number"
+                                min="1"
+                                className="count-input"
+                                style={{ width: 75 }}
+                                value={l.quantity}
+                                onChange={e => updateLine(idx, { quantity: e.target.value })}
+                              />
+                            </td>
+                            <td>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                className="count-input"
+                                style={{ width: 92 }}
+                                value={l.unitPrice}
+                                onChange={e => updateLine(idx, { unitPrice: e.target.value })}
+                              />
+                            </td>
+                            <td>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                className="count-input"
+                                style={{ width: 70 }}
+                                value={l.gstPercent}
+                                onChange={e => updateLine(idx, { gstPercent: e.target.value })}
+                              />
+                            </td>
+                            <td><b>₹{formatMoney(t)}</b></td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn light btn-sm"
+                                onClick={() => setLines(prev => prev.filter((_, i) => i !== idx))}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="five-col-grid" style={{ marginBottom: 14 }}>
+                <div className="field">
+                  <label>Discount (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={discountAmount}
+                    onChange={e => setDiscountAmount(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label>Use IP Advance (Avail: ₹{formatMoney(availableAdvance)})</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max={Math.min(availableAdvance, totals.net)}
+                    value={advanceToApply}
+                    onChange={e => {
+                      setAdvanceManuallyEdited(true);
+                      setAdvanceToApply(e.target.value);
+                    }}
+                  />
+                </div>
+                <div className="field">
+                  <label>Payment Mode</label>
+                  <select value={paymentMode} onChange={e => setPaymentMode(e.target.value)}>
+                    <option value="CASH">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="CARD">Card</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Paid Now (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max={Math.max(0, totals.net - effectiveAdvPreview)}
+                    value={paidAmount}
+                    onChange={e => {
+                      setPaidManuallyEdited(true);
+                      setPaidAmount(e.target.value);
+                    }}
+                  />
+                </div>
+                <div className="field">
+                  <label>Remarks</label>
+                  <input
+                    value={issueRemarks}
+                    onChange={e => setIssueRemarks(e.target.value)}
+                    placeholder="Ward / billing note"
+                  />
+                </div>
+              </div>
+
+              <div className="id-row" style={{ gridTemplateColumns: 'repeat(5, 1fr)', marginBottom: 18 }}>
+                <div>
+                  <small>GROSS AMOUNT</small>
+                  <strong>₹{formatMoney(totals.gross)}</strong>
+                </div>
+                <div>
+                  <small>GST TAX</small>
+                  <strong>₹{formatMoney(totals.tax)}</strong>
+                </div>
+                <div>
+                  <small>NET PAYABLE (AFTER DISC)</small>
+                  <strong>₹{formatMoney(totals.net)}</strong>
+                </div>
+                <div>
+                  <small>ADVANCE + PAID NOW</small>
+                  <strong>₹{formatMoney(effectiveAdvPreview + paidPreview)}</strong>
+                </div>
+                <div>
+                  <small>BILL DUE BALANCE</small>
+                  <strong style={{ color: duePreview > 0 ? '#b91c1c' : '#0f766e' }}>
+                    ₹{formatMoney(duePreview)}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="form-actions">
+                <button type="submit" className="btn primary" disabled={issueBusy}>
+                  <CheckCircle2 size={15} /> {issueBusy ? 'Generating IP Bill...' : 'Complete IP Sale & Generate Bill'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {lastBill && (
+            <div className="saved-ticket">
+              <div>
+                <b>Latest IP Pharmacy Bill Generated: {lastBill.billNo}</b>
+                <span>
+                  {lastBill.customerName} ({lastBill.ipid}) · Net ₹{formatMoney(lastBill.netAmount)} · Adv Adj ₹{formatMoney(lastBill.advanceAdjusted)} · Paid ₹{formatMoney(lastBill.paidAmount)} · Due ₹{formatMoney(lastBill.dueAmount)} · Status {lastBill.status}
+                </span>
+              </div>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn outline btn-sm"
+                  onClick={() => exportPharmacyBillPdf({ sale: lastBill, action: 'print' })}
+                >
+                  <Printer size={14} /> Print Bill
+                </button>
+                <button
+                  type="button"
+                  className="btn light btn-sm"
+                  onClick={() => exportPharmacyBillPdf({ sale: lastBill, action: 'download' })}
+                >
+                  <Download size={14} /> Download PDF
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Separate IP Pharmacy Advance Collection */}
+          <div className="card form-card">
+            <div className="section-title" style={{ marginTop: 0 }}>
+              <div className="section-icon"><Wallet size={18} /></div>
+              <div>
+                <h2>IP Pharmacy Advance Collection (Separate Pharmacy Wallet)</h2>
+                <p>
+                  Collect dedicated IP Pharmacy advance deposits or refund unused pharmacy advance (separate from Hospital IP Billing advances).
+                </p>
+              </div>
+            </div>
+
+            {canDispense && (
+              <form onSubmit={submitIpAdvance} style={{ marginBottom: 16 }}>
+                <div className="five-col-grid" style={{ marginBottom: 12 }}>
+                  <div className="field">
+                    <label>Entry Type</label>
+                    <select value={advEntryType} onChange={e => setAdvEntryType(e.target.value)}>
+                      <option value="ADVANCE">Advance Deposit</option>
+                      <option value="REFUND">Advance Refund</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Amount (₹) <b>*</b></label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      max={advEntryType === 'REFUND' ? availableAdvance : undefined}
+                      value={advAmount}
+                      onChange={e => setAdvAmount(e.target.value)}
+                      placeholder="0.00"
+                      required
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Payment Mode</label>
+                    <select value={advMode} onChange={e => setAdvMode(e.target.value)}>
+                      <option value="CASH">Cash</option>
+                      <option value="UPI">UPI</option>
+                      <option value="CARD">Card</option>
+                      <option value="BANK">Bank Transfer</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Reference / UTR</label>
+                    <input
+                      value={advRef}
+                      onChange={e => setAdvRef(e.target.value)}
+                      placeholder="Txn / Ref No."
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Remarks</label>
+                    <input
+                      value={advRemarks}
+                      onChange={e => setAdvRemarks(e.target.value)}
+                      placeholder="Optional note"
+                    />
+                  </div>
+                </div>
+                <div className="form-actions">
+                  <button type="submit" className="btn primary btn-sm" disabled={advBusy}>
+                    <Wallet size={14} /> {advBusy ? 'Saving...' : advEntryType === 'REFUND' ? 'Record Advance Refund' : 'Collect Pharmacy Advance'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {!ipContext.advances || ipContext.advances.length === 0 ? (
+              <div className="empty">No IP Pharmacy advances recorded yet for {ipContext.ipid}.</div>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Receipt No</th>
+                      <th>Date &amp; Time</th>
+                      <th>Type</th>
+                      <th>Mode / Ref</th>
+                      <th>Amount</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ipContext.advances.map(a => (
+                      <tr key={a.id} style={a.cancelled ? { opacity: 0.55 } : undefined}>
+                        <td><b>{a.receiptNo}</b></td>
+                        <td style={{ fontSize: 12 }}>{a.receivedAt ? String(a.receivedAt).replace('T', ' ').slice(0, 16) : '-'}</td>
+                        <td>
+                          <span className={`badge ${a.entryType === 'REFUND' ? 'source-system' : 'source-actual'}`}>
+                            {a.entryType}
+                          </span>
+                        </td>
+                        <td>{a.paymentMode}{a.referenceNo ? ` · ${a.referenceNo}` : ''}</td>
+                        <td><b>₹{formatMoney(a.amount)}</b></td>
+                        <td>
+                          <span className={`badge ${a.cancelled ? 'locked-badge' : 'source-actual'}`}>
+                            {a.cancelled ? 'CANCELLED' : 'ACTIVE'}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="row-actions">
+                            <button
+                              type="button"
+                              className="btn light btn-sm"
+                              onClick={() => exportPharmacyIpAdvanceReceiptPdf({ advance: a, action: 'print' })}
+                            >
+                              <Printer size={13} /> Print
+                            </button>
+                            {canCancelAdvance && !a.cancelled && (
+                              <button
+                                type="button"
+                                className="btn outline btn-sm"
+                                onClick={() => handleCancelAdvance(a)}
+                              >
+                                <XCircle size={13} /> Cancel
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Active MAR Orders */}
           <div className="card search-card">
             <div className="section-title" style={{ marginTop: 0 }}>
               <div className="section-icon"><ClipboardList size={18} /></div>
               <div>
                 <h2>Active Nursing MAR Orders ({(ipContext.activeMarOrders || []).length})</h2>
-                <p>Click Match &amp; Add to copy ordered medications into the IP dispensing issue grid.</p>
+                <p>Click Match &amp; Add to copy ordered medications into the IP Pharmacy Billing grid above.</p>
               </div>
             </div>
 
@@ -363,129 +1011,53 @@ export default function PharmacyIpIssueScreen() {
             </div>
           )}
 
-          {canDispense && (
-            <form className="card form-card" onSubmit={submitIpIssue}>
-              <div className="section-title" style={{ marginTop: 0 }}>
-                <div className="section-icon"><CheckCircle2 size={18} /></div>
-                <div>
-                  <h2>Issue Medicines to IP Billing ({ipContext.ipid})</h2>
-                  <p>Search medicines below or use Match &amp; Add from MAR orders. Deducts FEFO stock and posts directly to IP Billing.</p>
+          {/* Inline Due Collection Form */}
+          {collectTarget && (
+            <form className="card form-card" onSubmit={submitCollectDue}>
+              <div className="section-heading-row" style={{ marginBottom: 14 }}>
+                <h2 style={{ margin: 0, fontSize: 16 }}>
+                  Collect Due for {collectTarget.billNo} (Due: ₹{formatMoney(collectTarget.dueAmount)})
+                </h2>
+                <button type="button" className="btn light btn-sm" onClick={() => setCollectTarget(null)}>Cancel</button>
+              </div>
+              <div className="four-col-grid">
+                <div className="field">
+                  <label>Collect Amount (₹) <b>*</b></label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max={collectMode === 'ADVANCE_ADJ' ? Math.min(Number(collectTarget.dueAmount), availableAdvance) : collectTarget.dueAmount}
+                    value={collectAmount}
+                    onChange={e => setCollectAmount(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>Payment Mode</label>
+                  <select value={collectMode} onChange={e => setCollectMode(e.target.value)}>
+                    <option value="CASH">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="CARD">Card</option>
+                    <option value="ADVANCE_ADJ">IP Pharmacy Advance (Avail: ₹{formatMoney(availableAdvance)})</option>
+                  </select>
+                </div>
+                <div className="field span-2">
+                  <label>Remarks</label>
+                  <input
+                    value={collectRemarks}
+                    onChange={e => setCollectRemarks(e.target.value)}
+                    placeholder="Collection note"
+                  />
                 </div>
               </div>
-
-              <div className="searchbar" style={{ marginBottom: 14 }}>
-                <SuggestionSelectInput
-                  options={medicines}
-                  value={medicineSearch}
-                  onChange={setMedicineSearch}
-                  onSelect={addMedLine}
-                  getSearchText={m => `${m.itemCode} ${m.name} ${m.genericName || ''} ${m.manufacturer || ''}`}
-                  renderPrimary={m => `${m.name} (${m.itemCode})`}
-                  renderSecondary={m =>
-                    `${m.genericName || '-'} · FEFO Stock: ${m.totalAvailableQty} ${m.unitName} · Rate: ₹${formatMoney(m.defaultSaleRate)}`
-                  }
-                  placeholder="Enter min 3 characters to search medicine by name, generic, or code..."
-                  emptyText="No matching medicines found."
-                  clearOnSelect
-                />
-              </div>
-
-              {lines.length === 0 ? (
-                <div className="empty" style={{ marginBottom: 18 }}>
-                  Search and select a medicine above (or click Match &amp; Add on an active MAR order).
-                </div>
-              ) : (
-                <div className="table-wrap" style={{ marginBottom: 18 }}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th style={{ minWidth: 240 }}>Medicine</th>
-                        <th style={{ width: 95 }}>Qty</th>
-                        <th style={{ width: 115 }}>Rate (₹)</th>
-                        <th style={{ width: 90 }}>GST%</th>
-                        <th style={{ width: 125 }}>Total to IP Bill</th>
-                        <th style={{ width: 50 }}></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {lines.map((l, idx) => {
-                        const g = Number(l.quantity || 0) * Number(l.unitPrice || 0);
-                        const t = g + (g * Number(l.gstPercent || 0)) / 100;
-                        return (
-                          <tr key={`${l.medicineId}-${idx}`}>
-                            <td>
-                              <b>{l.medicineName}</b>
-                              <small>{l.itemCode} · FEFO Stock: {l.availableQty} {l.unitName}</small>
-                            </td>
-                            <td>
-                              <input
-                                type="number"
-                                min="1"
-                                className="count-input"
-                                style={{ width: 80 }}
-                                value={l.quantity}
-                                onChange={e =>
-                                  setLines(prev => prev.map((x, i) => (i === idx ? { ...x, quantity: e.target.value } : x)))
-                                }
-                              />
-                            </td>
-                            <td>
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                className="count-input"
-                                style={{ width: 96 }}
-                                value={l.unitPrice}
-                                onChange={e =>
-                                  setLines(prev => prev.map((x, i) => (i === idx ? { ...x, unitPrice: e.target.value } : x)))
-                                }
-                              />
-                            </td>
-                            <td>
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                className="count-input"
-                                style={{ width: 76 }}
-                                value={l.gstPercent}
-                                onChange={e =>
-                                  setLines(prev => prev.map((x, i) => (i === idx ? { ...x, gstPercent: e.target.value } : x)))
-                                }
-                              />
-                            </td>
-                            <td><b>₹{formatMoney(t)}</b></td>
-                            <td>
-                              <button
-                                type="button"
-                                className="btn light btn-sm"
-                                onClick={() => setLines(prev => prev.filter((_, i) => i !== idx))}
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              <div className="searchbar" style={{ margin: 0 }}>
-                <input
-                  value={issueRemarks}
-                  onChange={e => setIssueRemarks(e.target.value)}
-                  placeholder="Ward issue note (optional)"
-                />
-                <button type="submit" className="btn primary" disabled={issueBusy}>
-                  <CheckCircle2 size={15} /> {issueBusy ? 'Posting...' : 'Issue Stock & Post to IP Billing'}
-                </button>
+              <div className="form-actions">
+                <button type="submit" className="btn primary btn-sm">Confirm Payment</button>
               </div>
             </form>
           )}
 
+          {/* Return Form */}
           {returnTarget && (
             <form className="card form-card" onSubmit={submitReturn}>
               <div className="section-heading-row" style={{ marginBottom: 14 }}>
@@ -536,31 +1108,33 @@ export default function PharmacyIpIssueScreen() {
                   onChange={e => setReturnRemarks(e.target.value)}
                   placeholder="Return reason..."
                 />
-                <button type="submit" className="btn primary">Confirm IP Return &amp; Reverse Charge</button>
+                <button type="submit" className="btn primary">Confirm IP Return &amp; Restore Stock</button>
               </div>
             </form>
           )}
 
+          {/* IP Pharmacy Bills Table */}
           <div className="card search-card">
             <div className="section-title" style={{ marginTop: 0 }}>
               <div className="section-icon"><BedDouble size={18} /></div>
               <div>
-                <h2>Issued IP Pharmacy Vouchers ({(ipContext.issuedSales || []).length})</h2>
-                <p>History of medicine issues billed to this admission with PDF voucher printing &amp; returns.</p>
+                <h2>IP Pharmacy Bills &amp; Collection ({(ipContext.issuedSales || []).length})</h2>
+                <p>All pharmacy bills for {ipContext.ipid} with advance adjustment, due collection, PDF bill printing &amp; returns.</p>
               </div>
             </div>
 
             {!ipContext.issuedSales || ipContext.issuedSales.length === 0 ? (
-              <div className="empty">No pharmacy issues recorded yet for {ipContext.ipid}.</div>
+              <div className="empty">No pharmacy bills recorded yet for {ipContext.ipid}.</div>
             ) : (
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Voucher No</th>
+                      <th>Bill No</th>
                       <th>Date</th>
                       <th>Items Summary</th>
-                      <th>Net Charge</th>
+                      <th>Net Amount</th>
+                      <th>Adv. Adj. / Paid / Due</th>
                       <th>Status</th>
                       <th>Actions</th>
                     </tr>
@@ -575,7 +1149,21 @@ export default function PharmacyIpIssueScreen() {
                         </td>
                         <td><b>₹{formatMoney(s.netAmount)}</b></td>
                         <td>
-                          <span className={`badge ${s.status === 'BILLED_TO_IP' ? 'source-actual' : 'locked-badge'}`}>
+                          Adv ₹{formatMoney(s.advanceAdjusted)} · Paid ₹{formatMoney(s.paidAmount)} ·{' '}
+                          <b style={{ color: Number(s.dueAmount) > 0 ? '#b91c1c' : '#0f766e' }}>
+                            Due ₹{formatMoney(s.dueAmount)}
+                          </b>
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              s.status === 'PAID'
+                                ? 'source-actual'
+                                : s.status === 'RETURNED'
+                                  ? 'locked-badge'
+                                  : 'source-system'
+                            }`}
+                          >
                             {s.status}
                           </span>
                         </td>
@@ -588,10 +1176,24 @@ export default function PharmacyIpIssueScreen() {
                             >
                               <Printer size={13} /> Print
                             </button>
-                            {canDispense && s.status !== 'RETURNED' && s.status !== 'CANCELLED' && (
+                            {canDispense && Number(s.dueAmount) > 0 && s.status !== 'RETURNED' && s.status !== 'CANCELLED' && (
                               <button
                                 type="button"
                                 className="btn outline btn-sm"
+                                onClick={() => {
+                                  setCollectTarget(s);
+                                  setCollectAmount(s.dueAmount);
+                                  setCollectMode('CASH');
+                                  setCollectRemarks('');
+                                }}
+                              >
+                                <Banknote size={13} /> Pay
+                              </button>
+                            )}
+                            {canDispense && s.status !== 'RETURNED' && s.status !== 'CANCELLED' && (
+                              <button
+                                type="button"
+                                className="btn light btn-sm"
                                 onClick={() => {
                                   setReturnTarget(s);
                                   setReturnQtys({});
@@ -610,6 +1212,152 @@ export default function PharmacyIpIssueScreen() {
               </div>
             )}
           </div>
+
+          {/* Whole IP Pharmacy Summary Bill & Settlement Card */}
+          {ipSummary && (
+            <div className="card search-card">
+              <div className="section-title" style={{ marginTop: 0 }}>
+                <div className="section-icon"><FileText size={18} /></div>
+                <div className="section-heading-row" style={{ flex: 1 }}>
+                  <div>
+                    <h2>Whole IP Pharmacy Summary Bill ({ipSummary.ipid})</h2>
+                    <p>Consolidated itemized medication schedule across all active bills with advance &amp; payment reconciliation.</p>
+                  </div>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="btn outline btn-sm"
+                      onClick={() => exportPharmacyIpSummaryBillPdf({ summary: ipSummary, action: 'print' })}
+                    >
+                      <Printer size={14} /> Print Whole Summary Bill
+                    </button>
+                    <button
+                      type="button"
+                      className="btn light btn-sm"
+                      onClick={() => exportPharmacyIpSummaryBillPdf({ summary: ipSummary, action: 'download' })}
+                    >
+                      <Download size={14} /> Download PDF
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="table-wrap" style={{ marginBottom: 16 }}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Bill No</th>
+                      <th>Date</th>
+                      <th>Medicine</th>
+                      <th>Batch</th>
+                      <th>Net Qty</th>
+                      <th>Rate</th>
+                      <th>GST%</th>
+                      <th>Tax</th>
+                      <th>Line Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {!ipSummary.consolidatedItems || ipSummary.consolidatedItems.length === 0 ? (
+                      <tr><td colSpan={9} className="empty">No active billed pharmacy items for {ipSummary.ipid}.</td></tr>
+                    ) : (
+                      ipSummary.consolidatedItems.map((it, idx) => (
+                        <tr key={`${it.billNo}-${it.itemCode}-${it.batchNo}-${idx}`}>
+                          <td><b>{it.billNo}</b></td>
+                          <td>{it.billDate}</td>
+                          <td><b>{it.medicineName}</b><small>{it.itemCode}</small></td>
+                          <td>{it.batchNo}</td>
+                          <td>{it.netQty}</td>
+                          <td>₹{formatMoney(it.unitPrice)}</td>
+                          <td>{Number(it.gstPercent || 0).toFixed(1)}%</td>
+                          <td>₹{formatMoney(it.taxAmount)}</td>
+                          <td><b>₹{formatMoney(it.lineTotal)}</b></td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="id-row" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: 16 }}>
+                <div>
+                  <small>GROSS / TAX / DISC</small>
+                  <strong>
+                    ₹{formatMoney(ipSummary.grossTotal)} + ₹{formatMoney(ipSummary.taxTotal)} - ₹{formatMoney(ipSummary.discountTotal)}
+                  </strong>
+                </div>
+                <div>
+                  <small>NET PHARMACY BILLED</small>
+                  <strong>₹{formatMoney(ipSummary.netTotal)}</strong>
+                </div>
+                <div>
+                  <small>ADVANCE ADJ + DIRECT PAID</small>
+                  <strong>
+                    ₹{formatMoney(ipSummary.totalAdvanceAdjusted)} + ₹{formatMoney(ipSummary.totalDirectPaid)}
+                  </strong>
+                </div>
+                <div>
+                  <small>WHOLE SUMMARY DUE BALANCE</small>
+                  <strong style={{ color: Number(ipSummary.totalDueBalance) > 0 ? '#b91c1c' : '#0f766e' }}>
+                    ₹{formatMoney(ipSummary.totalDueBalance)}
+                  </strong>
+                </div>
+              </div>
+
+              {canDispense && Number(ipSummary.totalDueBalance) > 0 && (
+                <form onSubmit={submitSettleSummary} className="readonly-grid" style={{ padding: 14 }}>
+                  <div style={{ fontWeight: 700, marginBottom: 10, color: '#102a43' }}>
+                    Settle Whole Summary Bill Dues (Pending: ₹{formatMoney(ipSummary.totalDueBalance)})
+                  </div>
+                  <div className="four-col-grid" style={{ marginBottom: 12 }}>
+                    <div className="field" style={{ display: 'flex', alignItems: 'center' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0 }}>
+                        <input
+                          type="checkbox"
+                          checked={settleUseAdvance}
+                          onChange={e => setSettleUseAdvance(e.target.checked)}
+                          disabled={Number(ipSummary.availableAdvanceBalance || 0) <= 0}
+                          style={{ width: 'auto' }}
+                        />
+                        Use Available Advance (₹{formatMoney(ipSummary.availableAdvanceBalance)})
+                      </label>
+                    </div>
+                    <div className="field">
+                      <label>Collect Cash / UPI / Card (₹)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={settleCashAmount}
+                        onChange={e => setSettleCashAmount(e.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Payment Mode</label>
+                      <select value={settleMode} onChange={e => setSettleMode(e.target.value)}>
+                        <option value="CASH">Cash</option>
+                        <option value="UPI">UPI</option>
+                        <option value="CARD">Card</option>
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label>Settlement Remarks</label>
+                      <input
+                        value={settleRemarks}
+                        onChange={e => setSettleRemarks(e.target.value)}
+                        placeholder="Summary settlement note"
+                      />
+                    </div>
+                  </div>
+                  <div className="form-actions">
+                    <button type="submit" className="btn primary btn-sm" disabled={settleBusy}>
+                      <Banknote size={14} /> {settleBusy ? 'Settling...' : 'Collect & Settle Summary Dues'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
         </>
       )}
     </div>

@@ -198,6 +198,31 @@ public class PharmacyController {
         return billingService.getIpContext(ipid);
     }
 
+    @PostMapping("/ip-advances")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PHARMACY_DISPENSE')")
+    public PharmacyIpAdvanceResponse recordIpAdvance(@Valid @RequestBody PharmacyIpAdvanceRequest request) {
+        return billingService.recordIpAdvance(request);
+    }
+
+    @PostMapping("/ip-advances/{id}/cancel")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_MASTER', 'BILLING_CANCEL', 'PHARMACY_DISPENSE')")
+    public PharmacyIpAdvanceResponse cancelIpAdvance(@PathVariable Long id) {
+        return billingService.cancelIpAdvance(id);
+    }
+
+    @GetMapping("/ip-summary")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_DISPENSE', 'PHARMACY_REPORTS')")
+    public PharmacyIpSummaryBillResponse getIpSummaryBill(@RequestParam String ipid) {
+        return billingService.getIpSummaryBill(ipid);
+    }
+
+    @PostMapping("/ip-summary/settle")
+    @PreAuthorize("hasAuthority('PHARMACY_DISPENSE')")
+    public PharmacyIpSummaryBillResponse settleIpSummaryDues(@Valid @RequestBody PharmacyIpSettleRequest request) {
+        return billingService.settleIpSummaryDues(request);
+    }
+
     @PostMapping("/ip-clearance")
     @PreAuthorize("hasAuthority('PHARMACY_DISPENSE')")
     public PharmacyIpContextResponse setDischargePharmacyCleared(

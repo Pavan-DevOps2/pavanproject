@@ -654,7 +654,7 @@ export function exportPharmacyBillPdf({ sale, action = 'print', onPopupBlocked =
   doc.setFontSize(14);
   doc.setTextColor(16, 42, 67);
   doc.text(
-    sale.encounterType === 'IP' ? 'IP PHARMACY ISSUE VOUCHER' : 'PHARMACY TAX INVOICE / RECEIPT',
+    sale.encounterType === 'IP' ? 'IP PHARMACY TAX INVOICE / RECEIPT' : 'PHARMACY TAX INVOICE / RECEIPT',
     marginX,
     21
   );
@@ -734,17 +734,213 @@ export function exportPharmacyBillPdf({ sale, action = 'print', onPopupBlocked =
   doc.text(`Rs. ${Number(sale.netAmount || 0).toFixed(2)}`, rightCol, endY + 16, { align: 'right' });
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
-  doc.text(`Paid (${sale.paymentMode || '-'}):`, labelCol, endY + 21);
-  doc.text(`Rs. ${Number(sale.paidAmount || 0).toFixed(2)}`, rightCol, endY + 21, { align: 'right' });
-  doc.text('Due Balance:', labelCol, endY + 26);
-  doc.text(`Rs. ${Number(sale.dueAmount || 0).toFixed(2)}`, rightCol, endY + 26, { align: 'right' });
+  let payY = endY + 21;
+  if (Number(sale.advanceAdjusted || 0) > 0) {
+    doc.text('Advance Adjusted:', labelCol, payY);
+    doc.text(`Rs. ${Number(sale.advanceAdjusted || 0).toFixed(2)}`, rightCol, payY, { align: 'right' });
+    payY += 5;
+  }
+  doc.text(`Paid (${sale.paymentMode || '-'}):`, labelCol, payY);
+  doc.text(`Rs. ${Number(sale.paidAmount || 0).toFixed(2)}`, rightCol, payY, { align: 'right' });
+  payY += 5;
+  doc.text('Due Balance:', labelCol, payY);
+  doc.text(`Rs. ${Number(sale.dueAmount || 0).toFixed(2)}`, rightCol, payY, { align: 'right' });
 
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text(`Issued By: ${sale.createdBy || 'Pharmacist'}`, marginX, endY + 26);
+  doc.text(`Issued By: ${sale.createdBy || 'Pharmacist'}`, marginX, payY);
 
   if (action === 'download') {
     doc.save(`${(sale.billNo || 'pharmacy-bill').toLowerCase()}.pdf`);
+  } else {
+    printPdfDoc(doc, onPopupBlocked);
+  }
+}
+
+export function exportPharmacyIpAdvanceReceiptPdf({ advance, action = 'print', onPopupBlocked = null }) {
+  if (!advance) return;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const marginX = 12;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(13, 148, 136);
+  doc.text('HOSPITAL CENTRAL PHARMACY', marginX, 14);
+
+  doc.setFontSize(14);
+  doc.setTextColor(16, 42, 67);
+  doc.text(
+    advance.entryType === 'REFUND' ? 'IP PHARMACY ADVANCE REFUND RECEIPT' : 'IP PHARMACY ADVANCE RECEIPT',
+    marginX,
+    21
+  );
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text(`Receipt No: ${advance.receiptNo}`, pageWidth - marginX, 14, { align: 'right' });
+  doc.text(
+    `Date: ${advance.receivedAt ? String(advance.receivedAt).replace('T', ' ').slice(0, 16) : '-'}`,
+    pageWidth - marginX,
+    19,
+    { align: 'right' }
+  );
+  doc.text(`Status: ${advance.cancelled ? 'CANCELLED' : 'ACTIVE'}`, pageWidth - marginX, 24, { align: 'right' });
+
+  doc.setDrawColor(215, 224, 232);
+  doc.line(marginX, 27, pageWidth - marginX, 27);
+
+  autoTable(doc, {
+    startY: 33,
+    margin: { left: marginX, right: marginX },
+    head: [['Field', 'Details']],
+    body: [
+      ['Patient Name', advance.patientName || '-'],
+      ['PMRN / IPID', `${advance.pmrn || '-'} / ${advance.ipid || '-'}`],
+      ['Entry Type', advance.entryType || 'ADVANCE'],
+      ['Payment Mode', advance.paymentMode || 'CASH'],
+      ['Reference No', advance.referenceNo || '-'],
+      ['Amount', `Rs. ${Number(advance.amount || 0).toFixed(2)}`],
+      ['Remarks', advance.remarks || '-'],
+      ['Collected By', advance.createdBy || 'Pharmacist']
+    ],
+    theme: 'grid',
+    headStyles: { fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 8.5 },
+    styles: { fontSize: 9, cellPadding: 2.5, textColor: [23, 43, 77] },
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 48 } }
+  });
+
+  if (action === 'download') {
+    doc.save(`${(advance.receiptNo || 'pharmacy-advance').toLowerCase()}.pdf`);
+  } else {
+    printPdfDoc(doc, onPopupBlocked);
+  }
+}
+
+export function exportPharmacyIpSummaryBillPdf({ summary, action = 'print', onPopupBlocked = null }) {
+  if (!summary) return;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const marginX = 12;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(13, 148, 136);
+  doc.text('HOSPITAL CENTRAL PHARMACY', marginX, 14);
+
+  doc.setFontSize(14);
+  doc.setTextColor(16, 42, 67);
+  doc.text('IP PHARMACY CONSOLIDATED SUMMARY BILL', marginX, 21);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text(`IPID: ${summary.ipid || '-'}`, pageWidth - marginX, 14, { align: 'right' });
+  doc.text(`PMRN: ${summary.pmrn || '-'}`, pageWidth - marginX, 19, { align: 'right' });
+  doc.text(`Status: ${summary.admissionStatus || '-'}`, pageWidth - marginX, 24, { align: 'right' });
+
+  doc.setDrawColor(215, 224, 232);
+  doc.line(marginX, 27, pageWidth - marginX, 27);
+
+  let y = 33;
+  doc.setFontSize(9);
+  doc.setTextColor(16, 42, 67);
+  doc.text(`Patient: ${summary.patientName || '-'}`, marginX, y);
+  doc.text(`Doctor: ${summary.doctorName || '-'}`, pageWidth - marginX, y, { align: 'right' });
+  y += 5;
+  doc.text(`Ward / Bed: ${summary.wardName || '-'} / ${summary.bedNumber || '-'}`, marginX, y);
+  doc.text(
+    `Admitted: ${summary.admissionDate ? String(summary.admissionDate).replace('T', ' ').slice(0, 16) : '-'}`,
+    pageWidth - marginX,
+    y,
+    { align: 'right' }
+  );
+
+  const itemRows = (summary.consolidatedItems || []).map((item, idx) => [
+    String(idx + 1),
+    item.billNo,
+    item.billDate || '-',
+    item.medicineName,
+    item.batchNo || '-',
+    String(item.netQty),
+    Number(item.unitPrice || 0).toFixed(2),
+    `${Number(item.gstPercent || 0).toFixed(1)}%`,
+    Number(item.taxAmount || 0).toFixed(2),
+    Number(item.lineTotal || 0).toFixed(2)
+  ]);
+
+  autoTable(doc, {
+    startY: y + 4,
+    margin: { left: marginX, right: marginX },
+    head: [['#', 'Bill No', 'Date', 'Medicine', 'Batch', 'Qty', 'Rate', 'GST%', 'Tax', 'Total']],
+    body: itemRows.length ? itemRows : [['-', '-', '-', 'No active pharmacy items', '-', '-', '-', '-', '-', '0.00']],
+    theme: 'grid',
+    headStyles: { fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 7.5 },
+    styles: { fontSize: 7.5, cellPadding: 1.8, textColor: [23, 43, 77] },
+    columnStyles: {
+      0: { halign: 'center', cellWidth: 7 },
+      5: { halign: 'right' },
+      6: { halign: 'right' },
+      7: { halign: 'right' },
+      8: { halign: 'right' },
+      9: { halign: 'right' }
+    }
+  });
+
+  let nextY = (doc.lastAutoTable?.finalY || y + 20) + 6;
+  const activeAdvances = (summary.advances || []).filter(a => !a.cancelled);
+  if (activeAdvances.length > 0) {
+    autoTable(doc, {
+      startY: nextY,
+      margin: { left: marginX, right: marginX },
+      head: [['Advance Receipt', 'Date', 'Type', 'Mode', 'Reference', 'Amount']],
+      body: activeAdvances.map(a => [
+        a.receiptNo,
+        a.receivedAt ? String(a.receivedAt).replace('T', ' ').slice(0, 16) : '-',
+        a.entryType,
+        a.paymentMode,
+        a.referenceNo || '-',
+        `Rs. ${Number(a.amount || 0).toFixed(2)}`
+      ]),
+      theme: 'grid',
+      headStyles: { fillColor: [25, 54, 80], textColor: [255, 255, 255], fontSize: 8 },
+      styles: { fontSize: 8, cellPadding: 1.8, textColor: [23, 43, 77] },
+      columnStyles: { 5: { halign: 'right' } }
+    });
+    nextY = (doc.lastAutoTable?.finalY || nextY + 15) + 6;
+  }
+
+  const rightCol = pageWidth - marginX;
+  const labelCol = rightCol - 58;
+  const summaryLines = [
+    ['Gross Billed Total:', `Rs. ${Number(summary.grossTotal || 0).toFixed(2)}`, false],
+    ['GST Tax Total:', `Rs. ${Number(summary.taxTotal || 0).toFixed(2)}`, false],
+    ['Discount Total:', `Rs. ${Number(summary.discountTotal || 0).toFixed(2)}`, false],
+    ['Net Pharmacy Billed:', `Rs. ${Number(summary.netTotal || 0).toFixed(2)}`, true],
+    ['IP Pharmacy Advance Collected:', `Rs. ${Number(summary.totalAdvanceCollected || 0).toFixed(2)}`, false],
+    ['Advance Adjusted to Bills:', `Rs. ${Number(summary.totalAdvanceAdjusted || 0).toFixed(2)}`, false],
+    ['Advance Refunded:', `Rs. ${Number(summary.totalAdvanceRefunded || 0).toFixed(2)}`, false],
+    ['Available Advance Balance:', `Rs. ${Number(summary.availableAdvanceBalance || 0).toFixed(2)}`, false],
+    ['Direct Bill Payments:', `Rs. ${Number(summary.totalDirectPaid || 0).toFixed(2)}`, false],
+    ['Net Pharmacy Due Balance:', `Rs. ${Number(summary.totalDueBalance || 0).toFixed(2)}`, true]
+  ];
+
+  if (nextY + summaryLines.length * 5.5 > doc.internal.pageSize.getHeight() - 14) {
+    doc.addPage();
+    nextY = 18;
+  }
+
+  summaryLines.forEach(([label, val, bold], idx) => {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    doc.setFontSize(bold ? 9.5 : 8.5);
+    doc.setTextColor(16, 42, 67);
+    doc.text(label, labelCol, nextY + idx * 5);
+    doc.text(val, rightCol, nextY + idx * 5, { align: 'right' });
+  });
+
+  if (action === 'download') {
+    doc.save(`ip-pharmacy-summary-${(summary.ipid || 'bill').toLowerCase()}.pdf`);
   } else {
     printPdfDoc(doc, onPopupBlocked);
   }

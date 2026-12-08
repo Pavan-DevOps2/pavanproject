@@ -31,6 +31,8 @@ class PharmacyServicesTest {
     @Mock private MedicineStockMovementRepository movementRepository;
     @Mock private PharmacySaleRepository saleRepository;
     @Mock private PharmacySaleItemRepository saleItemRepository;
+    @Mock private PharmacyIpAdvanceRepository ipAdvanceRepository;
+    @Mock private PharmacyPaymentRepository paymentRepository;
     @Mock private PatientRepository patientRepository;
     @Mock private IpAdmissionRepository ipAdmissionRepository;
     @Mock private MedicationOrderRepository medicationOrderRepository;
@@ -56,6 +58,8 @@ class PharmacyServicesTest {
         billingService = new PharmacyBillingService(
             saleRepository,
             saleItemRepository,
+            ipAdvanceRepository,
+            paymentRepository,
             medicineRepository,
             batchRepository,
             patientRepository,
@@ -226,7 +230,7 @@ class PharmacyServicesTest {
     }
 
     @Test
-    void createIpSalePostsToIpBillingAndReturnReversesChargeAndRestoresStock() {
+    void createIpSaleUsesSeparatePharmacyAdvanceAndReturnRestoresAdvanceAndStock() {
         MedicineMaster med = sampleMed();
         MedicineStockBatch batch = new MedicineStockBatch();
         batch.setId(21L);
@@ -257,28 +261,44 @@ class PharmacyServicesTest {
         admission.setStatus("ADMITTED");
         admission.setPatient(patient);
 
+        PharmacyIpAdvance adv = new PharmacyIpAdvance();
+        adv.setId(1L);
+        adv.setReceiptNo("PHA-20261208-0001");
+        adv.setIpAdmission(admission);
+        adv.setIpid("IP-2026-001");
+        adv.setPatient(patient);
+        adv.setEntryType("ADVANCE");
+        adv.setAmount(new BigDecimal("100.00"));
+        adv.setPaymentMode("CASH");
+
         when(ipAdmissionRepository.findByIpidWithPatient("IP-2026-001")).thenReturn(Optional.of(admission));
+        when(ipAdvanceRepository.findByIpidOrderByDesc("IP-2026-001")).thenReturn(List.of(adv));
+        when(ipAdvanceRepository.findMaxReceiptNoByPrefix(anyString())).thenReturn(Optional.empty());
+        when(ipAdvanceRepository.existsByReceiptNo(anyString())).thenReturn(false);
+        when(ipAdvanceRepository.save(any())).thenAnswer(inv -> {
+            PharmacyIpAdvance savedAdv = inv.getArgument(0);
+            if (savedAdv.getId() == null) savedAdv.setId(2L);
+            return savedAdv;
+        });
         when(medicineRepository.findById(1L)).thenReturn(Optional.of(med));
         when(batchRepository.findFefoAvailableBatches(eq(1L), any(LocalDate.class))).thenReturn(List.of(batch));
         when(saleRepository.findMaxBillNoByPrefix(anyString())).thenReturn(Optional.empty());
         when(saleRepository.existsByBillNo(anyString())).thenReturn(false);
+        when(paymentRepository.findMaxReceiptNoByPrefix(anyString())).thenReturn(Optional.empty());
+        when(paymentRepository.existsByReceiptNo(anyString())).thenReturn(false);
+        when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        IpBillingLedgerResponse.IpChargeDto chargeDto = new IpBillingLedgerResponse.IpChargeDto(
-            901L, LocalDateTime.now(), null, "MED-PCM", "Dolo 650 [Batch IP-BATCH-1 x 5]",
-            "PHARMACY", "ICU", "ICU-01", 1, new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("50.00"),
-            "PHARMACY", null, null, false
-        );
-        IpBillingLedgerResponse ledger = new IpBillingLedgerResponse(
-            55L, "IP-2026-001", "PMRN-007", "OP-007", "Raju Kumar", 40, "Y", "Male", "9000011111",
-            "ADMITTED", "ICU", "ICU-01", "ICU", "Medicine", "Dr. Arjun", LocalDateTime.now(),
-            new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("50.00"), BigDecimal.ZERO,
-            BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("50.00"), BigDecimal.ZERO,
-            List.of(chargeDto), List.of(), List.of()
-        );
-        when(ipBillingService.postCharge(any(IpChargeRequest.class))).thenReturn(ledger);
+        PharmacyIpAdvanceResponse advRes = billingService.recordIpAdvance(new PharmacyIpAdvanceRequest(
+            "IP-2026-001", new BigDecimal("100.00"), "CASH", "ADVANCE", null, "Initial deposit"
+        ));
+        assertEquals(new BigDecimal("100.00"), advRes.amount());
+        assertEquals("ADVANCE", advRes.entryType());
 
         PharmacySale[] storedSale = new PharmacySale[1];
         PharmacySaleItem[] storedItem = new PharmacySaleItem[1];
+        when(saleRepository.findByIpidOrderByDesc("IP-2026-001")).thenAnswer(inv ->
+            storedSale[0] == null ? List.of() : List.of(storedSale[0])
+        );
         when(saleRepository.save(any())).thenAnswer(inv -> {
             PharmacySale s = inv.getArgument(0);
             if (s.getId() == null) s.setId(600L);
@@ -294,26 +314,112 @@ class PharmacyServicesTest {
 
         PharmacySaleResponse ipSale = billingService.createSale(new PharmacySaleRequest(
             "IP", null, null, null, "IP-2026-001", null, null, null, LocalDate.now(),
-            BigDecimal.ZERO, null, null, null,
-            List.of(new PharmacySaleRequest.Line(1L, null, 5, null, null))
+            BigDecimal.ZERO, new BigDecimal("20.00"), "UPI", null,
+            List.of(new PharmacySaleRequest.Line(1L, null, 15, null, null)),
+            new BigDecimal("100.00"), null
         ));
 
-        assertEquals("BILLED_TO_IP", ipSale.status());
-        assertEquals(901L, ipSale.items().get(0).billedIpChargeId());
-        assertEquals(15, batch.getAvailableQty());
+        verifyNoInteractions(ipBillingService);
+        assertEquals("PARTIAL", ipSale.status());
+        assertEquals(new BigDecimal("150.00"), ipSale.netAmount());
+        assertEquals(new BigDecimal("100.00"), ipSale.advanceAdjusted());
+        assertEquals(new BigDecimal("20.00"), ipSale.paidAmount());
+        assertEquals(new BigDecimal("30.00"), ipSale.dueAmount());
+        assertNull(ipSale.items().get(0).billedIpChargeId());
+        assertEquals(5, batch.getAvailableQty());
 
         when(saleRepository.findById(600L)).thenReturn(Optional.of(storedSale[0]));
         when(saleItemRepository.findBySaleId(600L)).thenReturn(List.of(storedItem[0]));
 
+        PharmacySaleResponse collected = billingService.collectPayment(
+            600L, new PharmacyPaymentRequest(new BigDecimal("30.00"), "CASH", "Remaining IP balance")
+        );
+        assertEquals("PAID", collected.status());
+        assertEquals(new BigDecimal("50.00"), collected.paidAmount());
+        assertEquals(BigDecimal.ZERO.setScale(2), collected.dueAmount());
+
         PharmacySaleResponse returned = billingService.returnItems(600L, new PharmacyReturnRequest(
             "Full unused strip returned",
-            List.of(new PharmacyReturnRequest.Item(700L, 5))
+            List.of(new PharmacyReturnRequest.Item(700L, 15))
         ));
 
-        verify(ipBillingService).cancelCharge(901L);
         assertEquals(20, batch.getAvailableQty());
         assertEquals("RETURNED", returned.status());
-        assertNull(returned.items().get(0).billedIpChargeId());
+        assertEquals(BigDecimal.ZERO.setScale(2), returned.advanceAdjusted());
+    }
+
+    @Test
+    void settleIpSummaryDuesAppliesAdvanceAndCashFifoAcrossBills() {
+        Patient patient = new Patient();
+        patient.setId(7L);
+        patient.setPmrn("PMRN-007");
+        patient.setFirstName("Raju");
+        patient.setLastName("Kumar");
+
+        IpAdmission admission = new IpAdmission();
+        admission.setId(55L);
+        admission.setIpid("IP-2026-002");
+        admission.setPmrn("PMRN-007");
+        admission.setDoctor("Dr. Arjun");
+        admission.setWardName("Ward A");
+        admission.setBedNumber("A-2");
+        admission.setStatus("ADMITTED");
+        admission.setPatient(patient);
+
+        PharmacyIpAdvance adv = new PharmacyIpAdvance();
+        adv.setId(1L);
+        adv.setReceiptNo("PHA-20261208-0001");
+        adv.setIpAdmission(admission);
+        adv.setIpid("IP-2026-002");
+        adv.setPatient(patient);
+        adv.setEntryType("ADVANCE");
+        adv.setAmount(new BigDecimal("80.00"));
+        adv.setPaymentMode("CASH");
+
+        PharmacySale bill1 = new PharmacySale();
+        bill1.setId(101L);
+        bill1.setBillNo("PHM-20261208-0001");
+        bill1.setEncounterType("IP");
+        bill1.setIpid("IP-2026-002");
+        bill1.setBillDate(LocalDate.now());
+        bill1.setGrossAmount(new BigDecimal("50.00"));
+        bill1.setNetAmount(new BigDecimal("50.00"));
+        bill1.setDueAmount(new BigDecimal("50.00"));
+        bill1.setStatus("DUE");
+
+        PharmacySale bill2 = new PharmacySale();
+        bill2.setId(102L);
+        bill2.setBillNo("PHM-20261208-0002");
+        bill2.setEncounterType("IP");
+        bill2.setIpid("IP-2026-002");
+        bill2.setBillDate(LocalDate.now());
+        bill2.setGrossAmount(new BigDecimal("100.00"));
+        bill2.setNetAmount(new BigDecimal("100.00"));
+        bill2.setDueAmount(new BigDecimal("100.00"));
+        bill2.setStatus("DUE");
+
+        when(ipAdmissionRepository.findByIpidWithPatient("IP-2026-002")).thenReturn(Optional.of(admission));
+        when(ipAdvanceRepository.findByIpidOrderByDesc("IP-2026-002")).thenReturn(List.of(adv));
+        when(saleRepository.findByIpidOrderByDesc("IP-2026-002")).thenReturn(List.of(bill2, bill1));
+        when(saleRepository.findOpenDueByIpidOrderByAsc("IP-2026-002")).thenReturn(List.of(bill1, bill2));
+        when(saleItemRepository.findBySaleIds(anyList())).thenReturn(List.of());
+        when(paymentRepository.findByIpidOrderByDesc("IP-2026-002")).thenReturn(List.of());
+        when(paymentRepository.findMaxReceiptNoByPrefix(anyString())).thenReturn(Optional.empty());
+        when(paymentRepository.existsByReceiptNo(anyString())).thenReturn(false);
+        when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(saleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        PharmacyIpSummaryBillResponse summary = billingService.settleIpSummaryDues(new PharmacyIpSettleRequest(
+            "IP-2026-002", true, new BigDecimal("70.00"), "UPI", "Final pharmacy settlement"
+        ));
+
+        assertEquals("PAID", bill1.getStatus());
+        assertEquals(new BigDecimal("50.00"), bill1.getAdvanceAdjusted());
+        assertEquals("PAID", bill2.getStatus());
+        assertEquals(new BigDecimal("30.00"), bill2.getAdvanceAdjusted());
+        assertEquals(new BigDecimal("70.00"), bill2.getPaidAmount());
+        assertEquals(BigDecimal.ZERO.setScale(2), summary.totalDueBalance());
+        assertEquals(BigDecimal.ZERO.setScale(2), summary.availableAdvanceBalance());
     }
 
     @Test
@@ -343,6 +449,8 @@ class PharmacyServicesTest {
         when(medicationOrderRepository.search("IP-2026-001", null, null)).thenReturn(List.of());
         when(roundNoteRepository.search("IP-2026-001", null)).thenReturn(List.of());
         when(saleRepository.findByIpidOrderByDesc("IP-2026-001")).thenReturn(List.of());
+        when(ipAdvanceRepository.findByIpidOrderByDesc("IP-2026-001")).thenReturn(List.of());
+        when(paymentRepository.findByIpidOrderByDesc("IP-2026-001")).thenReturn(List.of());
 
         PharmacyIpContextResponse ctx = billingService.setDischargePharmacyCleared("IP-2026-001", true);
         assertTrue(ds.isPharmacyCleared());

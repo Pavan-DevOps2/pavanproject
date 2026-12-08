@@ -46,4 +46,13 @@ public interface PharmacySaleRepository extends JpaRepository<PharmacySale, Long
         order by s.billDate desc, s.id desc
         """)
     List<PharmacySale> findByIpidOrderByDesc(@Param("ipid") String ipid);
+
+    @Query("""
+        select s from PharmacySale s
+        where upper(s.ipid) = upper(:ipid)
+          and s.dueAmount > 0
+          and upper(s.status) not in ('CANCELLED', 'RETURNED')
+        order by s.billDate asc, s.id asc
+        """)
+    List<PharmacySale> findOpenDueByIpidOrderByAsc(@Param("ipid") String ipid);
 }

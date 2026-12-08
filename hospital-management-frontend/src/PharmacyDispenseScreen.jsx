@@ -574,6 +574,9 @@ export default function PharmacyDispenseScreen() {
                 <option value="CASH">Cash</option>
                 <option value="UPI">UPI</option>
                 <option value="CARD">Card</option>
+                {collectTarget.encounterType === 'IP' && (
+                  <option value="ADVANCE_ADJ">IP Pharmacy Advance</option>
+                )}
               </select>
             </div>
           </div>
@@ -744,7 +747,7 @@ export default function PharmacyDispenseScreen() {
                       >
                         <Printer size={13} /> Print
                       </button>
-                      {canDispense && Number(s.dueAmount) > 0 && s.encounterType !== 'IP' && s.status !== 'RETURNED' && (
+                      {canDispense && Number(s.dueAmount) > 0 && s.status !== 'RETURNED' && s.status !== 'CANCELLED' && (
                         <button
                           type="button"
                           className="btn outline btn-sm"

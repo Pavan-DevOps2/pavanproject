@@ -25,8 +25,29 @@ public record PharmacySaleRequest(
     @DecimalMin("0.00") BigDecimal paidAmount,
     @Size(max = 24) String paymentMode,
     @Size(max = 500) String remarks,
-    @NotEmpty @Valid List<Line> items
+    @NotEmpty @Valid List<Line> items,
+    @DecimalMin("0.00") BigDecimal advanceAmount,
+    Boolean applyAdvance
 ) {
+    public PharmacySaleRequest(
+        String encounterType,
+        Long patientId,
+        String pmrn,
+        String opid,
+        String ipid,
+        String customerName,
+        String customerMobile,
+        String doctorName,
+        LocalDate billDate,
+        BigDecimal discountAmount,
+        BigDecimal paidAmount,
+        String paymentMode,
+        String remarks,
+        List<Line> items
+    ) {
+        this(encounterType, patientId, pmrn, opid, ipid, customerName, customerMobile, doctorName,
+            billDate, discountAmount, paidAmount, paymentMode, remarks, items, null, null);
+    }
     public record Line(
         @NotNull Long medicineId,
         Long batchId,

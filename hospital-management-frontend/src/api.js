@@ -354,6 +354,10 @@ export const collectPharmacyPayment = (id, data) =>
 export const returnPharmacyItems = (id, data) => api.post(`/pharmacy/sales/${id}/return`, data);
 
 export const getPharmacyIpContext = ipid => api.get('/pharmacy/ip-context', { params: { ipid } });
+export const recordPharmacyIpAdvance = data => api.post('/pharmacy/ip-advances', data);
+export const cancelPharmacyIpAdvance = id => api.post(`/pharmacy/ip-advances/${id}/cancel`);
+export const getPharmacyIpSummary = ipid => api.get('/pharmacy/ip-summary', { params: { ipid } });
+export const settlePharmacyIpSummary = data => api.post('/pharmacy/ip-summary/settle', data);
 export const setPharmacyDischargeClearance = (ipid, cleared = true) =>
   api.post('/pharmacy/ip-clearance', null, { params: { ipid, cleared } });
 

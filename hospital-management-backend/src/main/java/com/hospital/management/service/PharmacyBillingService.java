@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -22,9 +23,12 @@ public class PharmacyBillingService {
 
     private static final BigDecimal HUNDRED = new BigDecimal("100");
     private static final Set<String> VALID_ENCOUNTER_TYPES = Set.of("OP", "IP");
+    private static final Set<String> VALID_ADVANCE_TYPES = Set.of("ADVANCE", "REFUND");
 
     private final PharmacySaleRepository saleRepository;
     private final PharmacySaleItemRepository saleItemRepository;
+    private final PharmacyIpAdvanceRepository ipAdvanceRepository;
+    private final PharmacyPaymentRepository paymentRepository;
     private final MedicineMasterRepository medicineRepository;
     private final MedicineStockBatchRepository batchRepository;
     private final PatientRepository patientRepository;
@@ -39,6 +43,8 @@ public class PharmacyBillingService {
     public PharmacyBillingService(
         PharmacySaleRepository saleRepository,
         PharmacySaleItemRepository saleItemRepository,
+        PharmacyIpAdvanceRepository ipAdvanceRepository,
+        PharmacyPaymentRepository paymentRepository,
         MedicineMasterRepository medicineRepository,
         MedicineStockBatchRepository batchRepository,
         PatientRepository patientRepository,
@@ -52,6 +58,8 @@ public class PharmacyBillingService {
     ) {
         this.saleRepository = saleRepository;
         this.saleItemRepository = saleItemRepository;
+        this.ipAdvanceRepository = ipAdvanceRepository;
+        this.paymentRepository = paymentRepository;
         this.medicineRepository = medicineRepository;
         this.batchRepository = batchRepository;
         this.patientRepository = patientRepository;
@@ -130,7 +138,7 @@ public class PharmacyBillingService {
         sale.setCustomerMobile(customerMobile);
         sale.setDoctorName(doctorName);
         sale.setBillDate(billDate);
-        sale.setPaymentMode("IP".equals(encounterType) ? "IP_CREDIT" : defaultIfBlank(req.paymentMode(), "CASH").toUpperCase(Locale.ROOT));
+        sale.setPaymentMode(defaultIfBlank(req.paymentMode(), "CASH").toUpperCase(Locale.ROOT));
         sale.setRemarks(trimToNull(req.remarks()));
         sale.setStatus("DRAFT");
         PharmacySale savedSale = saleRepository.save(sale);
@@ -191,11 +199,7 @@ public class PharmacyBillingService {
                 item.setGstPercent(gstPct);
                 item.setTaxAmount(lineTax);
                 item.setLineTotal(lineTotal);
-
-                if (admission != null) {
-                    Long chargeId = postPharmacyIpCharge(admission.getId(), med, batch.getBatchNo(), qty, lineTotal);
-                    item.setBilledIpChargeId(chargeId);
-                }
+                item.setBilledIpChargeId(null);
 
                 savedItems.add(saleItemRepository.save(item));
             }
@@ -208,26 +212,48 @@ public class PharmacyBillingService {
         }
         BigDecimal netAmount = scale2(totalBeforeDiscount.subtract(discount));
 
+        BigDecimal advanceAdjusted = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         BigDecimal paidAmount;
-        BigDecimal dueAmount;
-        String status;
         if ("IP".equals(encounterType)) {
-            paidAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-            dueAmount = netAmount;
-            status = "BILLED_TO_IP";
+            BigDecimal availableAdvance = computeAvailableIpAdvance(ipid);
+            if (req.advanceAmount() != null) {
+                advanceAdjusted = scale2(req.advanceAmount());
+                if (advanceAdjusted.compareTo(availableAdvance) > 0) {
+                    throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Requested advance adjustment (" + advanceAdjusted + ") exceeds available IP Pharmacy advance (" + availableAdvance + ")"
+                    );
+                }
+                if (advanceAdjusted.compareTo(netAmount) > 0) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Advance adjustment cannot exceed net bill amount");
+                }
+            } else if (Boolean.TRUE.equals(req.applyAdvance())) {
+                advanceAdjusted = availableAdvance.min(netAmount);
+            }
+
+            BigDecimal remainingAfterAdvance = scale2(netAmount.subtract(advanceAdjusted));
+            paidAmount = req.paidAmount() == null ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP) : scale2(req.paidAmount());
+            if (paidAmount.compareTo(remainingAfterAdvance) > 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paid amount cannot exceed remaining payable after advance");
+            }
+            if (paidAmount.compareTo(BigDecimal.ZERO) == 0 && advanceAdjusted.compareTo(BigDecimal.ZERO) > 0) {
+                savedSale.setPaymentMode("ADVANCE_ADJ");
+            }
         } else {
             paidAmount = req.paidAmount() == null ? netAmount : scale2(req.paidAmount());
             if (paidAmount.compareTo(netAmount) > 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paid amount cannot exceed net bill amount");
             }
-            dueAmount = scale2(netAmount.subtract(paidAmount));
-            if (dueAmount.compareTo(BigDecimal.ZERO) == 0) {
-                status = "PAID";
-            } else if (paidAmount.compareTo(BigDecimal.ZERO) > 0) {
-                status = "PARTIAL";
-            } else {
-                status = "DUE";
-            }
+        }
+
+        BigDecimal dueAmount = scale2(netAmount.subtract(advanceAdjusted).subtract(paidAmount).max(BigDecimal.ZERO));
+        String status;
+        if (dueAmount.compareTo(BigDecimal.ZERO) == 0) {
+            status = "PAID";
+        } else if (paidAmount.compareTo(BigDecimal.ZERO) > 0 || advanceAdjusted.compareTo(BigDecimal.ZERO) > 0) {
+            status = "PARTIAL";
+        } else {
+            status = "DUE";
         }
 
         savedSale.setGrossAmount(scale2(grossTotal));
@@ -235,9 +261,17 @@ public class PharmacyBillingService {
         savedSale.setTaxAmount(scale2(taxTotal));
         savedSale.setNetAmount(netAmount);
         savedSale.setPaidAmount(paidAmount);
+        savedSale.setAdvanceAdjusted(advanceAdjusted);
         savedSale.setDueAmount(dueAmount);
         savedSale.setStatus(status);
         savedSale = saleRepository.save(savedSale);
+
+        if (advanceAdjusted.compareTo(BigDecimal.ZERO) > 0) {
+            recordSalePayment(savedSale, advanceAdjusted, "ADVANCE_ADJ", "Adjusted from IP Pharmacy Advance at billing");
+        }
+        if (paidAmount.compareTo(BigDecimal.ZERO) > 0) {
+            recordSalePayment(savedSale, paidAmount, savedSale.getPaymentMode(), "Collected at billing");
+        }
 
         return toSaleResponse(savedSale, savedItems);
     }
@@ -246,9 +280,6 @@ public class PharmacyBillingService {
     public PharmacySaleResponse collectPayment(Long saleId, PharmacyPaymentRequest req) {
         PharmacySale sale = saleRepository.findById(saleId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pharmacy bill not found"));
-        if ("IP".equalsIgnoreCase(sale.getEncounterType())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "IP pharmacy dues must be settled in IP Billing");
-        }
         if ("CANCELLED".equalsIgnoreCase(sale.getStatus()) || "RETURNED".equalsIgnoreCase(sale.getStatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot collect payment on a cancelled or returned bill");
         }
@@ -257,19 +288,38 @@ public class PharmacyBillingService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment exceeds due amount (" + sale.getDueAmount() + ")");
         }
 
-        BigDecimal newPaid = scale2(sale.getPaidAmount().add(amount));
-        BigDecimal newDue = scale2(sale.getNetAmount().subtract(newPaid));
-        sale.setPaidAmount(newPaid);
-        sale.setDueAmount(newDue);
-        if (trimToNull(req.paymentMode()) != null) {
-            sale.setPaymentMode(req.paymentMode().trim().toUpperCase(Locale.ROOT));
+        String mode = defaultIfBlank(req.paymentMode(), "CASH").toUpperCase(Locale.ROOT);
+        if ("ADVANCE_ADJ".equals(mode)) {
+            if (!"IP".equalsIgnoreCase(sale.getEncounterType()) || trimToNull(sale.getIpid()) == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Advance adjustment is only supported for IP pharmacy bills");
+            }
+            BigDecimal availableAdvance = computeAvailableIpAdvance(sale.getIpid());
+            if (amount.compareTo(availableAdvance) > 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Advance adjustment exceeds available IP Pharmacy advance (" + availableAdvance + ")"
+                );
+            }
+            sale.setAdvanceAdjusted(scale2(sale.getAdvanceAdjusted().add(amount)));
+        } else {
+            sale.setPaidAmount(scale2(sale.getPaidAmount().add(amount)));
+            sale.setPaymentMode(mode);
         }
+
+        BigDecimal newDue = scale2(
+            sale.getNetAmount()
+                .subtract(sale.getAdvanceAdjusted())
+                .subtract(sale.getPaidAmount())
+                .max(BigDecimal.ZERO)
+        );
+        sale.setDueAmount(newDue);
         sale.setStatus(newDue.compareTo(BigDecimal.ZERO) == 0 ? "PAID" : "PARTIAL");
         if (trimToNull(req.remarks()) != null) {
             String base = sale.getRemarks() == null ? "" : sale.getRemarks() + " | ";
             sale.setRemarks(base + req.remarks().trim());
         }
         PharmacySale saved = saleRepository.save(sale);
+        recordSalePayment(saved, amount, mode, defaultIfBlank(req.remarks(), "Due collection"));
         return toSaleResponse(saved, saleItemRepository.findBySaleId(saved.getId()));
     }
 
@@ -351,6 +401,67 @@ public class PharmacyBillingService {
         return toSaleResponse(saved, items);
     }
 
+    @Transactional
+    public PharmacyIpAdvanceResponse recordIpAdvance(PharmacyIpAdvanceRequest req) {
+        IpAdmission admission = ipAdmissionRepository.findByIpidWithPatient(req.ipid().trim())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found: " + req.ipid()));
+        if ("CANCELLED".equalsIgnoreCase(admission.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot record pharmacy advance for a cancelled admission");
+        }
+        String entryType = defaultIfBlank(req.entryType(), "ADVANCE").toUpperCase(Locale.ROOT);
+        if (!VALID_ADVANCE_TYPES.contains(entryType)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid entryType: " + entryType);
+        }
+        if ("ADVANCE".equals(entryType) && "DISCHARGED".equalsIgnoreCase(admission.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot collect new IP pharmacy advance after discharge");
+        }
+
+        BigDecimal amount = scale2(req.amount());
+        if ("REFUND".equals(entryType)) {
+            BigDecimal available = computeAvailableIpAdvance(admission.getIpid());
+            if (amount.compareTo(available) > 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Refund exceeds available IP pharmacy advance (" + available + ")"
+                );
+            }
+        }
+
+        PharmacyIpAdvance adv = new PharmacyIpAdvance();
+        adv.setReceiptNo(generateAdvanceReceiptNo(LocalDate.now()));
+        adv.setIpAdmission(admission);
+        adv.setIpid(admission.getIpid());
+        adv.setPatient(admission.getPatient());
+        adv.setAmount(amount);
+        adv.setPaymentMode(defaultIfBlank(req.paymentMode(), "CASH").toUpperCase(Locale.ROOT));
+        adv.setEntryType(entryType);
+        adv.setReferenceNo(trimToNull(req.referenceNo()));
+        adv.setRemarks(trimToNull(req.remarks()));
+        adv.setReceivedAt(LocalDateTime.now());
+        PharmacyIpAdvance saved = ipAdvanceRepository.save(adv);
+        return toAdvanceResponse(saved);
+    }
+
+    @Transactional
+    public PharmacyIpAdvanceResponse cancelIpAdvance(Long advanceId) {
+        PharmacyIpAdvance adv = ipAdvanceRepository.findById(advanceId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP pharmacy advance not found"));
+        if (adv.isCancelled()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Advance entry is already cancelled");
+        }
+        if ("ADVANCE".equalsIgnoreCase(adv.getEntryType())) {
+            BigDecimal availableAfter = computeAvailableIpAdvance(adv.getIpid()).subtract(adv.getAmount());
+            if (availableAfter.compareTo(BigDecimal.ZERO) < 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Cannot cancel advance that has already been adjusted against bills or refunded"
+                );
+            }
+        }
+        adv.setCancelled(true);
+        return toAdvanceResponse(ipAdvanceRepository.save(adv));
+    }
+
     @Transactional(readOnly = true)
     public PharmacyIpContextResponse getIpContext(String ipid) {
         IpAdmission admission = ipAdmissionRepository.findByIpidWithPatient(ipid.trim())
@@ -391,13 +502,7 @@ public class PharmacyBillingService {
             ))
             .toList();
 
-        List<PharmacySale> sales = saleRepository.findByIpidOrderByDesc(admission.getIpid());
-        List<PharmacySaleResponse> saleResponses = hydrateSaleResponses(sales);
-        BigDecimal totalIpBilled = sales.stream()
-            .filter(s -> !"CANCELLED".equalsIgnoreCase(s.getStatus()) && !"RETURNED".equalsIgnoreCase(s.getStatus()))
-            .map(PharmacySale::getNetAmount)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-
+        IpFinancialSnapshot snap = buildIpFinancialSnapshot(admission.getIpid());
         Optional<IpDischargeSummary> dsOpt = dischargeSummaryRepository.findByIpidWithAdmission(admission.getIpid());
         return new PharmacyIpContextResponse(
             admission.getId(),
@@ -412,11 +517,146 @@ public class PharmacyBillingService {
             dsOpt.map(IpDischargeSummary::getSummaryCode).orElse(null),
             dsOpt.map(IpDischargeSummary::getStatus).orElse(null),
             dsOpt.map(IpDischargeSummary::isPharmacyCleared).orElse(false),
-            scale2(totalIpBilled),
+            snap.netTotal(),
+            snap.totalAdvanceCollected(),
+            snap.totalAdvanceRefunded(),
+            snap.totalAdvanceAdjusted(),
+            snap.availableAdvanceBalance(),
+            snap.totalDirectPaid(),
+            snap.totalDueBalance(),
             marOrders,
             roundMeds,
-            saleResponses
+            snap.bills(),
+            snap.advances(),
+            snap.payments()
         );
+    }
+
+    @Transactional(readOnly = true)
+    public PharmacyIpSummaryBillResponse getIpSummaryBill(String ipid) {
+        IpAdmission admission = ipAdmissionRepository.findByIpidWithPatient(ipid.trim())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found: " + ipid));
+        Patient patient = admission.getPatient();
+        IpFinancialSnapshot snap = buildIpFinancialSnapshot(admission.getIpid());
+
+        List<PharmacyIpSummaryBillResponse.SummaryLineItem> consolidatedItems = new ArrayList<>();
+        for (PharmacySaleResponse bill : snap.bills()) {
+            if ("CANCELLED".equalsIgnoreCase(bill.status()) || "RETURNED".equalsIgnoreCase(bill.status())) continue;
+            for (PharmacySaleResponse.ItemResponse item : bill.items()) {
+                int netQty = Math.max(0, item.quantity() - item.returnedQty());
+                if (netQty <= 0) continue;
+                BigDecimal lineGross = scale2(item.unitPrice().multiply(BigDecimal.valueOf(netQty)));
+                BigDecimal lineTax = scale2(lineGross.multiply(item.gstPercent()).divide(HUNDRED, 2, RoundingMode.HALF_UP));
+                BigDecimal lineTotal = scale2(lineGross.add(lineTax));
+                consolidatedItems.add(new PharmacyIpSummaryBillResponse.SummaryLineItem(
+                    bill.billNo(),
+                    bill.billDate(),
+                    item.itemCode(),
+                    item.medicineName(),
+                    item.batchNo(),
+                    item.expiryDate(),
+                    netQty,
+                    item.unitPrice(),
+                    item.gstPercent(),
+                    lineTax,
+                    lineTotal
+                ));
+            }
+        }
+
+        return new PharmacyIpSummaryBillResponse(
+            admission.getId(),
+            admission.getIpid(),
+            admission.getPmrn(),
+            formatPatientName(patient),
+            patient.getMobileNumber(),
+            admission.getWardName(),
+            admission.getBedNumber(),
+            admission.getDoctor(),
+            admission.getStatus(),
+            admission.getAdmitDateTime(),
+            snap.activeBillsCount(),
+            snap.grossTotal(),
+            snap.discountTotal(),
+            snap.taxTotal(),
+            snap.netTotal(),
+            snap.totalAdvanceCollected(),
+            snap.totalAdvanceRefunded(),
+            snap.totalAdvanceAdjusted(),
+            snap.availableAdvanceBalance(),
+            snap.totalDirectPaid(),
+            snap.totalDueBalance(),
+            snap.availableAdvanceBalance(),
+            consolidatedItems,
+            snap.bills(),
+            snap.advances(),
+            snap.payments()
+        );
+    }
+
+    @Transactional
+    public PharmacyIpSummaryBillResponse settleIpSummaryDues(PharmacyIpSettleRequest req) {
+        IpAdmission admission = ipAdmissionRepository.findByIpidWithPatient(req.ipid().trim())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found: " + req.ipid()));
+
+        List<PharmacySale> openBills = saleRepository.findOpenDueByIpidOrderByAsc(admission.getIpid());
+        BigDecimal totalDue = openBills.stream()
+            .map(PharmacySale::getDueAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (totalDue.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No pending IP pharmacy dues to settle");
+        }
+
+        BigDecimal advancePool = req.useAvailableAdvance()
+            ? computeAvailableIpAdvance(admission.getIpid())
+            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal cashPool = req.cashAmount() == null ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP) : scale2(req.cashAmount());
+        if (advancePool.add(cashPool).compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a cash/UPI/card amount or enable available advance adjustment");
+        }
+
+        BigDecimal maxCashAllowed = scale2(totalDue.subtract(advancePool.min(totalDue)));
+        if (cashPool.compareTo(maxCashAllowed) > 0) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Settlement payment (" + cashPool + ") exceeds remaining balance after advance (" + maxCashAllowed + ")"
+            );
+        }
+
+        String mode = defaultIfBlank(req.paymentMode(), "CASH").toUpperCase(Locale.ROOT);
+        String note = defaultIfBlank(req.remarks(), "IP pharmacy summary settlement");
+
+        for (PharmacySale bill : openBills) {
+            BigDecimal billDue = scale2(bill.getDueAmount());
+            if (billDue.compareTo(BigDecimal.ZERO) <= 0) continue;
+
+            if (advancePool.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal advUsed = advancePool.min(billDue);
+                bill.setAdvanceAdjusted(scale2(bill.getAdvanceAdjusted().add(advUsed)));
+                billDue = scale2(billDue.subtract(advUsed));
+                advancePool = scale2(advancePool.subtract(advUsed));
+                recordSalePayment(bill, advUsed, "ADVANCE_ADJ", note + " (Advance Adjusted)");
+            }
+
+            if (billDue.compareTo(BigDecimal.ZERO) > 0 && cashPool.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal cashUsed = cashPool.min(billDue);
+                bill.setPaidAmount(scale2(bill.getPaidAmount().add(cashUsed)));
+                bill.setPaymentMode(mode);
+                billDue = scale2(billDue.subtract(cashUsed));
+                cashPool = scale2(cashPool.subtract(cashUsed));
+                recordSalePayment(bill, cashUsed, mode, note);
+            }
+
+            bill.setDueAmount(billDue);
+            bill.setStatus(billDue.compareTo(BigDecimal.ZERO) == 0 ? "PAID" : "PARTIAL");
+            saleRepository.save(bill);
+
+            if (advancePool.compareTo(BigDecimal.ZERO) == 0 && cashPool.compareTo(BigDecimal.ZERO) == 0) {
+                break;
+            }
+        }
+
+        return getIpSummaryBill(admission.getIpid());
     }
 
     @Transactional
@@ -485,7 +725,9 @@ public class PharmacyBillingService {
         BigDecimal discountTotal = sales.stream().map(PharmacySale::getDiscountAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal taxTotal = sales.stream().map(PharmacySale::getTaxAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal netTotal = sales.stream().map(PharmacySale::getNetAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal paidTotal = sales.stream().map(PharmacySale::getPaidAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal paidTotal = sales.stream()
+            .map(s -> scale2(s.getPaidAmount()).add(scale2(s.getAdvanceAdjusted())))
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal dueTotal = sales.stream().map(PharmacySale::getDueAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
 
         Map<BigDecimal, BigDecimal[]> gstBuckets = new TreeMap<>();
@@ -629,21 +871,28 @@ public class PharmacyBillingService {
         if (allReturned) {
             sale.setStatus("RETURNED");
             sale.setDueAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            sale.setAdvanceAdjusted(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             if (sale.getPaidAmount().compareTo(net) > 0) {
                 sale.setPaidAmount(net);
             }
-        } else if ("IP".equalsIgnoreCase(sale.getEncounterType())) {
-            sale.setDueAmount(net);
-            sale.setStatus("BILLED_TO_IP");
         } else {
-            if (sale.getPaidAmount().compareTo(net) > 0) {
-                sale.setPaidAmount(net);
+            BigDecimal totalSettled = scale2(sale.getAdvanceAdjusted()).add(scale2(sale.getPaidAmount()));
+            if (totalSettled.compareTo(net) > 0) {
+                BigDecimal excess = scale2(totalSettled.subtract(net));
+                BigDecimal advReduce = scale2(sale.getAdvanceAdjusted()).min(excess);
+                sale.setAdvanceAdjusted(scale2(sale.getAdvanceAdjusted().subtract(advReduce)));
+                BigDecimal remAfterAdv = scale2(net.subtract(sale.getAdvanceAdjusted()).max(BigDecimal.ZERO));
+                if (sale.getPaidAmount().compareTo(remAfterAdv) > 0) {
+                    sale.setPaidAmount(remAfterAdv);
+                }
             }
-            BigDecimal due = scale2(net.subtract(sale.getPaidAmount()));
+            BigDecimal due = scale2(
+                net.subtract(scale2(sale.getAdvanceAdjusted())).subtract(scale2(sale.getPaidAmount())).max(BigDecimal.ZERO)
+            );
             sale.setDueAmount(due);
             if (due.compareTo(BigDecimal.ZERO) == 0) {
                 sale.setStatus("PAID");
-            } else if (sale.getPaidAmount().compareTo(BigDecimal.ZERO) > 0) {
+            } else if (sale.getPaidAmount().compareTo(BigDecimal.ZERO) > 0 || sale.getAdvanceAdjusted().compareTo(BigDecimal.ZERO) > 0) {
                 sale.setStatus("PARTIAL");
             } else {
                 sale.setStatus("DUE");
@@ -737,6 +986,7 @@ public class PharmacyBillingService {
             scale2(s.getTaxAmount()),
             scale2(s.getNetAmount()),
             scale2(s.getPaidAmount()),
+            scale2(s.getAdvanceAdjusted()),
             scale2(s.getDueAmount()),
             s.getPaymentMode(),
             s.getStatus(),
@@ -744,6 +994,165 @@ public class PharmacyBillingService {
             s.getCreatedAt(),
             s.getCreatedBy(),
             itemDtos
+        );
+    }
+
+    private BigDecimal computeAvailableIpAdvance(String ipid) {
+        List<PharmacyIpAdvance> advances = ipAdvanceRepository.findByIpidOrderByDesc(ipid);
+        List<PharmacySale> sales = saleRepository.findByIpidOrderByDesc(ipid);
+
+        BigDecimal collected = advances.stream()
+            .filter(a -> !a.isCancelled() && "ADVANCE".equalsIgnoreCase(a.getEntryType()))
+            .map(PharmacyIpAdvance::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal refunded = advances.stream()
+            .filter(a -> !a.isCancelled() && "REFUND".equalsIgnoreCase(a.getEntryType()))
+            .map(PharmacyIpAdvance::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal adjusted = sales.stream()
+            .filter(s -> !"CANCELLED".equalsIgnoreCase(s.getStatus()))
+            .map(s -> scale2(s.getAdvanceAdjusted()))
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        return scale2(collected.subtract(refunded).subtract(adjusted).max(BigDecimal.ZERO));
+    }
+
+    private IpFinancialSnapshot buildIpFinancialSnapshot(String ipid) {
+        List<PharmacySale> sales = saleRepository.findByIpidOrderByDesc(ipid);
+        List<PharmacySaleResponse> billDtos = hydrateSaleResponses(sales);
+        List<PharmacyIpAdvance> advRows = ipAdvanceRepository.findByIpidOrderByDesc(ipid);
+        List<PharmacyIpAdvanceResponse> advDtos = advRows.stream().map(this::toAdvanceResponse).toList();
+        List<PharmacyPaymentResponse> payDtos = paymentRepository.findByIpidOrderByDesc(ipid).stream()
+            .map(this::toPaymentResponse)
+            .toList();
+
+        List<PharmacySale> activeSales = sales.stream()
+            .filter(s -> !"CANCELLED".equalsIgnoreCase(s.getStatus()) && !"RETURNED".equalsIgnoreCase(s.getStatus()))
+            .toList();
+
+        BigDecimal grossTotal = activeSales.stream().map(PharmacySale::getGrossAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal discountTotal = activeSales.stream().map(PharmacySale::getDiscountAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal taxTotal = activeSales.stream().map(PharmacySale::getTaxAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal netTotal = activeSales.stream().map(PharmacySale::getNetAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal directPaid = activeSales.stream().map(PharmacySale::getPaidAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal dueTotal = activeSales.stream().map(PharmacySale::getDueAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal totalAdvanceAdjusted = sales.stream()
+            .filter(s -> !"CANCELLED".equalsIgnoreCase(s.getStatus()))
+            .map(s -> scale2(s.getAdvanceAdjusted()))
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalAdvanceCollected = advRows.stream()
+            .filter(a -> !a.isCancelled() && "ADVANCE".equalsIgnoreCase(a.getEntryType()))
+            .map(PharmacyIpAdvance::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalAdvanceRefunded = advRows.stream()
+            .filter(a -> !a.isCancelled() && "REFUND".equalsIgnoreCase(a.getEntryType()))
+            .map(PharmacyIpAdvance::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal availableAdvance = totalAdvanceCollected
+            .subtract(totalAdvanceRefunded)
+            .subtract(totalAdvanceAdjusted)
+            .max(BigDecimal.ZERO);
+
+        return new IpFinancialSnapshot(
+            activeSales.size(),
+            scale2(grossTotal),
+            scale2(discountTotal),
+            scale2(taxTotal),
+            scale2(netTotal),
+            scale2(totalAdvanceCollected),
+            scale2(totalAdvanceRefunded),
+            scale2(totalAdvanceAdjusted),
+            scale2(availableAdvance),
+            scale2(directPaid),
+            scale2(dueTotal),
+            billDtos,
+            advDtos,
+            payDtos
+        );
+    }
+
+    private void recordSalePayment(PharmacySale sale, BigDecimal amount, String paymentMode, String remarks) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) return;
+        PharmacyPayment payment = new PharmacyPayment();
+        payment.setReceiptNo(generatePaymentReceiptNo(LocalDate.now()));
+        payment.setSale(sale);
+        payment.setIpid(sale.getIpid());
+        payment.setAmount(scale2(amount));
+        payment.setPaymentMode(defaultIfBlank(paymentMode, "CASH").toUpperCase(Locale.ROOT));
+        payment.setRemarks(trimToNull(remarks));
+        payment.setPaidAt(LocalDateTime.now());
+        paymentRepository.save(payment);
+    }
+
+    private String generateAdvanceReceiptNo(LocalDate date) {
+        String prefix = "PHA-" + date.format(DateTimeFormatter.BASIC_ISO_DATE) + "-";
+        int seq = ipAdvanceRepository.findMaxReceiptNoByPrefix(prefix)
+            .map(max -> {
+                try {
+                    return Integer.parseInt(max.substring(prefix.length())) + 1;
+                } catch (Exception ex) {
+                    return 1;
+                }
+            })
+            .orElse(1);
+        String candidate = prefix + String.format("%04d", seq);
+        while (ipAdvanceRepository.existsByReceiptNo(candidate)) {
+            seq++;
+            candidate = prefix + String.format("%04d", seq);
+        }
+        return candidate;
+    }
+
+    private String generatePaymentReceiptNo(LocalDate date) {
+        String prefix = "PHP-" + date.format(DateTimeFormatter.BASIC_ISO_DATE) + "-";
+        int seq = paymentRepository.findMaxReceiptNoByPrefix(prefix)
+            .map(max -> {
+                try {
+                    return Integer.parseInt(max.substring(prefix.length())) + 1;
+                } catch (Exception ex) {
+                    return 1;
+                }
+            })
+            .orElse(1);
+        String candidate = prefix + String.format("%04d", seq);
+        while (paymentRepository.existsByReceiptNo(candidate)) {
+            seq++;
+            candidate = prefix + String.format("%04d", seq);
+        }
+        return candidate;
+    }
+
+    private PharmacyIpAdvanceResponse toAdvanceResponse(PharmacyIpAdvance a) {
+        return new PharmacyIpAdvanceResponse(
+            a.getId(),
+            a.getReceiptNo(),
+            a.getIpid(),
+            a.getPatient() != null ? a.getPatient().getPmrn() : null,
+            formatPatientName(a.getPatient()),
+            scale2(a.getAmount()),
+            a.getPaymentMode(),
+            a.getEntryType(),
+            a.getReferenceNo(),
+            a.getRemarks(),
+            a.getReceivedAt(),
+            a.isCancelled(),
+            a.getCreatedBy()
+        );
+    }
+
+    private PharmacyPaymentResponse toPaymentResponse(PharmacyPayment p) {
+        return new PharmacyPaymentResponse(
+            p.getId(),
+            p.getReceiptNo(),
+            p.getSale().getId(),
+            p.getSale().getBillNo(),
+            p.getIpid(),
+            scale2(p.getAmount()),
+            p.getPaymentMode(),
+            p.getRemarks(),
+            p.getPaidAt(),
+            p.getCreatedBy()
         );
     }
 
@@ -757,4 +1166,21 @@ public class PharmacyBillingService {
     }
 
     private record BatchAllocation(MedicineStockBatch batch, int qty) {}
+
+    private record IpFinancialSnapshot(
+        int activeBillsCount,
+        BigDecimal grossTotal,
+        BigDecimal discountTotal,
+        BigDecimal taxTotal,
+        BigDecimal netTotal,
+        BigDecimal totalAdvanceCollected,
+        BigDecimal totalAdvanceRefunded,
+        BigDecimal totalAdvanceAdjusted,
+        BigDecimal availableAdvanceBalance,
+        BigDecimal totalDirectPaid,
+        BigDecimal totalDueBalance,
+        List<PharmacySaleResponse> bills,
+        List<PharmacyIpAdvanceResponse> advances,
+        List<PharmacyPaymentResponse> payments
+    ) {}
 }

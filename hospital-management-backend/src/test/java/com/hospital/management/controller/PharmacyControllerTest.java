@@ -86,7 +86,7 @@ class PharmacyControllerTest {
             10L, "PHM-20261206-0001", "OP", 5L, "PMRN-5", "OP-5", null,
             "Kiran Kumar", null, null, LocalDate.now(),
             new BigDecimal("100.00"), BigDecimal.ZERO, new BigDecimal("5.00"),
-            new BigDecimal("105.00"), new BigDecimal("105.00"), BigDecimal.ZERO,
+            new BigDecimal("105.00"), new BigDecimal("105.00"), BigDecimal.ZERO, BigDecimal.ZERO,
             "CASH", "PAID", null, LocalDateTime.now(), "pharmacist", List.of()
         ));
 
@@ -112,7 +112,8 @@ class PharmacyControllerTest {
                 55L, "IP-2026-001", "PMRN-1", "Ravi", "9999999999",
                 "General Ward", "B-2", "Dr. Rao", "ADMITTED",
                 "DS-1", "DRAFT", true, BigDecimal.ZERO,
-                List.of(), List.of(), List.of()
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                List.of(), List.of(), List.of(), List.of(), List.of()
             )
         );
 

@@ -70,6 +70,9 @@ public class PharmacySale extends LabAuditEntity {
     private BigDecimal paidAmount = BigDecimal.ZERO;
 
     @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal advanceAdjusted = BigDecimal.ZERO;
+
+    @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal dueAmount = BigDecimal.ZERO;
 
     @Column(length = 24)
@@ -128,6 +131,9 @@ public class PharmacySale extends LabAuditEntity {
 
     public BigDecimal getPaidAmount() { return paidAmount; }
     public void setPaidAmount(BigDecimal paidAmount) { this.paidAmount = paidAmount; }
+
+    public BigDecimal getAdvanceAdjusted() { return advanceAdjusted; }
+    public void setAdvanceAdjusted(BigDecimal advanceAdjusted) { this.advanceAdjusted = advanceAdjusted; }
 
     public BigDecimal getDueAmount() { return dueAmount; }
     public void setDueAmount(BigDecimal dueAmount) { this.dueAmount = dueAmount; }

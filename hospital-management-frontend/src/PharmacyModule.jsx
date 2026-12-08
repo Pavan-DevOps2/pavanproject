@@ -88,7 +88,7 @@ export default function PharmacyModule() {
             className={subTab === 'ip' ? 'selected' : ''}
             onClick={() => setSubTab('ip')}
           >
-            <BedDouble size={16} /> IP Pharmacy &amp; MAR
+            <BedDouble size={16} /> IP Pharmacy Billing &amp; Advance
           </button>
         )}
         {canStock && (

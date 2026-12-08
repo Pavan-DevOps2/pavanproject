@@ -22,6 +22,7 @@ public record PharmacySaleResponse(
     BigDecimal taxAmount,
     BigDecimal netAmount,
     BigDecimal paidAmount,
+    BigDecimal advanceAdjusted,
     BigDecimal dueAmount,
     String paymentMode,
     String status,

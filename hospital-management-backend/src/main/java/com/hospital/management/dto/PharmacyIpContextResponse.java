@@ -19,9 +19,17 @@ public record PharmacyIpContextResponse(
     String dischargeSummaryStatus,
     boolean pharmacyCleared,
     BigDecimal totalIpPharmacyBilled,
+    BigDecimal totalAdvanceCollected,
+    BigDecimal totalAdvanceRefunded,
+    BigDecimal totalAdvanceAdjusted,
+    BigDecimal availableAdvanceBalance,
+    BigDecimal totalDirectPaid,
+    BigDecimal totalDueBalance,
     List<MarOrderSummary> activeMarOrders,
     List<RoundMedicationNote> roundMedications,
-    List<PharmacySaleResponse> issuedSales
+    List<PharmacySaleResponse> issuedSales,
+    List<PharmacyIpAdvanceResponse> advances,
+    List<PharmacyPaymentResponse> payments
 ) {
     public record MarOrderSummary(
         Long id,
