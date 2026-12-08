@@ -117,7 +117,7 @@ export default function BloodBankModule() {
             className={tab === 'issue' ? 'selected' : ''}
             onClick={() => setTab('issue')}
           >
-            <Activity size={16} /> Issue, Transfusion &amp; Return
+            <Activity size={16} /> Blood Issue &amp; Return
           </button>
         )}
         {canReports && (
@@ -167,8 +167,6 @@ export default function BloodBankModule() {
       {canIssueTransfusion && tab === 'issue' && (
         <BloodBankIssueTransfusionScreen
           canIssueReturn={hasAnyPermission('BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE')}
-          canMonitor={hasAnyPermission('BB_TRANSFUSION_NURSE', 'BB_CROSSMATCH_ISSUE')}
-          user={user}
         />
       )}
       {canReports && tab === 'reports' && <BloodBankReportsScreen />}

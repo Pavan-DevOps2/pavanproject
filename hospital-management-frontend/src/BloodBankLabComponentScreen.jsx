@@ -10,13 +10,47 @@ import {
 import { extractErrorMessage, formatDateTimePayload, getCurrentDateTimeLocal } from './opUtils';
 
 const COMPONENT_DEFAULTS = {
-  WHOLE_BLOOD: { vol: 450, equip: 'Blood Bank Fridge #1 (2-6°C)', days: 35 },
-  PRBC: { vol: 280, equip: 'Blood Bank Fridge #1 (2-6°C)', days: 42 },
+  WHOLE_BLOOD: { vol: 450, equip: 'Blood Centre Fridge #1 (2-6°C)', days: 35 },
+  PRBC: { vol: 280, equip: 'Blood Centre Fridge #1 (2-6°C)', days: 42 },
+  WASHED_RBC: { vol: 200, equip: 'Blood Centre Fridge #1 (2-6°C)', days: 1 },
   FFP: { vol: 220, equip: 'Deep Freezer (-30°C)', days: 365 },
+  PRP: { vol: 220, equip: 'Platelet Incubator & Agitator (20-24°C)', days: 5 },
   PLATELET_RDP: { vol: 60, equip: 'Platelet Incubator & Agitator (20-24°C)', days: 5 },
   PLATELET_SDP: { vol: 250, equip: 'Platelet Incubator & Agitator (20-24°C)', days: 5 },
-  CRYOPRECIPITATE: { vol: 25, equip: 'Deep Freezer (-30°C)', days: 365 }
+  SINGLE_DONOR_PLASMA: { vol: 250, equip: 'Deep Freezer (-30°C)', days: 365 },
+  CRYOPRECIPITATE: { vol: 25, equip: 'Deep Freezer (-30°C)', days: 365 },
+  CRYO_POOR_PLASMA: { vol: 200, equip: 'Deep Freezer (-30°C)', days: 365 },
+  OTHERS: { vol: 250, equip: 'Blood Centre Fridge #1 (2-6°C)', days: 35 }
 };
+
+const EMPTY_LAB_FORM = {
+  collectionId: '',
+  sampleBarcode: '',
+  aboGroup: '',
+  rhTyping: '',
+  hivStatus: '',
+  hbsagStatus: '',
+  hcvStatus: '',
+  syphilisStatus: '',
+  malariaStatus: '',
+  testMethod: '',
+  kitLotNumber: '',
+  technician: '',
+  verifiedBy: '',
+  finalStatus: ''
+};
+
+function formatTtiDisplay(val) {
+  const map = {
+    NON_REACTIVE: 'Non-Reactive',
+    REACTIVE: 'Reactive',
+    POSITIVE: 'Positive',
+    NEGATIVE: 'Negative',
+    NOT_FOUND: 'Not-Found',
+    FOUND: 'Found'
+  };
+  return map[val] || val || '—';
+}
 
 function calcExpiryLocal(prepLocal, days) {
   const base = prepLocal ? new Date(prepLocal) : new Date();
@@ -33,36 +67,21 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState({ type: '', text: '' });
 
-  const [labForm, setLabForm] = useState({
-    collectionId: '',
-    sampleBarcode: '',
-    aboGroup: 'O',
-    rhTyping: 'POSITIVE',
-    hivStatus: 'NON_REACTIVE',
-    hbsagStatus: 'NON_REACTIVE',
-    hcvStatus: 'NON_REACTIVE',
-    syphilisStatus: 'NON_REACTIVE',
-    malariaStatus: 'NON_REACTIVE',
-    testMethod: 'ELISA',
-    kitLotNumber: '',
-    technician: user?.fullName || '',
-    verifiedBy: '',
-    finalStatus: 'SUITABLE'
-  });
+  const [labForm, setLabForm] = useState(EMPTY_LAB_FORM);
   const [savingLab, setSavingLab] = useState(false);
 
   const nowLocal = getCurrentDateTimeLocal();
   const [compForm, setCompForm] = useState({
     collectionId: '',
-    componentType: 'PRBC',
+    componentType: '',
     componentBagNumber: '',
-    volumeMl: '280',
+    volumeMl: '',
     preparationDateTime: nowLocal,
-    expiryDateTime: calcExpiryLocal(nowLocal, 42),
-    storageCentre: 'Main Hospital',
-    storageEquipment: 'Blood Bank Fridge #1 (2-6°C)',
-    shelfPosition: 'Rack-A1',
-    preparedBy: user?.fullName || '',
+    expiryDateTime: '',
+    storageCentre: '',
+    storageEquipment: '',
+    shelfPosition: '',
+    preparedBy: '',
     verifiedBy: ''
   });
   const [savingComp, setSavingComp] = useState(false);
@@ -91,16 +110,21 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
 
   const handleCollectionSelectForLab = collectionId => {
     const col = collections.find(c => String(c.id) === String(collectionId));
-    let abo = 'O';
-    let rh = 'POSITIVE';
+    let abo = '';
+    let rh = '';
     if (col?.bloodGroup) {
-      rh = col.bloodGroup.endsWith('-') ? 'NEGATIVE' : 'POSITIVE';
-      abo = col.bloodGroup.replace(/[+-]/g, '') || 'O';
+      if (col.bloodGroup.toLowerCase() === 'other' || col.bloodGroup.toLowerCase() === 'others') {
+        abo = 'OTHER';
+        rh = 'POSITIVE';
+      } else {
+        rh = col.bloodGroup.endsWith('-') ? 'NEGATIVE' : 'POSITIVE';
+        abo = col.bloodGroup.replace(/[+-]/g, '') || '';
+      }
     }
     setLabForm(prev => ({
       ...prev,
       collectionId,
-      sampleBarcode: col ? `SMP-${col.collectionBagNumber}` : prev.sampleBarcode,
+      sampleBarcode: col ? `SMP-${col.collectionBagNumber}` : '',
       aboGroup: abo,
       rhTyping: rh
     }));
@@ -113,9 +137,18 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
         next.hivStatus === 'REACTIVE' ||
         next.hbsagStatus === 'REACTIVE' ||
         next.hcvStatus === 'REACTIVE' ||
-        next.syphilisStatus === 'REACTIVE' ||
-        next.malariaStatus === 'REACTIVE';
-      return { ...next, finalStatus: anyReactive ? 'REACTIVE' : 'SUITABLE' };
+        next.syphilisStatus === 'POSITIVE' ||
+        next.malariaStatus === 'FOUND';
+      const allClear =
+        next.hivStatus === 'NON_REACTIVE' &&
+        next.hbsagStatus === 'NON_REACTIVE' &&
+        next.hcvStatus === 'NON_REACTIVE' &&
+        next.syphilisStatus === 'NEGATIVE' &&
+        next.malariaStatus === 'NOT_FOUND';
+      return {
+        ...next,
+        finalStatus: anyReactive ? 'REACTIVE' : allClear ? 'SUITABLE' : next.finalStatus
+      };
     });
   };
 
@@ -132,6 +165,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
         type: 'success',
         text: `Lab screening for ${res.data.donationCode} recorded as ${res.data.finalStatus}.`
       });
+      setLabForm(EMPTY_LAB_FORM);
       await loadAll();
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to save lab screening.') });
@@ -141,7 +175,17 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
   };
 
   const handleComponentTypeChange = componentType => {
-    const cfg = COMPONENT_DEFAULTS[componentType] || COMPONENT_DEFAULTS.PRBC;
+    if (!componentType) {
+      setCompForm(prev => ({
+        ...prev,
+        componentType: '',
+        volumeMl: '',
+        storageEquipment: '',
+        expiryDateTime: ''
+      }));
+      return;
+    }
+    const cfg = COMPONENT_DEFAULTS[componentType] || COMPONENT_DEFAULTS.OTHERS;
     setCompForm(prev => ({
       ...prev,
       componentType,
@@ -167,7 +211,19 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
         type: 'success',
         text: `Component ${res.data.componentType} (${res.data.componentBagNumber}) added to inventory.`
       });
-      setCompForm(prev => ({ ...prev, componentBagNumber: '' }));
+      setCompForm({
+        collectionId: '',
+        componentType: '',
+        componentBagNumber: '',
+        volumeMl: '',
+        preparationDateTime: getCurrentDateTimeLocal(),
+        expiryDateTime: '',
+        storageCentre: '',
+        storageEquipment: '',
+        shelfPosition: '',
+        preparedBy: '',
+        verifiedBy: ''
+      });
       await loadAll();
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to prepare component.') });
@@ -176,7 +232,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
     }
   };
 
-  const pendingOrAllCollections = collections.filter(c => c.collectionStatus === 'COMPLETED');
+  const pendingOrAllCollections = collections.filter(c => c.collectionStatus !== 'FAILED');
   const suitableCollections = collections.filter(c => c.labStatus === 'SUITABLE');
 
   return (
@@ -208,7 +264,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
                 <option value="">-- Select Blood Collection --</option>
                 {pendingOrAllCollections.map(c => (
                   <option key={c.id} value={c.id}>
-                    {c.donationCode} · Bag {c.collectionBagNumber} · {c.bloodGroup} · Status: {c.labStatus}
+                    {c.donationCode} · {c.donorName} · Bag {c.collectionBagNumber} · {c.bloodGroup} · Status: {c.labStatus}
                   </option>
                 ))}
               </select>
@@ -219,78 +275,94 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
                 required
                 value={labForm.sampleBarcode}
                 onChange={e => setLabForm({ ...labForm, sampleBarcode: e.target.value })}
+                placeholder="Sample barcode"
               />
             </div>
             <div className="field">
               <label>ABO Grouping *</label>
               <select
+                required
                 value={labForm.aboGroup}
                 onChange={e => setLabForm({ ...labForm, aboGroup: e.target.value })}
               >
+                <option value="">-- Select ABO Group --</option>
                 <option value="A">A</option>
                 <option value="B">B</option>
                 <option value="AB">AB</option>
                 <option value="O">O</option>
+                <option value="OTHER">Other</option>
               </select>
             </div>
             <div className="field">
               <label>Rh Typing *</label>
               <select
+                required
                 value={labForm.rhTyping}
                 onChange={e => setLabForm({ ...labForm, rhTyping: e.target.value })}
               >
+                <option value="">-- Select Rh Typing --</option>
                 <option value="POSITIVE">Positive</option>
                 <option value="NEGATIVE">Negative</option>
               </select>
             </div>
             <div className="field">
-              <label>HIV 1 &amp; 2</label>
+              <label>HIV 1 &amp; 2 *</label>
               <select
+                required
                 value={labForm.hivStatus}
                 onChange={e => handleMarkerChange('hivStatus', e.target.value)}
               >
+                <option value="">-- Select HIV Result --</option>
                 <option value="NON_REACTIVE">Non-Reactive</option>
                 <option value="REACTIVE">Reactive</option>
               </select>
             </div>
             <div className="field">
-              <label>HBsAg</label>
+              <label>HBsAg *</label>
               <select
+                required
                 value={labForm.hbsagStatus}
                 onChange={e => handleMarkerChange('hbsagStatus', e.target.value)}
               >
+                <option value="">-- Select HBsAg Result --</option>
                 <option value="NON_REACTIVE">Non-Reactive</option>
                 <option value="REACTIVE">Reactive</option>
               </select>
             </div>
             <div className="field">
-              <label>HCV</label>
+              <label>HCV *</label>
               <select
+                required
                 value={labForm.hcvStatus}
                 onChange={e => handleMarkerChange('hcvStatus', e.target.value)}
               >
+                <option value="">-- Select HCV Result --</option>
                 <option value="NON_REACTIVE">Non-Reactive</option>
                 <option value="REACTIVE">Reactive</option>
               </select>
             </div>
             <div className="field">
-              <label>Syphilis (RPR / VDRL)</label>
+              <label>Syphilis (RPR / VDRL) *</label>
               <select
+                required
                 value={labForm.syphilisStatus}
                 onChange={e => handleMarkerChange('syphilisStatus', e.target.value)}
               >
-                <option value="NON_REACTIVE">Non-Reactive</option>
-                <option value="REACTIVE">Reactive</option>
+                <option value="">-- Select Syphilis Result --</option>
+                <option value="POSITIVE">Positive</option>
+                <option value="NEGATIVE">Negative</option>
               </select>
             </div>
             <div className="field">
-              <label>Malaria</label>
+              <label>Malaria *</label>
               <select
+                required
                 value={labForm.malariaStatus}
                 onChange={e => handleMarkerChange('malariaStatus', e.target.value)}
               >
-                <option value="NON_REACTIVE">Non-Reactive</option>
-                <option value="REACTIVE">Reactive</option>
+                <option value="">-- Select Malaria Result --</option>
+                <option value="NOT_FOUND">Not-Found</option>
+                <option value="FOUND">Found</option>
               </select>
             </div>
             <div className="field">
@@ -299,6 +371,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
                 value={labForm.testMethod}
                 onChange={e => setLabForm({ ...labForm, testMethod: e.target.value })}
               >
+                <option value="">-- Select Test Method --</option>
                 <option value="ELISA">ELISA</option>
                 <option value="CLIA">CLIA</option>
                 <option value="NAT">NAT</option>
@@ -318,6 +391,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
               <input
                 value={labForm.technician}
                 onChange={e => setLabForm({ ...labForm, technician: e.target.value })}
+                placeholder="Technician name"
               />
             </div>
             <div className="field">
@@ -329,11 +403,13 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
               />
             </div>
             <div className="field">
-              <label>Final Status</label>
+              <label>Final Status *</label>
               <select
+                required
                 value={labForm.finalStatus}
                 onChange={e => setLabForm({ ...labForm, finalStatus: e.target.value })}
               >
+                <option value="">-- Select Final Status --</option>
                 <option value="SUITABLE">SUITABLE</option>
                 <option value="QUARANTINE">QUARANTINE</option>
                 <option value="REACTIVE">REACTIVE</option>
@@ -371,7 +447,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
                 <option value="">-- Select TTI-Cleared SUITABLE Donation --</option>
                 {suitableCollections.map(c => (
                   <option key={c.id} value={c.id}>
-                    {c.donationCode} · Parent Bag {c.collectionBagNumber} ({c.bagType}) · {c.bloodGroup}
+                    {c.donationCode} · {c.donorName} · Parent Bag {c.collectionBagNumber} ({c.bagType}) · {c.bloodGroup}
                   </option>
                 ))}
               </select>
@@ -379,15 +455,22 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
             <div className="field">
               <label>Component Type *</label>
               <select
+                required
                 value={compForm.componentType}
                 onChange={e => handleComponentTypeChange(e.target.value)}
               >
+                <option value="">-- Select Component Type --</option>
                 <option value="WHOLE_BLOOD">Whole Blood (35d)</option>
                 <option value="PRBC">PRBC (42d)</option>
+                <option value="WASHED_RBC">Washed RBC (24h)</option>
                 <option value="FFP">FFP (365d)</option>
-                <option value="PLATELET_RDP">Platelet RDP (5d)</option>
-                <option value="PLATELET_SDP">Platelet SDP (5d)</option>
-                <option value="CRYOPRECIPITATE">Cryoprecipitate (365d)</option>
+                <option value="PRP">PRP (5d)</option>
+                <option value="PLATELET_RDP">Platelet Concentrate (5d)</option>
+                <option value="PLATELET_SDP">Single Donor Platelet (5d)</option>
+                <option value="SINGLE_DONOR_PLASMA">Single Donor Plasma (365d)</option>
+                <option value="CRYOPRECIPITATE">Cryo Precipitate (365d)</option>
+                <option value="CRYO_POOR_PLASMA">Cryo Poor Plasma (365d)</option>
+                <option value="OTHERS">Others (35d)</option>
               </select>
             </div>
             <div className="field">
@@ -404,6 +487,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
                 type="number"
                 value={compForm.volumeMl}
                 onChange={e => setCompForm({ ...compForm, volumeMl: e.target.value })}
+                placeholder="Volume in mL"
               />
             </div>
             <div className="field">
@@ -412,11 +496,11 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
                 type="datetime-local"
                 value={compForm.preparationDateTime}
                 onChange={e => {
-                  const cfg = COMPONENT_DEFAULTS[compForm.componentType] || COMPONENT_DEFAULTS.PRBC;
+                  const cfg = compForm.componentType ? (COMPONENT_DEFAULTS[compForm.componentType] || COMPONENT_DEFAULTS.OTHERS) : null;
                   setCompForm({
                     ...compForm,
                     preparationDateTime: e.target.value,
-                    expiryDateTime: calcExpiryLocal(e.target.value, cfg.days)
+                    expiryDateTime: cfg ? calcExpiryLocal(e.target.value, cfg.days) : compForm.expiryDateTime
                   });
                 }}
               />
@@ -434,6 +518,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
               <input
                 value={compForm.storageCentre}
                 onChange={e => setCompForm({ ...compForm, storageCentre: e.target.value })}
+                placeholder="e.g. Main Hospital Blood Centre"
               />
             </div>
             <div className="field">
@@ -441,6 +526,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
               <input
                 value={compForm.storageEquipment}
                 onChange={e => setCompForm({ ...compForm, storageEquipment: e.target.value })}
+                placeholder="e.g. Blood Centre Fridge / Deep Freezer"
               />
             </div>
             <div className="field">
@@ -448,6 +534,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
               <input
                 value={compForm.shelfPosition}
                 onChange={e => setCompForm({ ...compForm, shelfPosition: e.target.value })}
+                placeholder="e.g. Rack-A1"
               />
             </div>
             <div className="field">
@@ -455,6 +542,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
               <input
                 value={compForm.preparedBy}
                 onChange={e => setCompForm({ ...compForm, preparedBy: e.target.value })}
+                placeholder="Staff name"
               />
             </div>
             <div className="field">
@@ -462,6 +550,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
               <input
                 value={compForm.verifiedBy}
                 onChange={e => setCompForm({ ...compForm, verifiedBy: e.target.value })}
+                placeholder="Verifier name"
               />
             </div>
             <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
@@ -512,14 +601,16 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
                     <td>{t.sampleBarcode}</td>
                     <td>
                       <strong>
-                        {t.aboGroup} {t.rhTyping === 'NEGATIVE' ? '-' : '+'}
+                        {t.aboGroup === 'OTHER'
+                          ? 'Other'
+                          : `${t.aboGroup} ${t.rhTyping === 'NEGATIVE' ? '-' : '+'}`}
                       </strong>
                     </td>
-                    <td>{t.hivStatus}</td>
-                    <td>{t.hbsagStatus}</td>
-                    <td>{t.hcvStatus}</td>
+                    <td>{formatTtiDisplay(t.hivStatus)}</td>
+                    <td>{formatTtiDisplay(t.hbsagStatus)}</td>
+                    <td>{formatTtiDisplay(t.hcvStatus)}</td>
                     <td>
-                      {t.syphilisStatus} / {t.malariaStatus}
+                      {formatTtiDisplay(t.syphilisStatus)} / {formatTtiDisplay(t.malariaStatus)}
                     </td>
                     <td style={{ fontSize: 12 }}>
                       {t.testMethod} · {t.technician || '—'}

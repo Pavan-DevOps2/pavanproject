@@ -1,90 +1,56 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckSquare, ClipboardList, GitCompare, RefreshCw } from 'lucide-react';
-import IpPatientPicker from './IpPatientPicker';
+import { CheckSquare, GitCompare, RefreshCw } from 'lucide-react';
 import {
   createBloodBankCrossmatch,
-  createBloodBankRequest,
   getBloodBankCrossmatches,
   getBloodBankInventory,
   getBloodBankRequests,
-  recordBloodSampleDecision,
-  searchIpAdmissions,
-  searchPatients
+  recordBloodSampleDecision
 } from './api';
 import { extractErrorMessage, formatDateTimePayload, getCurrentDateTimeLocal } from './opUtils';
 
-const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
-const COMPONENTS = ['WHOLE_BLOOD', 'PRBC', 'FFP', 'PLATELET_RDP', 'PLATELET_SDP', 'CRYOPRECIPITATE'];
-
-export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user, onJumpTab }) {
+export default function BloodBankRequestCrossmatchScreen({ canEdit = false, onJumpTab }) {
   const [requests, setRequests] = useState([]);
   const [crossmatches, setCrossmatches] = useState([]);
   const [availableUnits, setAvailableUnits] = useState([]);
-  const [ipPatients, setIpPatients] = useState([]);
-  const [opPatients, setOpPatients] = useState([]);
-  const [opSearch, setOpSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState({ type: '', text: '' });
-
-  const [reqForm, setReqForm] = useState({
-    patientScope: 'IP',
-    ipid: '',
-    pmrn: '',
-    opid: '',
-    patientName: '',
-    age: '',
-    gender: 'Male',
-    wardOrDepartment: '',
-    bedNumber: '',
-    consultantDoctor: '',
-    diagnosis: '',
-    patientBloodGroup: '',
-    componentRequired: 'PRBC',
-    unitsRequested: '1',
-    requiredDateTime: getCurrentDateTimeLocal(),
-    priority: 'ROUTINE',
-    indication: '',
-    specialRequirements: ''
-  });
-  const [savingReq, setSavingReq] = useState(false);
 
   const [sampleModalReq, setSampleModalReq] = useState(null);
   const [sampleForm, setSampleForm] = useState({
     sampleId: '',
     sampleCollectionDate: getCurrentDateTimeLocal(),
-    sampleType: 'EDTA',
+    sampleType: '',
     labelVerified: true,
     patientIdVerified: true,
-    sampleCondition: 'ACCEPTABLE',
-    sampleVolumeMl: '4',
-    collectionStaff: user?.fullName || '',
-    sampleDecision: 'ACCEPTED'
+    sampleCondition: '',
+    sampleVolumeMl: '',
+    collectionStaff: '',
+    sampleDecision: ''
   });
   const [savingSample, setSavingSample] = useState(false);
 
   const [xmForm, setXmForm] = useState({
     requestId: '',
     componentUnitId: '',
-    compatibilityMethod: 'IAT_GEL_CARD',
-    crossmatchResult: 'COMPATIBLE',
-    verifiedBy: user?.fullName || '',
-    validityHours: '72'
+    compatibilityMethod: '',
+    crossmatchResult: '',
+    verifiedBy: '',
+    validityHours: ''
   });
   const [savingXm, setSavingXm] = useState(false);
 
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [rRes, xmRes, invRes, ipRes] = await Promise.all([
+      const [rRes, xmRes, invRes] = await Promise.all([
         getBloodBankRequests({}),
         getBloodBankCrossmatches({}),
-        getBloodBankInventory({ stockStatus: 'AVAILABLE' }),
-        searchIpAdmissions('', 'ADMITTED')
+        getBloodBankInventory({ stockStatus: 'AVAILABLE' })
       ]);
       setRequests(rRes.data || []);
       setCrossmatches(xmRes.data || []);
       setAvailableUnits(invRes.data || []);
-      setIpPatients(ipRes.data || []);
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load requests and crossmatches.') });
     } finally {
@@ -95,85 +61,6 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user
   useEffect(() => {
     loadAll();
   }, []);
-
-  const handleSearchOpPatients = async val => {
-    setOpSearch(val);
-    if (!val || val.trim().length < 2) {
-      setOpPatients([]);
-      return;
-    }
-    try {
-      const { data } = await searchPatients(val.trim());
-      setOpPatients((data || []).slice(0, 15));
-    } catch {
-      setOpPatients([]);
-    }
-  };
-
-  const handleIpSelect = item => {
-    if (!item) {
-      setReqForm(prev => ({
-        ...prev,
-        ipid: '',
-        pmrn: '',
-        patientName: '',
-        age: '',
-        gender: 'Male',
-        wardOrDepartment: '',
-        bedNumber: '',
-        consultantDoctor: ''
-      }));
-      return;
-    }
-    setReqForm(prev => ({
-      ...prev,
-      ipid: item.ipid || '',
-      pmrn: item.pmrn || '',
-      patientName: item.patientName || '',
-      age: item.age ?? '',
-      gender: item.gender || 'Male',
-      wardOrDepartment: item.wardName || item.specialization || '',
-      bedNumber: item.bedNumber || '',
-      consultantDoctor: item.doctor || ''
-    }));
-  };
-
-  const handleCreateRequest = async e => {
-    e.preventDefault();
-    setSavingReq(true);
-    setNotice({ type: '', text: '' });
-    try {
-      const res = await createBloodBankRequest({
-        ...reqForm,
-        age: reqForm.age ? Number(reqForm.age) : null,
-        unitsRequested: Number(reqForm.unitsRequested || 1),
-        requiredDateTime: formatDateTimePayload(reqForm.requiredDateTime)
-      });
-      setNotice({
-        type: 'success',
-        text: `Blood Request ${res.data.requestCode} created for ${res.data.patientName}.`
-      });
-      setReqForm(prev => ({
-        ...prev,
-        ipid: '',
-        pmrn: '',
-        opid: '',
-        patientName: '',
-        age: '',
-        wardOrDepartment: '',
-        bedNumber: '',
-        consultantDoctor: '',
-        diagnosis: '',
-        indication: '',
-        specialRequirements: ''
-      }));
-      await loadAll();
-    } catch (err) {
-      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to create blood request.') });
-    } finally {
-      setSavingReq(false);
-    }
-  };
 
   const handleSaveSampleDecision = async e => {
     e.preventDefault();
@@ -262,210 +149,6 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user
         <div className={`notice ${notice.type === 'error' ? 'error' : 'success'}`}>{notice.text}</div>
       )}
 
-      {canEdit && (
-        <div className="card form-card">
-          <div className="section-title">
-            <div className="section-icon" style={{ background: '#fef3c7', color: '#b45309' }}>
-              <ClipboardList size={18} />
-            </div>
-            <div>
-              <h2>Patient Blood Request</h2>
-              <p>Raise IP, OP, or External blood requisitions with ward/bed linkage and clinical indication.</p>
-            </div>
-          </div>
-
-          <form onSubmit={handleCreateRequest} className="form-grid">
-            <div className="field">
-              <label>Patient Scope</label>
-              <select
-                value={reqForm.patientScope}
-                onChange={e =>
-                  setReqForm({
-                    ...reqForm,
-                    patientScope: e.target.value,
-                    ipid: '',
-                    pmrn: '',
-                    opid: '',
-                    patientName: ''
-                  })
-                }
-              >
-                <option value="IP">IP Patient (Inpatient)</option>
-                <option value="OP">OP Patient (Outpatient)</option>
-                <option value="EXTERNAL">External Referral</option>
-              </select>
-            </div>
-
-            {reqForm.patientScope === 'IP' && (
-              <div className="field" style={{ gridColumn: 'span 2' }}>
-                <label>Search Admitted IP Patient *</label>
-                <IpPatientPicker
-                  patients={ipPatients}
-                  selectedIpid={reqForm.ipid}
-                  onSelect={handleIpSelect}
-                />
-              </div>
-            )}
-
-            {reqForm.patientScope === 'OP' && (
-              <div className="field" style={{ gridColumn: 'span 2' }}>
-                <label>Search OP Patient (Name / PMRN / Mobile)</label>
-                <input
-                  value={opSearch}
-                  onChange={e => handleSearchOpPatients(e.target.value)}
-                  placeholder="Type at least 2 characters to search OP patient..."
-                />
-                {opPatients.length > 0 && (
-                  <select
-                    value=""
-                    onChange={e => {
-                      const p = opPatients.find(x => String(x.id) === e.target.value);
-                      if (!p) return;
-                      setReqForm(prev => ({
-                        ...prev,
-                        pmrn: p.pmrn || '',
-                        patientName: `${p.firstName || ''} ${p.lastName || ''}`.trim() || p.fullName || '',
-                        age: p.age ?? '',
-                        gender: p.gender || 'Male',
-                        wardOrDepartment: 'Outpatient'
-                      }));
-                      setOpPatients([]);
-                      setOpSearch(`${p.pmrn || ''} · ${p.firstName || ''} ${p.lastName || ''}`.trim());
-                    }}
-                    style={{ marginTop: 6 }}
-                  >
-                    <option value="">-- Select Matching OP Patient --</option>
-                    {opPatients.map(p => (
-                      <option key={p.id} value={p.id}>
-                        {p.pmrn} · {p.firstName} {p.lastName} ({p.gender}, {p.age}y)
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            )}
-
-            <div className="field">
-              <label>Patient Name *</label>
-              <input
-                required
-                value={reqForm.patientName}
-                onChange={e => setReqForm({ ...reqForm, patientName: e.target.value })}
-                placeholder="Patient name"
-              />
-            </div>
-            <div className="field">
-              <label>UHID / PMRN</label>
-              <input
-                value={reqForm.pmrn}
-                onChange={e => setReqForm({ ...reqForm, pmrn: e.target.value })}
-                placeholder="PMRN"
-              />
-            </div>
-            <div className="field">
-              <label>Department / Ward</label>
-              <input
-                value={reqForm.wardOrDepartment}
-                onChange={e => setReqForm({ ...reqForm, wardOrDepartment: e.target.value })}
-                placeholder="ICU / OT / Ward"
-              />
-            </div>
-            <div className="field">
-              <label>Bed Number</label>
-              <input
-                value={reqForm.bedNumber}
-                onChange={e => setReqForm({ ...reqForm, bedNumber: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label>Ordering Doctor</label>
-              <input
-                value={reqForm.consultantDoctor}
-                onChange={e => setReqForm({ ...reqForm, consultantDoctor: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label>Patient Blood Group *</label>
-              <select
-                required
-                value={reqForm.patientBloodGroup}
-                onChange={e => setReqForm({ ...reqForm, patientBloodGroup: e.target.value })}
-              >
-                <option value="">-- Select Blood Group --</option>
-                {BLOOD_GROUPS.map(bg => (
-                  <option key={bg} value={bg}>
-                    {bg}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Component Required *</label>
-              <select
-                value={reqForm.componentRequired}
-                onChange={e => setReqForm({ ...reqForm, componentRequired: e.target.value })}
-              >
-                {COMPONENTS.map(c => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Units Requested *</label>
-              <input
-                type="number"
-                min="1"
-                required
-                value={reqForm.unitsRequested}
-                onChange={e => setReqForm({ ...reqForm, unitsRequested: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label>Priority</label>
-              <select
-                value={reqForm.priority}
-                onChange={e => setReqForm({ ...reqForm, priority: e.target.value })}
-              >
-                <option value="ROUTINE">Routine</option>
-                <option value="URGENT">Urgent</option>
-                <option value="STAT_EMERGENCY">Stat / Emergency Uncrossmatched</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>Required Date &amp; Time</label>
-              <input
-                type="datetime-local"
-                value={reqForm.requiredDateTime}
-                onChange={e => setReqForm({ ...reqForm, requiredDateTime: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label>Clinical Indication / Diagnosis</label>
-              <input
-                value={reqForm.indication}
-                onChange={e => setReqForm({ ...reqForm, indication: e.target.value })}
-                placeholder="e.g. Severe anemia Hb 6.2, OT standby"
-              />
-            </div>
-            <div className="field">
-              <label>Special Requirements</label>
-              <input
-                value={reqForm.specialRequirements}
-                onChange={e => setReqForm({ ...reqForm, specialRequirements: e.target.value })}
-                placeholder="Leukoreduced / Irradiated / Washed"
-              />
-            </div>
-            <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
-              <button type="submit" className="btn primary" disabled={savingReq}>
-                {savingReq ? 'Submitting...' : 'Submit Blood Request'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
       {sampleModalReq && (
         <div className="card form-card" style={{ border: '2px solid #0d9488', background: '#f0fdfa' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -509,6 +192,7 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user
                 value={sampleForm.sampleType}
                 onChange={e => setSampleForm({ ...sampleForm, sampleType: e.target.value })}
               >
+                <option value="">-- Select Sample Type --</option>
                 <option value="EDTA">EDTA</option>
                 <option value="SERUM">Serum / Clot</option>
                 <option value="OTHER">Other</option>
@@ -520,6 +204,7 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user
                 type="number"
                 value={sampleForm.sampleVolumeMl}
                 onChange={e => setSampleForm({ ...sampleForm, sampleVolumeMl: e.target.value })}
+                placeholder="Volume in mL"
               />
             </div>
             <div className="field">
@@ -528,6 +213,7 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user
                 value={sampleForm.sampleCondition}
                 onChange={e => setSampleForm({ ...sampleForm, sampleCondition: e.target.value })}
               >
+                <option value="">-- Select Sample Condition --</option>
                 <option value="ACCEPTABLE">Acceptable</option>
                 <option value="HEMOLYZED">Hemolyzed</option>
                 <option value="CLOTTED">Clotted</option>
@@ -540,6 +226,7 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user
               <input
                 value={sampleForm.collectionStaff}
                 onChange={e => setSampleForm({ ...sampleForm, collectionStaff: e.target.value })}
+                placeholder="Collection staff name"
               />
             </div>
             <div className="field">
@@ -565,9 +252,11 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user
             <div className="field">
               <label>Sample Decision *</label>
               <select
+                required
                 value={sampleForm.sampleDecision}
                 onChange={e => setSampleForm({ ...sampleForm, sampleDecision: e.target.value })}
               >
+                <option value="">-- Select Sample Decision --</option>
                 <option value="ACCEPTED">Accepted</option>
                 <option value="REJECTED">Rejected</option>
                 <option value="HOLD">Hold for Clarification</option>
@@ -633,6 +322,7 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user
                 value={xmForm.compatibilityMethod}
                 onChange={e => setXmForm({ ...xmForm, compatibilityMethod: e.target.value })}
               >
+                <option value="">-- Select Method --</option>
                 <option value="IAT_GEL_CARD">IAT Gel Card</option>
                 <option value="SALINE_TUBE">Saline Tube</option>
                 <option value="IMMEDIATE_SPIN">Immediate Spin</option>
@@ -642,9 +332,11 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user
             <div className="field">
               <label>Crossmatch Result *</label>
               <select
+                required
                 value={xmForm.crossmatchResult}
                 onChange={e => setXmForm({ ...xmForm, crossmatchResult: e.target.value })}
               >
+                <option value="">-- Select Crossmatch Result --</option>
                 <option value="COMPATIBLE">Compatible (Reserve Bag)</option>
                 <option value="INCOMPATIBLE">Incompatible</option>
               </select>
@@ -654,6 +346,7 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user
               <input
                 value={xmForm.verifiedBy}
                 onChange={e => setXmForm({ ...xmForm, verifiedBy: e.target.value })}
+                placeholder="Verifier name"
               />
             </div>
             <div className="field">
@@ -663,6 +356,7 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user
                 min="1"
                 value={xmForm.validityHours}
                 onChange={e => setXmForm({ ...xmForm, validityHours: e.target.value })}
+                placeholder="e.g. 72"
               />
             </div>
             <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
@@ -749,7 +443,7 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, user
                             setSampleForm(prev => ({
                               ...prev,
                               sampleId: r.sampleId || '',
-                              sampleDecision: r.sampleDecision === 'PENDING' ? 'ACCEPTED' : r.sampleDecision
+                              sampleDecision: r.sampleDecision === 'PENDING' ? '' : r.sampleDecision
                             }));
                           }}
                         >

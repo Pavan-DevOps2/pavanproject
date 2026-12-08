@@ -29,8 +29,8 @@ public final class BloodBankDtos {
         long todaysCollection,
         long todaysIssue,
         long pendingRequests,
-        long pendingCrossmatches,
         long nearExpiryUnits,
+        long discardUnits,
         long quarantineUnits,
         List<StockMatrixRow> stockMatrix
     ) {}
@@ -45,15 +45,15 @@ public final class BloodBankDtos {
     public record DonorRequest(
         @NotBlank(message = "Donor name is required") String fullName,
         LocalDate dob,
-        Integer age,
+        @NotNull(message = "Age is required") Integer age,
         @NotBlank(message = "Gender is required") String gender,
         @NotBlank(message = "Mobile number is required")
         @Pattern(regexp = "^[6-9][0-9]{9}$", message = "Mobile number must be 10 digits starting from 6")
         String mobileNumber,
         String address,
         @NotBlank(message = "Blood group is required") String bloodGroup,
-        String idProofType,
-        String idProofNumber,
+        @NotBlank(message = "ID proof type is required") String idProofType,
+        @NotBlank(message = "ID proof number is required") String idProofNumber,
         String donorType,
         Boolean previousDonation,
         LocalDate lastDonationDate,

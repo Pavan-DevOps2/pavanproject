@@ -116,7 +116,7 @@ public class BloodBankController {
     // ---- Requests & Sample Acceptance ----
 
     @GetMapping("/requests")
-    @PreAuthorize("hasAnyAuthority('BB_VIEW', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE', 'BB_REPORTS')")
+    @PreAuthorize("hasAnyAuthority('BB_VIEW', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE', 'BB_REPORTS', 'NURSING_VIEW', 'NURSING_CARE')")
     public List<BloodRequestResponse> listRequests(
         @RequestParam(required = false) String query,
         @RequestParam(defaultValue = "ALL") String status
@@ -126,7 +126,7 @@ public class BloodBankController {
 
     @PostMapping("/requests")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyAuthority('BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE')")
+    @PreAuthorize("hasAnyAuthority('BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE', 'NURSING_CARE')")
     public BloodRequestResponse createRequest(@Valid @RequestBody BloodRequestCreate request) {
         return service.createBloodRequest(request);
     }
@@ -161,7 +161,7 @@ public class BloodBankController {
     // ---- Blood Issue ----
 
     @GetMapping("/issues")
-    @PreAuthorize("hasAnyAuthority('BB_VIEW', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE', 'BB_REPORTS')")
+    @PreAuthorize("hasAnyAuthority('BB_VIEW', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE', 'BB_REPORTS', 'NURSING_VIEW', 'NURSING_CARE')")
     public List<BloodIssueResponse> listIssues(
         @RequestParam(required = false) String query,
         @RequestParam(defaultValue = "ALL") String status
@@ -179,14 +179,14 @@ public class BloodBankController {
     // ---- Transfusion Monitoring ----
 
     @GetMapping("/transfusions")
-    @PreAuthorize("hasAnyAuthority('BB_VIEW', 'BB_TRANSFUSION_NURSE', 'BB_CROSSMATCH_ISSUE', 'BB_REPORTS')")
+    @PreAuthorize("hasAnyAuthority('BB_VIEW', 'BB_TRANSFUSION_NURSE', 'BB_CROSSMATCH_ISSUE', 'BB_REPORTS', 'NURSING_VIEW', 'NURSING_CARE')")
     public List<TransfusionMonitorResponse> listTransfusions(@RequestParam(required = false) String query) {
         return service.listTransfusions(query);
     }
 
     @PostMapping("/transfusions")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyAuthority('BB_TRANSFUSION_NURSE', 'BB_CROSSMATCH_ISSUE')")
+    @PreAuthorize("hasAnyAuthority('BB_TRANSFUSION_NURSE', 'BB_CROSSMATCH_ISSUE', 'NURSING_CARE')")
     public TransfusionMonitorResponse recordTransfusion(@Valid @RequestBody TransfusionMonitorRequest request) {
         return service.recordTransfusion(request);
     }

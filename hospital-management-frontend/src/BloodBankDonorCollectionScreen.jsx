@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Droplet, RefreshCw, Search, UserCheck, UserPlus, X } from 'lucide-react';
+import { Droplet, ExternalLink, RefreshCw, Search, UserCheck, UserPlus, X } from 'lucide-react';
+import AddressFilterInput from './AddressFilterInput';
 import {
   createBloodBankCollection,
   createBloodBankDonor,
+  getAddresses,
   getBloodBankCollections,
   getBloodBankDonors,
   searchPatients,
@@ -20,19 +22,30 @@ import {
   sanitizeMobileInput
 } from './opUtils';
 
-const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Other'];
+
+const BAG_TYPE_LABELS = {
+  SINGLE: 'Single',
+  DOUBLE: 'Double',
+  DOUBLE_SAGM: 'Double - SAGM',
+  TRIPLE: 'Triple',
+  TRIPLE_SAGM: 'Triple - SAGM',
+  QUADRUPLE: 'Quadruple',
+  QUADRUPLE_SAGM: 'Quadruple - SAGM'
+};
 
 const EMPTY_DONOR = {
   fullName: '',
   dob: '',
   age: '',
-  gender: 'Male',
+  gender: '',
   mobileNumber: '',
   address: '',
   bloodGroup: '',
-  idProofType: 'Aadhaar',
+  idProofType: '',
   idProofNumber: '',
-  donorType: 'VOLUNTARY',
+  hasAbha: false,
+  donorType: '',
   previousDonation: false,
   lastDonationDate: '',
   weightKg: '',
@@ -40,22 +53,21 @@ const EMPTY_DONOR = {
   bpSystolic: '',
   bpDiastolic: '',
   pulseBpm: '',
-  deferralStatus: 'FIT',
+  deferralStatus: '',
   deferralReason: '',
   deferralUntilDate: ''
 };
 
 const EMPTY_COLLECTION = {
   donorId: '',
-  donationType: 'WHOLE_BLOOD',
   collectionDateTime: getCurrentDateTimeLocal(),
   collectionBagNumber: '',
-  bagType: 'TRIPLE',
-  collectionVolumeMl: '450',
+  bagType: '',
+  collectionVolumeMl: '',
   phlebotomist: '',
-  collectionSite: 'Left Antecubital Vein',
-  adverseReaction: 'None',
-  collectionStatus: 'COMPLETED'
+  collectionSite: '',
+  adverseReaction: '',
+  collectionStatus: ''
 };
 
 export default function BloodBankDonorCollectionScreen({ canEdit = false, user }) {
@@ -68,12 +80,10 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
   const [editingDonorId, setEditingDonorId] = useState(null);
   const [savingDonor, setSavingDonor] = useState(false);
 
-  const [collectionForm, setCollectionForm] = useState(() => ({
-    ...EMPTY_COLLECTION,
-    phlebotomist: user?.fullName || ''
-  }));
+  const [collectionForm, setCollectionForm] = useState(EMPTY_COLLECTION);
   const [savingCollection, setSavingCollection] = useState(false);
 
+  const [savedAddresses, setSavedAddresses] = useState([]);
   const [donorQuery, setDonorQuery] = useState('');
   const [deferralFilter, setDeferralFilter] = useState('ALL');
 
@@ -103,6 +113,12 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
     loadAll();
   }, [deferralFilter]);
 
+  useEffect(() => {
+    getAddresses()
+      .then(({ data }) => setSavedAddresses(data || []))
+      .catch(() => setSavedAddresses([]));
+  }, []);
+
   const handleSearchOpPatients = async e => {
     if (e) e.preventDefault();
     const trimmed = opPatientQuery.trim();
@@ -131,7 +147,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
       .trim();
     const formattedAddr = formatRecordAddress(p);
     const normalizedGender =
-      p.gender === 'Female' || p.gender === 'Other' || p.gender === 'Male' ? p.gender : 'Male';
+      p.gender === 'Female' || p.gender === 'Other' || p.gender === 'Male' ? p.gender : '';
 
     setLinkedOpPatient(p);
     setOpPatientResults([]);
@@ -142,11 +158,12 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
       fullName: fullName || prev.fullName,
       dob: p.dateOfBirth || prev.dob,
       age: p.age ?? prev.age,
-      gender: normalizedGender,
+      gender: normalizedGender || prev.gender,
       mobileNumber: p.mobileNumber || prev.mobileNumber,
       address: formattedAddr && formattedAddr !== '—' ? formattedAddr : p.address || prev.address,
-      idProofType: p.aadharNumber ? 'Aadhaar' : prev.idProofType,
-      idProofNumber: p.aadharNumber || prev.idProofNumber
+      idProofType: p.aadharNumber ? 'Aadhaar' : p.abhaId ? 'ABHA' : prev.idProofType,
+      idProofNumber: p.aadharNumber || p.abhaId || prev.idProofNumber,
+      hasAbha: !p.aadharNumber && Boolean(p.abhaId) ? true : prev.hasAbha
     }));
   };
 
@@ -159,16 +176,49 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
 
   const handleSaveDonor = async e => {
     e.preventDefault();
+    if (!donorForm.age) {
+      setNotice({ type: 'error', text: 'Age (yrs) is required.' });
+      return;
+    }
     const cleanMobile = sanitizeMobileInput(donorForm.mobileNumber);
     if (!isValidIndianMobile(cleanMobile)) {
       setNotice({ type: 'error', text: 'Mobile Number must be 10 digits starting from 6.' });
       return;
     }
+    if (!donorForm.idProofType) {
+      setNotice({ type: 'error', text: 'ID Proof Type is required.' });
+      return;
+    }
+
+    let finalIdProofNumber = (donorForm.idProofNumber || '').trim();
+    if (donorForm.idProofType === 'Aadhaar') {
+      const cleanAadhaar = finalIdProofNumber.replace(/\D/g, '');
+      if (cleanAadhaar.length !== 12) {
+        setNotice({ type: 'error', text: 'Please enter a valid 12-digit Aadhaar number.' });
+        return;
+      }
+      finalIdProofNumber = cleanAadhaar;
+    } else if (donorForm.idProofType === 'ABHA') {
+      if (!donorForm.hasAbha || !finalIdProofNumber) {
+        setNotice({ type: 'error', text: 'ABHA ID is required when ID Proof Type is ABHA.' });
+        return;
+      }
+      if (!/^[a-zA-Z0-9._@-]{4,32}$/.test(finalIdProofNumber)) {
+        setNotice({ type: 'error', text: 'Please enter a valid ABHA ID (4-32 characters).' });
+        return;
+      }
+    } else if (!finalIdProofNumber) {
+      setNotice({ type: 'error', text: 'ID Proof Number is required.' });
+      return;
+    }
+
     setSavingDonor(true);
     setNotice({ type: '', text: '' });
     try {
+      const { hasAbha: _ignoredHasAbha, ...donorFields } = donorForm;
       const payload = {
-        ...donorForm,
+        ...donorFields,
+        idProofNumber: finalIdProofNumber,
         mobileNumber: cleanMobile,
         dob: donorForm.dob || null,
         age: donorForm.age ? Number(donorForm.age) : null,
@@ -224,8 +274,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
       });
       setCollectionForm({
         ...EMPTY_COLLECTION,
-        collectionDateTime: getCurrentDateTimeLocal(),
-        phlebotomist: user?.fullName || ''
+        collectionDateTime: getCurrentDateTimeLocal()
       });
       await loadAll();
     } catch (err) {
@@ -374,13 +423,30 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
               <input
                 type="date"
                 value={donorForm.dob}
-                onChange={e => setDonorForm({ ...donorForm, dob: e.target.value })}
+                onChange={e => {
+                  const nextDob = e.target.value;
+                  let nextAge = donorForm.age;
+                  if (nextDob) {
+                    const birth = new Date(nextDob);
+                    if (!Number.isNaN(birth.getTime())) {
+                      const today = new Date();
+                      let years = today.getFullYear() - birth.getFullYear();
+                      const m = today.getMonth() - birth.getMonth();
+                      if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+                        years -= 1;
+                      }
+                      if (years >= 0) nextAge = String(years);
+                    }
+                  }
+                  setDonorForm({ ...donorForm, dob: nextDob, age: nextAge });
+                }}
               />
             </div>
             <div className="field">
-              <label>Age (yrs)</label>
+              <label>Age (yrs) *</label>
               <input
                 type="number"
+                required
                 min="18"
                 max="65"
                 value={donorForm.age}
@@ -391,9 +457,11 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
             <div className="field">
               <label>Gender *</label>
               <select
+                required
                 value={donorForm.gender}
                 onChange={e => setDonorForm({ ...donorForm, gender: e.target.value })}
               >
+                <option value="">-- Select Gender --</option>
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
                 <option value="Other">Other</option>
@@ -439,38 +507,152 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                 value={donorForm.donorType}
                 onChange={e => setDonorForm({ ...donorForm, donorType: e.target.value })}
               >
+                <option value="">-- Select Donor Type --</option>
                 <option value="VOLUNTARY">Voluntary</option>
                 <option value="REPLACEMENT">Replacement</option>
                 <option value="CAMP">Camp</option>
                 <option value="APHERESIS">Apheresis</option>
+                <option value="AUTOLOGOUS">Autologous</option>
               </select>
             </div>
             <div className="field">
-              <label>ID Proof Type</label>
+              <label>ID Proof Type *</label>
               <select
+                required
                 value={donorForm.idProofType}
-                onChange={e => setDonorForm({ ...donorForm, idProofType: e.target.value })}
+                onChange={e => {
+                  const nextType = e.target.value;
+                  setDonorForm({
+                    ...donorForm,
+                    idProofType: nextType,
+                    idProofNumber: '',
+                    hasAbha: false
+                  });
+                }}
               >
+                <option value="">-- Select ID Proof Type --</option>
                 <option value="Aadhaar">Aadhaar</option>
+                <option value="ABHA">ABHA</option>
                 <option value="PAN">PAN</option>
                 <option value="Driving License">Driving License</option>
                 <option value="Passport">Passport</option>
               </select>
             </div>
             <div className="field">
-              <label>ID Proof Number</label>
-              <input
-                value={donorForm.idProofNumber}
-                onChange={e => setDonorForm({ ...donorForm, idProofNumber: e.target.value })}
-                placeholder="Document number"
-              />
+              <label>{donorForm.idProofType === 'ABHA' ? 'ABHA ID *' : 'ID Proof Number *'}</label>
+              {donorForm.idProofType === 'ABHA' ? (
+                <div className="abha-field-wrap">
+                  <div className="id-yes-no">
+                    {!donorForm.hasAbha && (
+                      <button
+                        type="button"
+                        className="id-choice-btn active"
+                        onClick={() =>
+                          setDonorForm(prev => ({ ...prev, hasAbha: false, idProofNumber: '' }))
+                        }
+                      >
+                        No
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={`id-choice-btn ${donorForm.hasAbha ? 'active' : ''}`}
+                      title={donorForm.hasAbha ? 'Click to switch back to No' : 'Donor has ABHA ID'}
+                      onClick={() =>
+                        setDonorForm(prev =>
+                          prev.hasAbha
+                            ? { ...prev, hasAbha: false, idProofNumber: '' }
+                            : { ...prev, hasAbha: true }
+                        )
+                      }
+                    >
+                      Yes
+                    </button>
+                    {!donorForm.hasAbha && (
+                      <a
+                        href="https://abha.abdm.gov.in/abha/v3/register"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="id-choice-btn"
+                        title="Open ABHA ID Creation Portal"
+                        style={{
+                          textDecoration: 'none',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          borderColor: '#0d9488',
+                          color: '#0d9488'
+                        }}
+                        onClick={() => setDonorForm(prev => ({ ...prev, hasAbha: true }))}
+                      >
+                        Create <ExternalLink size={11} />
+                      </a>
+                    )}
+                  </div>
+                  {donorForm.hasAbha && (
+                    <input
+                      type="text"
+                      required
+                      maxLength={32}
+                      placeholder="Enter ABHA ID"
+                      value={donorForm.idProofNumber}
+                      onChange={e => setDonorForm({ ...donorForm, idProofNumber: e.target.value })}
+                    />
+                  )}
+                </div>
+              ) : donorForm.idProofType === 'Aadhaar' ? (
+                <input
+                  type="text"
+                  required
+                  inputMode="numeric"
+                  maxLength={12}
+                  pattern="\d{12}"
+                  title="Enter 12-digit Aadhaar number"
+                  value={donorForm.idProofNumber}
+                  onChange={e =>
+                    setDonorForm({
+                      ...donorForm,
+                      idProofNumber: e.target.value.replace(/\D/g, '').slice(0, 12)
+                    })
+                  }
+                  placeholder="Enter 12-digit Aadhaar number"
+                />
+              ) : (
+                <input
+                  required
+                  value={donorForm.idProofNumber}
+                  onChange={e => setDonorForm({ ...donorForm, idProofNumber: e.target.value })}
+                  placeholder={donorForm.idProofType ? 'Document number' : 'Select ID Proof Type'}
+                />
+              )}
             </div>
             <div className="field" style={{ gridColumn: 'span 2' }}>
               <label>Address</label>
-              <input
+              <AddressFilterInput
                 value={donorForm.address}
-                onChange={e => setDonorForm({ ...donorForm, address: e.target.value })}
-                placeholder="Residential address"
+                onChange={val => setDonorForm(prev => ({ ...prev, address: val }))}
+                onSelect={(_, chosen) => {
+                  if (!chosen) return;
+                  const formatted =
+                    [
+                      chosen.locality,
+                      chosen.village,
+                      chosen.mandal,
+                      chosen.district,
+                      chosen.state,
+                      chosen.country,
+                      chosen.pin
+                    ]
+                      .filter(Boolean)
+                      .join(', ') || 'Saved Address';
+                  setDonorForm(prev => ({ ...prev, address: formatted }));
+                }}
+                savedAddresses={savedAddresses}
+                placeholder={
+                  savedAddresses.length > 0
+                    ? 'Search & select by locality, village, mandal, district, or pin...'
+                    : 'Enter residential address'
+                }
               />
             </div>
             <div className="field">
@@ -538,17 +720,19 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
               />
             </div>
             <div className="field">
-              <label>Fitness / Deferral Decision</label>
+              <label>Fitness / Deferral Decision *</label>
               <select
+                required
                 value={donorForm.deferralStatus}
                 onChange={e => setDonorForm({ ...donorForm, deferralStatus: e.target.value })}
               >
+                <option value="">-- Select Fitness / Deferral Decision --</option>
                 <option value="FIT">FIT FOR DONATION</option>
                 <option value="TEMPORARY_DEFERRED">TEMPORARY DEFERRED</option>
                 <option value="PERMANENT_DEFERRED">PERMANENT DEFERRED</option>
               </select>
             </div>
-            {donorForm.deferralStatus !== 'FIT' && (
+            {donorForm.deferralStatus && donorForm.deferralStatus !== 'FIT' && (
               <>
                 <div className="field">
                   <label>Deferral Reason</label>
@@ -599,7 +783,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
             </div>
             <div>
               <h2>2. Blood Collection</h2>
-              <p>Collect whole blood or apheresis units from FIT donors with bag barcode traceability.</p>
+              <p>Collect blood units from FIT donors with bag barcode traceability.</p>
             </div>
           </div>
 
@@ -620,16 +804,6 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
               </select>
             </div>
             <div className="field">
-              <label>Donation Type</label>
-              <select
-                value={collectionForm.donationType}
-                onChange={e => setCollectionForm({ ...collectionForm, donationType: e.target.value })}
-              >
-                <option value="WHOLE_BLOOD">Whole Blood</option>
-                <option value="APHERESIS">Apheresis</option>
-              </select>
-            </div>
-            <div className="field">
               <label>Collection Date &amp; Time</label>
               <input
                 type="datetime-local"
@@ -647,15 +821,20 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
               />
             </div>
             <div className="field">
-              <label>Bag Type</label>
+              <label>Bag Type *</label>
               <select
+                required
                 value={collectionForm.bagType}
                 onChange={e => setCollectionForm({ ...collectionForm, bagType: e.target.value })}
               >
+                <option value="">-- Select Bag Type --</option>
                 <option value="SINGLE">Single</option>
                 <option value="DOUBLE">Double</option>
+                <option value="DOUBLE_SAGM">Double - SAGM</option>
                 <option value="TRIPLE">Triple</option>
+                <option value="TRIPLE_SAGM">Triple - SAGM</option>
                 <option value="QUADRUPLE">Quadruple</option>
+                <option value="QUADRUPLE_SAGM">Quadruple - SAGM</option>
               </select>
             </div>
             <div className="field">
@@ -664,6 +843,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                 type="number"
                 value={collectionForm.collectionVolumeMl}
                 onChange={e => setCollectionForm({ ...collectionForm, collectionVolumeMl: e.target.value })}
+                placeholder="e.g. 350 or 450"
               />
             </div>
             <div className="field">
@@ -679,6 +859,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
               <input
                 value={collectionForm.collectionSite}
                 onChange={e => setCollectionForm({ ...collectionForm, collectionSite: e.target.value })}
+                placeholder="e.g. Left Antecubital Vein"
               />
             </div>
             <div className="field">
@@ -686,15 +867,19 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
               <input
                 value={collectionForm.adverseReaction}
                 onChange={e => setCollectionForm({ ...collectionForm, adverseReaction: e.target.value })}
+                placeholder="e.g. None or reaction details"
               />
             </div>
             <div className="field">
-              <label>Collection Status</label>
+              <label>Collection Status *</label>
               <select
+                required
                 value={collectionForm.collectionStatus}
                 onChange={e => setCollectionForm({ ...collectionForm, collectionStatus: e.target.value })}
               >
+                <option value="">-- Select Collection Status --</option>
                 <option value="COMPLETED">COMPLETED</option>
+                <option value="LOW_QUANTITY">Low Quantity</option>
                 <option value="FAILED">FAILED</option>
               </select>
             </div>
@@ -790,13 +975,14 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                               fullName: d.fullName || '',
                               dob: d.dob || '',
                               age: d.age ?? '',
-                              gender: d.gender || 'Male',
+                              gender: d.gender || '',
                               mobileNumber: d.mobileNumber || '',
                               address: d.address || '',
                               bloodGroup: d.bloodGroup || '',
-                              idProofType: d.idProofType || 'Aadhaar',
+                              idProofType: d.idProofType || '',
                               idProofNumber: d.idProofNumber || '',
-                              donorType: d.donorType || 'VOLUNTARY',
+                              hasAbha: d.idProofType === 'ABHA' && Boolean(d.idProofNumber),
+                              donorType: d.donorType || '',
                               previousDonation: Boolean(d.previousDonation),
                               lastDonationDate: d.lastDonationDate || '',
                               weightKg: d.weightKg ?? '',
@@ -804,7 +990,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                               bpSystolic: d.bpSystolic ?? '',
                               bpDiastolic: d.bpDiastolic ?? '',
                               pulseBpm: d.pulseBpm ?? '',
-                              deferralStatus: d.deferralStatus || 'FIT',
+                              deferralStatus: d.deferralStatus || '',
                               deferralReason: d.deferralReason || '',
                               deferralUntilDate: d.deferralUntilDate || ''
                             });
@@ -841,7 +1027,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                 <th>Donor</th>
                 <th>Blood Group</th>
                 <th>Bag No &amp; Type</th>
-                <th>Type / Volume</th>
+                <th>Volume</th>
                 <th>Collection Date</th>
                 <th>Collection Status</th>
                 <th>Lab TTI Status</th>
@@ -868,10 +1054,10 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                       </span>
                     </td>
                     <td>
-                      <strong>{c.collectionBagNumber}</strong> ({c.bagType})
+                      <strong>{c.collectionBagNumber}</strong> ({BAG_TYPE_LABELS[c.bagType] || c.bagType})
                     </td>
                     <td>
-                      {c.donationType} · {c.collectionVolumeMl ?? '—'} mL
+                      {c.collectionVolumeMl ?? '—'} mL
                     </td>
                     <td>{String(c.collectionDateTime || '').replace('T', ' ').slice(0, 16)}</td>
                     <td>{c.collectionStatus}</td>

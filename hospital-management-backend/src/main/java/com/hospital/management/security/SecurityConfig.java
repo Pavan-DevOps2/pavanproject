@@ -152,12 +152,13 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/pharmacy/**").hasAnyAuthority("PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS")
                 .requestMatchers("/api/pharmacy/**").hasAnyAuthority("PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE")
 
-                // Blood Bank Management
+                // Blood Centre Management
                 .requestMatchers(HttpMethod.GET, "/api/blood-bank/**").hasAnyAuthority(
-                    "BB_VIEW", "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS"
+                    "BB_VIEW", "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS",
+                    "NURSING_VIEW", "NURSING_CARE"
                 )
                 .requestMatchers("/api/blood-bank/**").hasAnyAuthority(
-                    "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE"
+                    "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "NURSING_CARE"
                 )
 
                 .anyRequest().authenticated()

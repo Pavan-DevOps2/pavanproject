@@ -345,4 +345,85 @@ class BloodBankServiceTest {
         assertEquals("QUARANTINE", unit.getStockStatus());
         verify(ipBillingService, never()).cancelCharge(702L);
     }
+
+    @Test
+    void dashboardIncludesDiscardUnitsAndOtherBloodGroupMatrix() {
+        BbBloodCollection col = sampleCollection(sampleFitDonor());
+        BbComponentUnit availOther = sampleUnit(col, "AVAILABLE");
+        availOther.setBloodGroup("Other");
+        availOther.setComponentType("WASHED_RBC");
+
+        BbComponentUnit discardedUnit = sampleUnit(col, "DISCARDED");
+        discardedUnit.setId(21L);
+        discardedUnit.setBloodGroup("O+");
+
+        when(componentUnitRepository.search(null, null, "ALL", "ALL"))
+            .thenReturn(List.of(availOther, discardedUnit));
+        when(collectionRepository.countByCollectionDateTimeBetween(any(), any())).thenReturn(1L);
+        when(bloodIssueRepository.countByIssueDateTimeBetween(any(), any())).thenReturn(0L);
+        when(bloodRequestRepository.search(null, "ALL")).thenReturn(List.of());
+
+        DashboardResponse dash = service.getDashboard();
+
+        assertEquals(1L, dash.availableUnits());
+        assertEquals(1L, dash.discardUnits());
+        StockMatrixRow otherRow = dash.stockMatrix().stream()
+            .filter(r -> "Other".equals(r.bloodGroup()))
+            .findFirst()
+            .orElseThrow();
+        assertEquals(1L, otherRow.totalAvailable());
+        assertEquals(1L, otherRow.byComponent().get("WASHED_RBC"));
+        assertTrue(otherRow.byComponent().containsKey("OTHERS"));
+    }
+
+    @Test
+    void syphilisPositiveOrMalariaFoundBlocksSuitableStatus() {
+        BbBloodCollection col = sampleCollection(sampleFitDonor());
+        when(collectionRepository.findDetailedById(10L)).thenReturn(Optional.of(col));
+
+        assertThrows(ResponseStatusException.class, () -> service.recordLabScreening(
+            new LabScreeningRequest(
+                10L, "SMP-10", "O", "POSITIVE",
+                "NON_REACTIVE", "NON_REACTIVE", "NON_REACTIVE", "POSITIVE", "NOT_FOUND",
+                "ELISA", "LOT-1", "Tech", "Patho", "SUITABLE"
+            )
+        ));
+
+        assertThrows(ResponseStatusException.class, () -> service.recordLabScreening(
+            new LabScreeningRequest(
+                10L, "SMP-10", "O", "POSITIVE",
+                "NON_REACTIVE", "NON_REACTIVE", "NON_REACTIVE", "NEGATIVE", "FOUND",
+                "ELISA", "LOT-1", "Tech", "Patho", "SUITABLE"
+            )
+        ));
+    }
+
+    @Test
+    void invalidAadhaarLengthRejectedForDonor() {
+        assertThrows(ResponseStatusException.class, () -> service.registerDonor(
+            new DonorRequest(
+                "Ravi Kumar", null, 28, "Male", "9876543210", "Hyderabad", "O+",
+                "Aadhaar", "123456", "VOLUNTARY", false, null,
+                null, null, null, null, null, "FIT", null, null
+            )
+        ));
+    }
+
+    @Test
+    void missingIdProofRejectedForDonor() {
+        assertThrows(ResponseStatusException.class, () -> service.registerDonor(
+            new DonorRequest(
+                "Ravi Kumar", null, 28, "Male", "9876543210", "Hyderabad", "O+",
+                "", "123456789012", "VOLUNTARY", false, null,
+                null, null, null, null, null, "FIT", null, null
+            )
+        ));
+        assertThrows(ResponseStatusException.class, () -> service.registerDonor(
+            new DonorRequest(
+                "Ravi Kumar", null, 28, "Male", "9876543210", "Hyderabad", "O+",
+                "PAN", "", "VOLUNTARY", false, null,
+                null, null, null, null, null, "FIT", null, null
+            )
+        ));
+    }
 }

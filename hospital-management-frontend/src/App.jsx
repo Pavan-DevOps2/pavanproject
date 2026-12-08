@@ -180,7 +180,7 @@ const pageMeta = {
   nursing: {
     crumb: 'Nursing Station',
     title: 'Nursing Station & Inpatient Care',
-    subtitle: 'Manage ward nurse dashboard, care plans & tasks, medication MAR, vitals monitoring, and shift handovers.'
+    subtitle: 'Manage ward nurse dashboard, care plans & tasks, medication MAR, vitals monitoring, blood requests, bedside transfusion monitoring, and shift handovers.'
   },
   pharmacy: {
     crumb: 'Central Pharmacy',
@@ -188,9 +188,9 @@ const pageMeta = {
     subtitle: 'Manage medicine & supplier masters, GRN stock batches, OP pharmacy billing, IP MAR issues, and GST/expiry reports.'
   },
   bloodbank: {
-    crumb: 'Blood Bank',
-    title: 'Blood Bank & Transfusion Management',
-    subtitle: 'Manage donors, collections, TTI lab screening, component inventory, crossmatch, issue with IP billing, bedside monitoring, and returns.'
+    crumb: 'Blood Centre',
+    title: 'Blood Centre & Transfusion Management',
+    subtitle: 'Manage donors, collections, TTI lab screening, component inventory, crossmatch, issue with IP billing, and returns.'
   }
 };
 
@@ -1115,8 +1115,8 @@ function AppShell() {
             <HeartPulse size={23} />
           </div>
           <div>
-            <strong>HMS</strong>
-            <small>HOSPITAL SYSTEM</small>
+            <strong>HMIS</strong>
+            <small>HEALTH MANAGEMENT INFORMATION SYSTEM</small>
           </div>
         </div>
         <div className="nav-caption">MAIN MENU</div>
@@ -1197,7 +1197,7 @@ function AppShell() {
             className={`nav-item ${tab === 'bloodbank' ? 'active' : ''}`}
             onClick={() => setTab('bloodbank')}
           >
-            <Droplets size={18} /> Blood Bank
+            <Droplets size={18} /> Blood Centre
           </button>
         )}
         <div className="sidebar-bottom" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
@@ -1240,7 +1240,7 @@ function AppShell() {
       <main className="main">
         <header className="topbar">
           <div>
-            <span className="crumb">Hospital Management</span>
+            <span className="crumb">Health Management Information System</span>
             <span className="slash"> / </span>
             <span className="crumb">
               {tab === 'ip'
@@ -1258,7 +1258,7 @@ function AppShell() {
                           : tab === 'pharmacy'
                             ? 'Central Pharmacy'
                             : tab === 'bloodbank'
-                              ? 'Blood Bank'
+                              ? 'Blood Centre'
                               : 'OP Registration'}
             </span>
             <span className="slash"> / </span>
@@ -1306,7 +1306,7 @@ function AppShell() {
                               : tab === 'pharmacy'
                                 ? 'CENTRAL PHARMACY'
                                 : tab === 'bloodbank'
-                                  ? 'BLOOD BANK SERVICES'
+                                  ? 'BLOOD CENTRE SERVICES'
                                   : 'OUTPATIENT DEPARTMENT'}
               </div>
               <h1>{meta.title}</h1>
@@ -2483,7 +2483,7 @@ function AppShell() {
           )}
 
           <footer>
-            Hospital Management System <span>Logged in as {user.username} ({user.roleCode})</span>
+            Health Management Information System (HMIS) <span>Logged in as {user.username} ({user.roleCode})</span>
           </footer>
         </div>
       </main>

@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, ClipboardCheck, HeartHandshake, LayoutDashboard, Pill } from 'lucide-react';
+import { Activity, ClipboardCheck, ClipboardList, Droplets, HeartHandshake, LayoutDashboard, Pill } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { getIpBedStatus } from './api';
 import MedicationMarScreen from './MedicationMarScreen';
 import NurseDashboardScreen from './NurseDashboardScreen';
+import NursingBloodRequestScreen from './NursingBloodRequestScreen';
 import NursingCarePlansTasksScreen from './NursingCarePlansTasksScreen';
+import NursingTransfusionMonitorScreen from './NursingTransfusionMonitorScreen';
 import NursingVitalsScreen from './NursingVitalsScreen';
 import ShiftHandoverScreen from './ShiftHandoverScreen';
 
 export default function NursingModule() {
-  const { hasAnyPermission, hasPermission } = useAuth();
+  const { hasAnyPermission } = useAuth();
   const canDashboard = hasAnyPermission(
     'NURSING_VIEW',
     'NURSING_CARE',
@@ -19,11 +21,27 @@ export default function NursingModule() {
   const canCare = hasAnyPermission('NURSING_CARE', 'NURSING_VIEW');
   const canMar = hasAnyPermission('NURSING_MAR', 'NURSING_VIEW');
   const canHandover = hasAnyPermission('NURSING_REPORTS', 'NURSING_CARE', 'NURSING_VIEW');
+  const canBloodRequest = hasAnyPermission(
+    'NURSING_CARE',
+    'NURSING_VIEW',
+    'BB_CROSSMATCH_ISSUE',
+    'BB_TRANSFUSION_NURSE',
+    'BB_VIEW'
+  );
+  const canTransfusionMonitor = hasAnyPermission(
+    'NURSING_CARE',
+    'NURSING_VIEW',
+    'BB_TRANSFUSION_NURSE',
+    'BB_CROSSMATCH_ISSUE',
+    'BB_VIEW'
+  );
 
   const firstAllowed = () => {
     if (canDashboard) return 'dashboard';
     if (canCare) return 'vitals';
     if (canMar) return 'mar';
+    if (canBloodRequest) return 'blood-request';
+    if (canTransfusionMonitor) return 'transfusion';
     if (canHandover) return 'handover';
     return '';
   };
@@ -45,12 +63,14 @@ export default function NursingModule() {
       tasks: canCare,
       mar: canMar,
       vitals: canCare,
+      'blood-request': canBloodRequest,
+      transfusion: canTransfusionMonitor,
       handover: canHandover
     };
     if (!allowedMap[tab]) {
       setTab(firstAllowed());
     }
-  }, [canDashboard, canCare, canMar, canHandover]);
+  }, [canDashboard, canCare, canMar, canBloodRequest, canTransfusionMonitor, canHandover]);
 
   const jumpToPatientTab = (nextTab, ipid) => {
     setSelectedIpid(ipid);
@@ -96,6 +116,24 @@ export default function NursingModule() {
             <Pill size={16} /> Medication MAR
           </button>
         )}
+        {canBloodRequest && (
+          <button
+            type="button"
+            className={tab === 'blood-request' ? 'selected' : ''}
+            onClick={() => setTab('blood-request')}
+          >
+            <ClipboardList size={16} /> Patient Blood Request
+          </button>
+        )}
+        {canTransfusionMonitor && (
+          <button
+            type="button"
+            className={tab === 'transfusion' ? 'selected' : ''}
+            onClick={() => setTab('transfusion')}
+          >
+            <Droplets size={16} /> Bedside Transfusion Monitoring
+          </button>
+        )}
         {canHandover && (
           <button
             type="button"
@@ -123,6 +161,18 @@ export default function NursingModule() {
       )}
       {canMar && tab === 'mar' && (
         <MedicationMarScreen wardName={wardName} preselectedIpid={selectedIpid} />
+      )}
+      {canBloodRequest && tab === 'blood-request' && (
+        <NursingBloodRequestScreen
+          canEdit={hasAnyPermission('NURSING_CARE', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE')}
+          wardName={wardName}
+          preselectedIpid={selectedIpid}
+        />
+      )}
+      {canTransfusionMonitor && tab === 'transfusion' && (
+        <NursingTransfusionMonitorScreen
+          canEdit={hasAnyPermission('NURSING_CARE', 'BB_TRANSFUSION_NURSE', 'BB_CROSSMATCH_ISSUE')}
+        />
       )}
       {canHandover && tab === 'handover' && (
         <ShiftHandoverScreen wardName={wardName} wards={wards} />

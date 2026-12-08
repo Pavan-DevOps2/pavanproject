@@ -78,7 +78,7 @@ function printSummaryPdf(summary) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(13, 148, 136);
-  doc.text('HOSPITAL MANAGEMENT SYSTEM', marginX, y);
+  doc.text('HEALTH MANAGEMENT INFORMATION SYSTEM (HMIS)', marginX, y);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(100, 116, 139);

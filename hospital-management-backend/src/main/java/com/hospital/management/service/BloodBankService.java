@@ -50,9 +50,19 @@ import java.util.function.Predicate;
 public class BloodBankService {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.BASIC_ISO_DATE;
-    private static final List<String> BLOOD_GROUPS = List.of("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-");
+    private static final List<String> BLOOD_GROUPS = List.of("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Other");
     private static final List<String> COMPONENTS = List.of(
-        "WHOLE_BLOOD", "PRBC", "FFP", "PLATELET_RDP", "PLATELET_SDP", "CRYOPRECIPITATE"
+        "WHOLE_BLOOD",
+        "PRBC",
+        "WASHED_RBC",
+        "FFP",
+        "PRP",
+        "PLATELET_RDP",
+        "PLATELET_SDP",
+        "SINGLE_DONOR_PLASMA",
+        "CRYOPRECIPITATE",
+        "CRYO_POOR_PLASMA",
+        "OTHERS"
     );
 
     private final BbDonorRepository donorRepository;
@@ -111,6 +121,7 @@ public class BloodBankService {
         long totalUnits = units.stream().filter(u -> !Set.of("ISSUED", "TRANSFUSED", "DISCARDED", "EXPIRED").contains(u.getStockStatus())).count();
         long availableUnits = units.stream().filter(u -> "AVAILABLE".equalsIgnoreCase(u.getStockStatus())).count();
         long quarantineUnits = units.stream().filter(u -> "QUARANTINE".equalsIgnoreCase(u.getStockStatus())).count();
+        long discardUnits = units.stream().filter(u -> "DISCARDED".equalsIgnoreCase(u.getStockStatus())).count();
         long nearExpiry = units.stream()
             .filter(u -> "AVAILABLE".equalsIgnoreCase(u.getStockStatus()) || "RESERVED".equalsIgnoreCase(u.getStockStatus()))
             .filter(u -> u.getExpiryDateTime() != null && !u.getExpiryDateTime().isBefore(now) && u.getExpiryDateTime().isBefore(now.plusDays(5)))
@@ -121,7 +132,6 @@ public class BloodBankService {
         long pendingRequests = bloodRequestRepository.search(null, "ALL").stream()
             .filter(r -> !Set.of("ISSUED", "CANCELLED").contains(r.getStatus()))
             .count();
-        long pendingCrossmatches = crossmatchRepository.search(null, "RESERVED").size();
 
         List<StockMatrixRow> matrix = BLOOD_GROUPS.stream()
             .map(bg -> {
@@ -130,7 +140,7 @@ public class BloodBankService {
                 for (String comp : COMPONENTS) {
                     long cnt = units.stream()
                         .filter(u -> "AVAILABLE".equalsIgnoreCase(u.getStockStatus()))
-                        .filter(u -> bg.equalsIgnoreCase(u.getBloodGroup()) && comp.equalsIgnoreCase(u.getComponentType()))
+                        .filter(u -> matchesBloodGroup(bg, u.getBloodGroup()) && comp.equalsIgnoreCase(u.getComponentType()))
                         .count();
                     byComp.put(comp, cnt);
                     rowTotal += cnt;
@@ -141,7 +151,7 @@ public class BloodBankService {
 
         return new DashboardResponse(
             totalUnits, availableUnits, todaysCollection, todaysIssue,
-            pendingRequests, pendingCrossmatches, nearExpiry, quarantineUnits, matrix
+            pendingRequests, nearExpiry, discardUnits, quarantineUnits, matrix
         );
     }
 
@@ -181,8 +191,19 @@ public class BloodBankService {
         d.setMobileNumber(r.mobileNumber().trim());
         d.setAddress(trimToNull(r.address()));
         d.setBloodGroup(r.bloodGroup().trim().toUpperCase());
-        d.setIdProofType(trimToNull(r.idProofType()));
-        d.setIdProofNumber(trimToNull(r.idProofNumber()));
+        String idProofType = trimToNull(r.idProofType());
+        String idProofNumber = trimToNull(r.idProofNumber());
+        if (idProofType == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID proof type is required");
+        }
+        if (idProofNumber == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID proof number is required");
+        }
+        if ("Aadhaar".equalsIgnoreCase(idProofType) && !idProofNumber.matches("^\\d{12}$")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Aadhaar number must be exactly 12 digits");
+        }
+        d.setIdProofType(idProofType);
+        d.setIdProofNumber(idProofNumber);
         d.setDonorType(trimOrDefault(r.donorType(), "VOLUNTARY").toUpperCase());
         d.setPreviousDonation(Boolean.TRUE.equals(r.previousDonation()));
         d.setLastDonationDate(r.lastDonationDate());
@@ -279,8 +300,8 @@ public class BloodBankService {
         s.setHivStatus(trimOrDefault(r.hivStatus(), "NON_REACTIVE").toUpperCase());
         s.setHbsagStatus(trimOrDefault(r.hbsagStatus(), "NON_REACTIVE").toUpperCase());
         s.setHcvStatus(trimOrDefault(r.hcvStatus(), "NON_REACTIVE").toUpperCase());
-        s.setSyphilisStatus(trimOrDefault(r.syphilisStatus(), "NON_REACTIVE").toUpperCase());
-        s.setMalariaStatus(trimOrDefault(r.malariaStatus(), "NON_REACTIVE").toUpperCase());
+        s.setSyphilisStatus(trimOrDefault(r.syphilisStatus(), "NEGATIVE").toUpperCase());
+        s.setMalariaStatus(trimOrDefault(r.malariaStatus(), "NOT_FOUND").toUpperCase());
         s.setTestMethod(trimToNull(r.testMethod()));
         s.setKitLotNumber(trimToNull(r.kitLotNumber()));
         s.setTechnician(trimOrDefault(r.technician(), SecurityUtils.currentUsernameOrSystem()));
@@ -395,7 +416,10 @@ public class BloodBankService {
 
     @Transactional
     public synchronized BloodRequestResponse createBloodRequest(BloodRequestCreate r) {
-        String scope = trimOrDefault(r.patientScope(), trimToNull(r.ipid()) != null ? "IP" : "OP").toUpperCase();
+        String inferredScope = trimToNull(r.ipid()) != null
+            ? "IP"
+            : (trimToNull(r.pmrn()) != null ? "OP" : "EXTERNAL");
+        String scope = trimOrDefault(r.patientScope(), inferredScope).toUpperCase();
         IpAdmission adm = null;
         Patient patient = null;
 
@@ -582,7 +606,7 @@ public class BloodBankService {
         if (shouldBillIp) {
             IpBillingService billing = billingServiceProvider != null ? billingServiceProvider.getIfAvailable() : null;
             ServiceMaster svc = serviceMasterRepository.findDetailedById(r.billingServiceId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Selected Blood Bank tariff service not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Selected Blood Centre tariff service not found"));
             IpAdmission adm = req.getIpAdmission();
             BigDecimal unitRate = resolveIpTierRate(svc, adm.getWardName(), adm.getBedType());
             if (billing != null) {
@@ -591,7 +615,7 @@ public class BloodBankService {
                     svc.getId(),
                     svc.getName() + " (" + unit.getComponentType() + " · " + unit.getComponentBagNumber() + ")",
                     svc.getCode(),
-                    svc.getCategory() != null ? svc.getCategory().getName() : "Blood Bank",
+                    svc.getCategory() != null ? svc.getCategory().getName() : "Blood Centre",
                     1,
                     unitRate,
                     BigDecimal.ZERO,
@@ -771,9 +795,10 @@ public class BloodBankService {
         LocalDateTime start = base != null ? base : LocalDateTime.now();
         return switch (componentType) {
             case "PRBC" -> start.plusDays(42);
+            case "WASHED_RBC" -> start.plusDays(1);
             case "WHOLE_BLOOD" -> start.plusDays(35);
-            case "PLATELET_RDP", "PLATELET_SDP" -> start.plusDays(5);
-            case "FFP", "CRYOPRECIPITATE" -> start.plusDays(365);
+            case "PLATELET_RDP", "PLATELET_SDP", "PRP" -> start.plusDays(5);
+            case "FFP", "SINGLE_DONOR_PLASMA", "CRYOPRECIPITATE", "CRYO_POOR_PLASMA" -> start.plusDays(365);
             default -> start.plusDays(35);
         };
     }
@@ -781,9 +806,11 @@ public class BloodBankService {
     private int defaultVolumeForComponent(String comp) {
         return switch (comp) {
             case "PRBC" -> 280;
-            case "FFP" -> 200;
+            case "WASHED_RBC" -> 200;
+            case "FFP", "CRYO_POOR_PLASMA" -> 200;
+            case "PRP" -> 220;
             case "PLATELET_RDP" -> 60;
-            case "PLATELET_SDP" -> 250;
+            case "PLATELET_SDP", "SINGLE_DONOR_PLASMA" -> 250;
             case "CRYOPRECIPITATE" -> 25;
             default -> 350;
         };
@@ -791,19 +818,29 @@ public class BloodBankService {
 
     private String defaultEquipmentForComponent(String comp) {
         return switch (comp) {
-            case "PLATELET_RDP", "PLATELET_SDP" -> "Platelet Agitator (22°C)";
-            case "FFP", "CRYOPRECIPITATE" -> "Deep Freezer (-20°C)";
-            default -> "Blood Bank Refrigerator (2-6°C)";
+            case "PLATELET_RDP", "PLATELET_SDP", "PRP" -> "Platelet Agitator (22°C)";
+            case "FFP", "SINGLE_DONOR_PLASMA", "CRYOPRECIPITATE", "CRYO_POOR_PLASMA" -> "Deep Freezer (-20°C)";
+            default -> "Blood Centre Refrigerator (2-6°C)";
         };
     }
 
+    private boolean matchesBloodGroup(String targetGroup, String actualGroup) {
+        if (actualGroup == null) return false;
+        if ("Other".equalsIgnoreCase(targetGroup)) {
+            return "Other".equalsIgnoreCase(actualGroup) || "Others".equalsIgnoreCase(actualGroup);
+        }
+        return targetGroup.equalsIgnoreCase(actualGroup);
+    }
+
     private boolean isReactive(String val) {
-        return "REACTIVE".equalsIgnoreCase(trimOrDefault(val, ""));
+        String clean = trimOrDefault(val, "").toUpperCase();
+        return "REACTIVE".equals(clean) || "POSITIVE".equals(clean) || "FOUND".equals(clean);
     }
 
     private String formatBloodGroup(String abo, String rh) {
         String cleanAbo = trimToNull(abo);
         if (cleanAbo == null) return null;
+        if ("OTHER".equalsIgnoreCase(cleanAbo)) return "Other";
         String sign = "NEGATIVE".equalsIgnoreCase(trimOrDefault(rh, "")) || "-".equals(trimOrDefault(rh, "")) ? "-" : "+";
         return cleanAbo.toUpperCase() + sign;
     }

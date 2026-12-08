@@ -8,7 +8,8 @@ import {
   PackageCheck,
   RefreshCw,
   ShieldAlert,
-  Timer
+  Timer,
+  Trash2
 } from 'lucide-react';
 import {
   getBloodBankDashboard,
@@ -20,13 +21,18 @@ import { extractErrorMessage } from './opUtils';
 const COMPONENT_COLUMNS = [
   { key: 'WHOLE_BLOOD', label: 'Whole Blood' },
   { key: 'PRBC', label: 'PRBC' },
+  { key: 'WASHED_RBC', label: 'Washed RBC' },
   { key: 'FFP', label: 'FFP' },
-  { key: 'PLATELET_RDP', label: 'Platelet RDP' },
-  { key: 'PLATELET_SDP', label: 'Platelet SDP' },
-  { key: 'CRYOPRECIPITATE', label: 'Cryo' }
+  { key: 'PRP', label: 'PRP' },
+  { key: 'PLATELET_RDP', label: 'Platelet Concentrate' },
+  { key: 'PLATELET_SDP', label: 'Single Donor Platelet' },
+  { key: 'SINGLE_DONOR_PLASMA', label: 'Single Donor Plasma' },
+  { key: 'CRYOPRECIPITATE', label: 'Cryo Precipitate' },
+  { key: 'CRYO_POOR_PLASMA', label: 'Cryo Poor Plasma' },
+  { key: 'OTHERS', label: 'Others' }
 ];
 
-const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Other'];
 
 const STOCK_BADGE_STYLE = {
   AVAILABLE: { background: '#dcfce7', color: '#166534' },
@@ -79,7 +85,7 @@ export default function BloodBankDashboardInventoryScreen({
         setInventory(res.data || []);
       }
     } catch (err) {
-      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load Blood Bank data.') });
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load Blood Centre data.') });
     } finally {
       setLoading(false);
     }
@@ -135,29 +141,20 @@ export default function BloodBankDashboardInventoryScreen({
                 <Droplets size={18} />
               </div>
               <div>
-                <h2>Blood Bank Dashboard</h2>
+                <h2>Blood Centre Dashboard</h2>
                 <p>Overview of blood stock, daily collections &amp; issues, pending requests, and expiry alerts.</p>
               </div>
             </div>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {onJumpTab && (
-                <>
-                  <button
-                    type="button"
-                    className="btn outline btn-sm"
-                    onClick={() => onJumpTab('donor')}
-                  >
-                    + Register Donor
-                  </button>
-                  <button
-                    type="button"
-                    className="btn outline btn-sm"
-                    onClick={() => onJumpTab('requests')}
-                  >
-                    + Blood Request
-                  </button>
-                </>
+                <button
+                  type="button"
+                  className="btn outline btn-sm"
+                  onClick={() => onJumpTab('donor')}
+                >
+                  + Register Donor
+                </button>
               )}
               <button
                 type="button"
@@ -224,22 +221,22 @@ export default function BloodBankDashboardInventoryScreen({
             </div>
 
             <div className="stat">
-              <div className="stat-icon" style={{ background: '#ffedd5', color: '#c2410c' }}>
-                <Archive />
-              </div>
-              <div>
-                <small>PENDING CROSSMATCHES</small>
-                <strong>{d.pendingCrossmatches ?? 0}</strong>
-              </div>
-            </div>
-
-            <div className="stat">
               <div className="stat-icon" style={{ background: '#fef9c3', color: '#a16207' }}>
                 <Timer />
               </div>
               <div>
                 <small>NEAR EXPIRY (&le;5 DAYS)</small>
                 <strong>{d.nearExpiryUnits ?? 0}</strong>
+              </div>
+            </div>
+
+            <div className="stat">
+              <div className="stat-icon" style={{ background: '#f1f5f9', color: '#334155' }}>
+                <Trash2 />
+              </div>
+              <div>
+                <small>DISCARD UNITS</small>
+                <strong>{d.discardUnits ?? 0}</strong>
               </div>
             </div>
 

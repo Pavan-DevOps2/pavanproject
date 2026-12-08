@@ -68,7 +68,7 @@ export default function BloodBankReportsScreen() {
         setRows([...tfRows, ...retRows]);
       }
     } catch (err) {
-      setNotice(extractErrorMessage(err, 'Failed to load blood bank report.'));
+      setNotice(extractErrorMessage(err, 'Failed to load blood centre report.'));
     } finally {
       setLoading(false);
     }
@@ -81,7 +81,7 @@ export default function BloodBankReportsScreen() {
   const buildTableShape = () => {
     if (reportType === 'STOCK') {
       return {
-        title: 'Blood Bank Stock & Component Inventory Report',
+        title: 'Blood Centre Stock & Component Inventory Report',
         head: [['Bag No', 'Donation ID', 'Group', 'Component', 'Vol (mL)', 'Expiry', 'Storage', 'Status']],
         body: rows.map(r => [
           r.componentBagNumber,
@@ -97,7 +97,7 @@ export default function BloodBankReportsScreen() {
     }
     if (reportType === 'COLLECTIONS') {
       return {
-        title: 'Blood Bank Donor Collection Register',
+        title: 'Blood Centre Donor Collection Register',
         head: [['Donation ID', 'Donor', 'Group', 'Bag No', 'Bag Type', 'Vol (mL)', 'Date', 'Lab Status']],
         body: rows.map(r => [
           r.donationCode,
@@ -113,7 +113,7 @@ export default function BloodBankReportsScreen() {
     }
     if (reportType === 'TTI') {
       return {
-        title: 'Blood Bank Laboratory TTI Screening Register',
+        title: 'Blood Centre Laboratory TTI Screening Register',
         head: [['Donation ID', 'Sample Barcode', 'ABO/Rh', 'HIV', 'HBsAg', 'HCV', 'Syphilis', 'Malaria', 'Final Status']],
         body: rows.map(r => [
           r.donationCode,
@@ -130,7 +130,7 @@ export default function BloodBankReportsScreen() {
     }
     if (reportType === 'CROSSMATCH_ISSUE') {
       return {
-        title: 'Blood Bank Crossmatch & Issue Register',
+        title: 'Blood Centre Crossmatch & Issue Register',
         head: [['Crossmatch ID', 'Request / Patient', 'Bag No', 'Pt/Bag Grp', 'Result', 'Issue ID', 'IP Charge']],
         body: rows.map(r => [
           r.crossmatchCode,
@@ -144,7 +144,7 @@ export default function BloodBankReportsScreen() {
       };
     }
     return {
-      title: 'Blood Bank Transfusion Reactions & Returns Register',
+      title: 'Blood Centre Transfusion Reactions & Returns Register',
       head: [['Entry Type', 'Ref Code', 'Issue / Bag', 'Patient', 'Outcome / Decision', 'Notes / Charge Void']],
       body: rows.map(r =>
         r.kind === 'TRANSFUSION'
@@ -175,7 +175,7 @@ export default function BloodBankReportsScreen() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `blood-bank-${reportType.toLowerCase()}.csv`;
+    a.download = `blood-centre-${reportType.toLowerCase()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -190,7 +190,7 @@ export default function BloodBankReportsScreen() {
       body
     });
     if (action === 'download') {
-      doc.save(`blood-bank-${reportType.toLowerCase()}.pdf`);
+      doc.save(`blood-centre-${reportType.toLowerCase()}.pdf`);
     } else {
       printPdfDoc(doc);
     }
@@ -216,7 +216,7 @@ export default function BloodBankReportsScreen() {
               <FileText size={18} />
             </div>
             <div>
-              <h2>Blood Bank Reports &amp; Statutory Registers</h2>
+              <h2>Blood Centre Reports &amp; Statutory Registers</h2>
               <p>Stock inventory, donor collections, TTI screening, crossmatch/issue, reaction &amp; return logs.</p>
             </div>
           </div>
@@ -249,7 +249,7 @@ export default function BloodBankReportsScreen() {
             <label>Blood Group</label>
             <select value={bloodGroupFilter} onChange={e => setBloodGroupFilter(e.target.value)}>
               <option value="">All Blood Groups</option>
-              {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(bg => (
+              {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Other'].map(bg => (
                 <option key={bg} value={bg}>
                   {bg}
                 </option>

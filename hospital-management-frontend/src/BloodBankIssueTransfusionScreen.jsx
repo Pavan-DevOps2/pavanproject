@@ -1,24 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { jsPDF } from 'jspdf';
-import { Activity, PackageCheck, Printer, RefreshCw, RotateCcw } from 'lucide-react';
+import { PackageCheck, Printer, RefreshCw, RotateCcw } from 'lucide-react';
 import {
   createBloodBankIssue,
   createBloodBankReturn,
   getBillingServices,
   getBloodBankCrossmatches,
   getBloodBankIssues,
-  getBloodBankReturns,
-  getBloodBankTransfusions,
-  saveBloodBankTransfusion
+  getBloodBankReturns
 } from './api';
-import { extractErrorMessage, formatDateTimePayload, getCurrentDateTimeLocal } from './opUtils';
+import { extractErrorMessage } from './opUtils';
 
 function printIssueTagPdf(issue) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a5' });
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(185, 28, 28);
-  doc.text('BLOOD BANK COMPATIBILITY & ISSUE TAG', 10, 14);
+  doc.text('BLOOD CENTRE COMPATIBILITY & ISSUE TAG', 10, 14);
 
   doc.setDrawColor(185, 28, 28);
   doc.line(10, 17, 138, 17);
@@ -60,13 +58,10 @@ function printIssueTagPdf(issue) {
 }
 
 export default function BloodBankIssueTransfusionScreen({
-  canIssueReturn = false,
-  canMonitor = false,
-  user
+  canIssueReturn = false
 }) {
   const [crossmatches, setCrossmatches] = useState([]);
   const [issues, setIssues] = useState([]);
-  const [transfusions, setTransfusions] = useState([]);
   const [returnsList, setReturnsList] = useState([]);
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -80,43 +75,15 @@ export default function BloodBankIssueTransfusionScreen({
   });
   const [savingIssue, setSavingIssue] = useState(false);
 
-  const [tfForm, setTfForm] = useState({
-    issueId: '',
-    transfusionStartTime: getCurrentDateTimeLocal(),
-    transfusionEndTime: '',
-    nurseName: user?.fullName || '',
-    doctorName: '',
-    baselineTempC: '',
-    baselinePulse: '',
-    baselineBp: '',
-    baselineRespRate: '',
-    baselineSpo2: '',
-    duringTempC: '',
-    duringPulse: '',
-    duringBp: '',
-    duringRespRate: '',
-    duringSpo2: '',
-    endTempC: '',
-    endPulse: '',
-    endBp: '',
-    endRespRate: '',
-    endSpo2: '',
-    reactionOccurred: false,
-    reactionSeverity: 'NONE',
-    reactionNotes: '',
-    status: 'IN_PROGRESS'
-  });
-  const [savingTf, setSavingTf] = useState(false);
-
   const [retForm, setRetForm] = useState({
     issueId: '',
     returnedBy: '',
-    reasonForReturn: 'Surgery postponed / Patient stabilized',
-    bagSealCondition: 'INTACT',
-    storageTempEvidence: 'Maintained 2-6°C within 30 mins',
-    transportConditions: 'Insulated blood transport box',
+    reasonForReturn: '',
+    bagSealCondition: '',
+    storageTempEvidence: '',
+    transportConditions: '',
     returnRemarks: '',
-    assessmentDecision: 'RE_ENTRY_AVAILABLE',
+    assessmentDecision: '',
     cancelPostedIpCharge: true
   });
   const [savingRet, setSavingRet] = useState(false);
@@ -124,21 +91,19 @@ export default function BloodBankIssueTransfusionScreen({
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [xmRes, issRes, tfRes, retRes, svcRes] = await Promise.all([
+      const [xmRes, issRes, retRes, svcRes] = await Promise.all([
         getBloodBankCrossmatches({ status: 'RESERVED' }),
         getBloodBankIssues({}),
-        getBloodBankTransfusions({}),
         getBloodBankReturns({}),
         getBillingServices({ active: true, size: 200 }).catch(() => ({ data: { content: [] } }))
       ]);
       setCrossmatches(xmRes.data || []);
       setIssues(issRes.data || []);
-      setTransfusions(tfRes.data || []);
       setReturnsList(retRes.data || []);
       const svcRows = Array.isArray(svcRes.data) ? svcRes.data : svcRes.data?.content || [];
       setServices(svcRows);
     } catch (err) {
-      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load issue & transfusion data.') });
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load blood issue & return data.') });
     } finally {
       setLoading(false);
     }
@@ -184,51 +149,6 @@ export default function BloodBankIssueTransfusionScreen({
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to issue blood unit.') });
     } finally {
       setSavingIssue(false);
-    }
-  };
-
-  const toNumOrNull = v => (v !== '' && v != null ? Number(v) : null);
-
-  const handleSaveTransfusion = async e => {
-    e.preventDefault();
-    setSavingTf(true);
-    setNotice({ type: '', text: '' });
-    try {
-      const res = await saveBloodBankTransfusion({
-        issueId: Number(tfForm.issueId),
-        transfusionStartTime: formatDateTimePayload(tfForm.transfusionStartTime),
-        transfusionEndTime: formatDateTimePayload(tfForm.transfusionEndTime),
-        nurseName: tfForm.nurseName.trim() || null,
-        doctorName: tfForm.doctorName.trim() || null,
-        baselineTempC: toNumOrNull(tfForm.baselineTempC),
-        baselinePulse: toNumOrNull(tfForm.baselinePulse),
-        baselineBp: tfForm.baselineBp.trim() || null,
-        baselineRespRate: toNumOrNull(tfForm.baselineRespRate),
-        baselineSpo2: toNumOrNull(tfForm.baselineSpo2),
-        duringTempC: toNumOrNull(tfForm.duringTempC),
-        duringPulse: toNumOrNull(tfForm.duringPulse),
-        duringBp: tfForm.duringBp.trim() || null,
-        duringRespRate: toNumOrNull(tfForm.duringRespRate),
-        duringSpo2: toNumOrNull(tfForm.duringSpo2),
-        endTempC: toNumOrNull(tfForm.endTempC),
-        endPulse: toNumOrNull(tfForm.endPulse),
-        endBp: tfForm.endBp.trim() || null,
-        endRespRate: toNumOrNull(tfForm.endRespRate),
-        endSpo2: toNumOrNull(tfForm.endSpo2),
-        reactionOccurred: Boolean(tfForm.reactionOccurred),
-        reactionSeverity: tfForm.reactionOccurred ? tfForm.reactionSeverity : 'NONE',
-        reactionNotes: tfForm.reactionNotes.trim() || null,
-        status: tfForm.status
-      });
-      setNotice({
-        type: 'success',
-        text: `Transfusion Monitoring ${res.data.transfusionCode} saved (${res.data.status}).`
-      });
-      await loadAll();
-    } catch (err) {
-      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to save transfusion monitoring.') });
-    } finally {
-      setSavingTf(false);
     }
   };
 
@@ -359,259 +279,6 @@ export default function BloodBankIssueTransfusionScreen({
         </div>
       )}
 
-      {canMonitor && (
-        <div className="card form-card">
-          <div className="section-title">
-            <div className="section-icon" style={{ background: '#e0f2fe', color: '#0369a1' }}>
-              <Activity size={18} />
-            </div>
-            <div>
-              <h2>Bedside Transfusion Monitoring</h2>
-              <p>Record Baseline, During, and End vital signs and immediately detect adverse transfusion reactions.</p>
-            </div>
-          </div>
-
-          <form onSubmit={handleSaveTransfusion} className="form-grid" style={{ marginBottom: 14 }}>
-            <div className="field" style={{ gridColumn: 'span 2' }}>
-              <label>Issued Blood Unit *</label>
-              <select
-                required
-                value={tfForm.issueId}
-                onChange={e => setTfForm({ ...tfForm, issueId: e.target.value })}
-              >
-                <option value="">-- Select Issued Blood Bag --</option>
-                {activeIssuedUnits.map(i => (
-                  <option key={i.id} value={i.id}>
-                    {i.issueCode} · Bag {i.componentBagNumber} ({i.bloodGroup} {i.componentType}) · {i.patientName} (
-                    {i.ipid || i.pmrn || i.patientScope})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Start Time</label>
-              <input
-                type="datetime-local"
-                value={tfForm.transfusionStartTime}
-                onChange={e => setTfForm({ ...tfForm, transfusionStartTime: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label>End Time</label>
-              <input
-                type="datetime-local"
-                value={tfForm.transfusionEndTime}
-                onChange={e => setTfForm({ ...tfForm, transfusionEndTime: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label>Nurse Name</label>
-              <input
-                value={tfForm.nurseName}
-                onChange={e => setTfForm({ ...tfForm, nurseName: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label>Supervising Doctor</label>
-              <input
-                value={tfForm.doctorName}
-                onChange={e => setTfForm({ ...tfForm, doctorName: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label>Monitoring Status</label>
-              <select
-                value={tfForm.status}
-                onChange={e => setTfForm({ ...tfForm, status: e.target.value })}
-              >
-                <option value="IN_PROGRESS">IN PROGRESS</option>
-                <option value="COMPLETED">COMPLETED</option>
-                <option value="ABORTED_REACTION">ABORTED (REACTION)</option>
-              </select>
-            </div>
-            <div className="field">
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <input
-                  type="checkbox"
-                  checked={tfForm.reactionOccurred}
-                  onChange={e => setTfForm({ ...tfForm, reactionOccurred: e.target.checked })}
-                  style={{ width: 'auto' }}
-                />
-                Adverse Transfusion Reaction Occurred
-              </label>
-              {tfForm.reactionOccurred && (
-                <select
-                  value={tfForm.reactionSeverity}
-                  onChange={e => setTfForm({ ...tfForm, reactionSeverity: e.target.value })}
-                  style={{ marginTop: 6 }}
-                >
-                  <option value="MILD">Mild</option>
-                  <option value="MODERATE">Moderate</option>
-                  <option value="SEVERE">Severe</option>
-                  <option value="CRITICAL">Critical / Anaphylactic</option>
-                </select>
-              )}
-            </div>
-            {tfForm.reactionOccurred && (
-              <div className="field" style={{ gridColumn: 'span 2' }}>
-                <label>Reaction Symptoms &amp; Clinical Notes</label>
-                <input
-                  value={tfForm.reactionNotes}
-                  onChange={e => setTfForm({ ...tfForm, reactionNotes: e.target.value })}
-                  placeholder="Fever spike, chills, urticaria, stopped transfusion immediately..."
-                />
-              </div>
-            )}
-
-            <div style={{ gridColumn: '1 / -1' }} className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Vital Parameter</th>
-                    <th>Baseline</th>
-                    <th>During</th>
-                    <th>End</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><strong>Temperature (&deg;C)</strong></td>
-                    <td>
-                      <input
-                        type="number"
-                        step="0.1"
-                        value={tfForm.baselineTempC}
-                        onChange={e => setTfForm({ ...tfForm, baselineTempC: e.target.value })}
-                        placeholder="36.8"
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        step="0.1"
-                        value={tfForm.duringTempC}
-                        onChange={e => setTfForm({ ...tfForm, duringTempC: e.target.value })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        step="0.1"
-                        value={tfForm.endTempC}
-                        onChange={e => setTfForm({ ...tfForm, endTempC: e.target.value })}
-                      />
-                    </td>
-                  </tr>
-                  <tr>
-                    <td><strong>Pulse (/min)</strong></td>
-                    <td>
-                      <input
-                        type="number"
-                        value={tfForm.baselinePulse}
-                        onChange={e => setTfForm({ ...tfForm, baselinePulse: e.target.value })}
-                        placeholder="78"
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        value={tfForm.duringPulse}
-                        onChange={e => setTfForm({ ...tfForm, duringPulse: e.target.value })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        value={tfForm.endPulse}
-                        onChange={e => setTfForm({ ...tfForm, endPulse: e.target.value })}
-                      />
-                    </td>
-                  </tr>
-                  <tr>
-                    <td><strong>BP (mmHg)</strong></td>
-                    <td>
-                      <input
-                        value={tfForm.baselineBp}
-                        onChange={e => setTfForm({ ...tfForm, baselineBp: e.target.value })}
-                        placeholder="120/80"
-                      />
-                    </td>
-                    <td>
-                      <input
-                        value={tfForm.duringBp}
-                        onChange={e => setTfForm({ ...tfForm, duringBp: e.target.value })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        value={tfForm.endBp}
-                        onChange={e => setTfForm({ ...tfForm, endBp: e.target.value })}
-                      />
-                    </td>
-                  </tr>
-                  <tr>
-                    <td><strong>Respiratory Rate</strong></td>
-                    <td>
-                      <input
-                        type="number"
-                        value={tfForm.baselineRespRate}
-                        onChange={e => setTfForm({ ...tfForm, baselineRespRate: e.target.value })}
-                        placeholder="16"
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        value={tfForm.duringRespRate}
-                        onChange={e => setTfForm({ ...tfForm, duringRespRate: e.target.value })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        value={tfForm.endRespRate}
-                        onChange={e => setTfForm({ ...tfForm, endRespRate: e.target.value })}
-                      />
-                    </td>
-                  </tr>
-                  <tr>
-                    <td><strong>SpO2 (%)</strong></td>
-                    <td>
-                      <input
-                        type="number"
-                        value={tfForm.baselineSpo2}
-                        onChange={e => setTfForm({ ...tfForm, baselineSpo2: e.target.value })}
-                        placeholder="99"
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        value={tfForm.duringSpo2}
-                        onChange={e => setTfForm({ ...tfForm, duringSpo2: e.target.value })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        value={tfForm.endSpo2}
-                        onChange={e => setTfForm({ ...tfForm, endSpo2: e.target.value })}
-                      />
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
-              <button type="submit" className="btn primary" disabled={savingTf}>
-                {savingTf ? 'Saving...' : 'Save Transfusion Monitoring'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
       {canIssueReturn && (
         <div className="card form-card">
           <div className="section-title">
@@ -655,6 +322,7 @@ export default function BloodBankIssueTransfusionScreen({
                 value={retForm.bagSealCondition}
                 onChange={e => setRetForm({ ...retForm, bagSealCondition: e.target.value })}
               >
+                <option value="">-- Select Bag Seal Condition --</option>
                 <option value="INTACT">Intact &amp; Sealed</option>
                 <option value="OPENED">Opened / Spiked</option>
                 <option value="DAMAGED">Damaged</option>
@@ -665,6 +333,7 @@ export default function BloodBankIssueTransfusionScreen({
               <input
                 value={retForm.storageTempEvidence}
                 onChange={e => setRetForm({ ...retForm, storageTempEvidence: e.target.value })}
+                placeholder="e.g. Maintained 2-6°C within 30 mins"
               />
             </div>
             <div className="field">
@@ -672,6 +341,7 @@ export default function BloodBankIssueTransfusionScreen({
               <input
                 value={retForm.transportConditions}
                 onChange={e => setRetForm({ ...retForm, transportConditions: e.target.value })}
+                placeholder="e.g. Insulated blood transport box"
               />
             </div>
             <div className="field">
@@ -679,14 +349,17 @@ export default function BloodBankIssueTransfusionScreen({
               <input
                 value={retForm.reasonForReturn}
                 onChange={e => setRetForm({ ...retForm, reasonForReturn: e.target.value })}
+                placeholder="Reason for return"
               />
             </div>
             <div className="field">
               <label>Assessment Decision *</label>
               <select
+                required
                 value={retForm.assessmentDecision}
                 onChange={e => setRetForm({ ...retForm, assessmentDecision: e.target.value })}
               >
+                <option value="">-- Select Assessment Decision --</option>
                 <option value="RE_ENTRY_AVAILABLE">Eligible for Authorized Re-Entry (AVAILABLE)</option>
                 <option value="QUARANTINE">Move to Quarantine</option>
                 <option value="DISCARD">Discard Unit</option>
@@ -800,54 +473,7 @@ export default function BloodBankIssueTransfusionScreen({
       </div>
 
       <div className="card search-card">
-        <h2 style={{ marginBottom: 12 }}>Bedside Transfusion &amp; Return Log</h2>
-        <div className="table-wrap" style={{ marginBottom: 16 }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Transfusion ID</th>
-                <th>Issue / Bag</th>
-                <th>Patient</th>
-                <th>Baseline / During / End Temp &amp; BP</th>
-                <th>Reaction</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {transfusions.length === 0 ? (
-                <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>
-                    No transfusion monitoring entries recorded yet.
-                  </td>
-                </tr>
-              ) : (
-                transfusions.map(t => (
-                  <tr key={t.id}>
-                    <td><strong>{t.transfusionCode}</strong></td>
-                    <td>{t.issueCode} · {t.componentBagNumber}</td>
-                    <td>{t.patientName} ({t.ipid || t.pmrn || '—'})</td>
-                    <td style={{ fontSize: 12 }}>
-                      Base: {t.baselineTempC ?? '—'}°C {t.baselineBp || ''} | Dur: {t.duringTempC ?? '—'}°C{' '}
-                      {t.duringBp || ''} | End: {t.endTempC ?? '—'}°C {t.endBp || ''}
-                    </td>
-                    <td>
-                      {t.reactionOccurred ? (
-                        <span className="pill" style={{ background: '#fee2e2', color: '#991b1b' }}>
-                          {t.reactionSeverity} {t.reactionNotes ? `— ${t.reactionNotes}` : ''}
-                        </span>
-                      ) : (
-                        'None'
-                      )}
-                    </td>
-                    <td>{t.status}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <h3 style={{ marginBottom: 8 }}>Unused Blood Returns ({returnsList.length})</h3>
+        <h2 style={{ marginBottom: 12 }}>Unused Blood Returns ({returnsList.length})</h2>
         <div className="table-wrap">
           <table>
             <thead>

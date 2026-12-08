@@ -592,7 +592,7 @@ export default function UserManagementScreen() {
               <div className="section-heading-row">
                 <div>
                   <h2>Role Permission Matrix</h2>
-                  <p>Select a role to view or customize allowed HMS modules and actions.</p>
+                  <p>Select a role to view or customize allowed HMIS modules and actions.</p>
                 </div>
                 <div className="row-actions">
                   <select
