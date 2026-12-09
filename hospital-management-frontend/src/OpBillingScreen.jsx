@@ -227,17 +227,20 @@ export default function OpBillingScreen() {
     exportBillingReceiptPdf({
       action,
       filename: `${bill.billNo.toLowerCase()}.pdf`,
-      billTitle: 'OUTPATIENT BILL RECEIPT',
+      billTitle: null,
       billNo: bill.billNo,
       billDate: bill.billDate,
       status: bill.status,
+      feeType: bill.paymentMode || 'CASH',
       patient: {
         name: bill.patientName,
         pmrn: bill.pmrn,
         ageSex: `${bill.age ?? '-'}${bill.ageUnit || 'Y'} / ${bill.gender || '-'}`,
+        visitLabel: 'OPID',
         visitRef: bill.opid || '-',
         mobile: bill.mobileNumber || '-',
-        department: 'Outpatient Department'
+        department: bill.specialization || 'Outpatient Department',
+        patientType: bill.patientType || 'GENERAL'
       },
       lineRows: (bill.items || []).map((it, idx) => [
         idx + 1,

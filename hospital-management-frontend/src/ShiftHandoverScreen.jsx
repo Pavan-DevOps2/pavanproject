@@ -11,6 +11,7 @@ import {
   updateNursingHandover
 } from './api';
 import { extractErrorMessage, scrollElementIntoView } from './opUtils';
+import { applyPageFooters, getPrintConfig } from './pdfReportUtils';
 
 const SHIFTS = ['MORNING', 'EVENING', 'NIGHT'];
 
@@ -37,6 +38,7 @@ function printHandoverPdf(handover) {
 
   autoTable(doc, {
     startY: 32,
+    margin: { left: 12, right: 12, bottom: 14 },
     head: [['Bed', 'Patient / IPID', 'Vitals & Diet', 'S - Situation', 'B - Background', 'A - Assessment', 'R - Recommendation']],
     body: (handover.items || []).map(i => [
       i.bedNumber || '-',
@@ -50,6 +52,10 @@ function printHandoverPdf(handover) {
     styles: { fontSize: 7.5, cellPadding: 2.2 }
   });
 
+  applyPageFooters(doc, getPrintConfig(), `NURSING SHIFT HANDOVER REPORT (${handover.handoverCode})`, {
+    marginX: 12,
+    alwaysShowPageNumber: true
+  });
   doc.save(`${handover.handoverCode}_${handover.wardName}.pdf`);
 }
 

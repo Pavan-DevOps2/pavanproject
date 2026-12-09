@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { jsPDF } from 'jspdf';
 import {
   CheckCircle2,
   ClipboardCheck,
@@ -19,6 +18,7 @@ import {
 import DateInput from './DateInput';
 import PaginationBar from './PaginationBar';
 import { extractErrorMessage } from './opUtils';
+import { exportDischargeSummaryPdf } from './pdfReportUtils';
 
 const CONDITIONS = ['IMPROVED', 'STABLE', 'RECOVERED', 'REFERRED', 'DAMA', 'LAMA', 'EXPIRED'];
 const DISCHARGE_TYPES = ['NORMAL', 'DAMA', 'LAMA', 'TRANSFER_OUT', 'EXPIRED'];
@@ -69,94 +69,8 @@ function getLast30DaysRange() {
 }
 
 function printSummaryPdf(summary) {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const marginX = 14;
-  const maxWidth = pageWidth - marginX * 2;
-  let y = 16;
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(13, 148, 136);
-  doc.text('HEALTH MANAGEMENT INFORMATION SYSTEM (HMIS)', marginX, y);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text(`Printed: ${new Date().toLocaleString('en-IN')}`, pageWidth - marginX, y, {
-    align: 'right'
-  });
-
-  y += 7;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
-  doc.setTextColor(16, 42, 67);
-  doc.text('INPATIENT DISCHARGE SUMMARY', marginX, y);
-
-  y += 5;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.text(
-    `Summary No: ${summary.summaryCode || 'DRAFT'}   |   Status: ${summary.status || 'DRAFT'}`,
-    marginX,
-    y
-  );
-
-  y += 4;
-  doc.setDrawColor(203, 213, 225);
-  doc.line(marginX, y, pageWidth - marginX, y);
-
-  const infoLines = [
-    `Patient: ${summary.patientName || '-'} (${summary.age || '-'} / ${summary.gender || '-'})   |   UHID: ${summary.pmrn || '-'}`,
-    `IPID: ${summary.ipid}   |   Ward / Bed: ${summary.wardName || '-'} / ${summary.bedNumber || '-'} (${summary.bedType || '-'})`,
-    `Consultant: ${summary.doctor || '-'} (${summary.specialization || '-'})`,
-    `Admitted: ${formatDt(summary.admitDateTime)}   |   Discharged: ${formatDt(summary.dischargeDateTime)}`,
-    `Condition: ${summary.conditionOnDischarge || '-'}   |   Discharge Type: ${summary.dischargeType || '-'}`
-  ];
-
-  y += 6;
-  doc.setFontSize(9.5);
-  doc.setTextColor(30, 41, 59);
-  for (const line of infoLines) {
-    const wrapped = doc.splitTextToSize(line, maxWidth);
-    doc.text(wrapped, marginX, y);
-    y += wrapped.length * 4.8;
-  }
-
-  const addSection = (title, body) => {
-    if (y > 260) {
-      doc.addPage();
-      y = 16;
-    }
-    y += 3;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(13, 148, 136);
-    doc.text(title, marginX, y);
-    y += 4.5;
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
-    doc.setTextColor(30, 41, 59);
-    const wrapped = doc.splitTextToSize(body || '-', maxWidth);
-    doc.text(wrapped, marginX, y);
-    y += wrapped.length * 4.6 + 2;
-  };
-
-  addSection('Admission Diagnosis', summary.admissionDiagnosis);
-  addSection('Final Diagnosis', summary.finalDiagnosis);
-  addSection('Hospital Course & Clinical Findings', summary.hospitalCourse);
-  addSection('Procedures Performed', summary.proceduresPerformed);
-  addSection('Discharge Medications', summary.dischargeMedications);
-  addSection('Diet & Activity Advice', summary.dietAndActivityAdvice);
-  addSection(
-    'Follow-Up Instructions',
-    `${summary.followUpDate ? `Next Visit: ${summary.followUpDate}\n` : ''}${summary.followUpInstructions || ''}`
-  );
-  addSection(
-    'Clearances',
-    `Nursing: ${summary.nursingCleared ? 'Cleared' : 'Pending'}   |   Billing: ${summary.billingCleared ? 'Cleared' : 'Pending'}   |   Pharmacy: ${summary.pharmacyCleared ? 'Cleared' : 'Pending'}`
-  );
-
-  doc.save(`${summary.ipid}_Discharge_Summary.pdf`);
+  if (!summary) return;
+  exportDischargeSummaryPdf({ summary, action: 'download' });
 }
 
 export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDischarged }) {

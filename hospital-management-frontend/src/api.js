@@ -1,16 +1,43 @@
 import axios from 'axios';
 
 const AUTH_TOKEN_KEY = 'hms_auth_token';
+const AUTH_USER_KEY = 'hms_auth_user_name';
+let currentUserDisplayName = '';
 let unauthorizedHandler = null;
 let forbiddenHandler = null;
 
-export const getStoredToken = () => localStorage.getItem(AUTH_TOKEN_KEY);
+export const getStoredToken = () =>
+  typeof localStorage !== 'undefined' ? localStorage.getItem(AUTH_TOKEN_KEY) : null;
+
+export const getStoredUserName = () => {
+  if (!getStoredToken()) return '';
+  if (currentUserDisplayName) return currentUserDisplayName;
+  return typeof localStorage !== 'undefined' ? localStorage.getItem(AUTH_USER_KEY) || '' : '';
+};
+
+export const setStoredUser = user => {
+  const name = user ? String(user.fullName || user.username || '').trim() : '';
+  currentUserDisplayName = name;
+  if (typeof localStorage !== 'undefined') {
+    if (name) {
+      localStorage.setItem(AUTH_USER_KEY, name);
+    } else {
+      localStorage.removeItem(AUTH_USER_KEY);
+    }
+  }
+};
 
 export const setStoredToken = token => {
-  if (token) {
-    localStorage.setItem(AUTH_TOKEN_KEY, token);
-  } else {
-    localStorage.removeItem(AUTH_TOKEN_KEY);
+  if (typeof localStorage !== 'undefined') {
+    if (token) {
+      localStorage.setItem(AUTH_TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      localStorage.removeItem(AUTH_USER_KEY);
+    }
+  }
+  if (!token) {
+    currentUserDisplayName = '';
   }
 };
 

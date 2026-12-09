@@ -228,14 +228,16 @@ export default function IpBillingScreen() {
     exportBillingReceiptPdf({
       action,
       filename: `${(finalBill ? finalBill.billNo : `${ledger.ipid}-interim`).toLowerCase()}.pdf`,
-      billTitle: finalBill ? 'INPATIENT FINAL BILL' : 'INPATIENT INTERIM ESTIMATE',
+      billTitle: finalBill ? null : 'INPATIENT INTERIM ESTIMATE',
       billNo: finalBill ? finalBill.billNo : `INTERIM-${ledger.ipid}`,
       billDate: finalBill ? finalBill.billDate : new Date().toISOString().slice(0, 10),
       status: finalBill ? finalBill.status : ledger.status,
+      feeType: finalBill?.paymentMode || ledger.feeType || 'CASH',
       patient: {
         name: ledger.patientName,
         pmrn: ledger.pmrn,
         ageSex: `${ledger.age ?? '-'}${ledger.ageUnit || 'Y'} / ${ledger.gender || '-'}`,
+        visitLabel: 'IPID',
         visitRef: ledger.ipid,
         mobile: ledger.mobileNumber || '-',
         department: `${ledger.wardName || '-'} / ${ledger.bedNumber || '-'}`

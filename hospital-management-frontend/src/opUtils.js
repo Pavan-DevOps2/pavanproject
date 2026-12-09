@@ -1,3 +1,5 @@
+import { exportOpTicketPdf } from './pdfReportUtils';
+
 export function buildDoctorsMap(opDepartments = []) {
   return opDepartments.reduce((acc, dept) => {
     acc[dept.name] = Array.isArray(dept.doctors) ? dept.doctors : [];
@@ -421,15 +423,6 @@ export function extractErrorMessage(err, fallback) {
   return fallback;
 }
 
-function escapeHtml(val) {
-  return String(val ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 export function printOpTicket(
   patient,
   consultation = null,
@@ -438,130 +431,12 @@ export function printOpTicket(
 ) {
   if (!patient) return;
   const visit = consultation || getLatestConsultation(patient);
-  const formattedAddress = formatRecordAddress(patient, {
-    includeCountry: true,
-    emptyFallback: ''
+  exportOpTicketPdf({
+    patient,
+    consultation: visit,
+    action: 'print',
+    onPopupBlocked
   });
-  const rows = [
-    ['UHID', patient.pmrn],
-    ['OPID', visit?.opid || patient.opid],
-    [
-      'Registration / Visit Date & Time',
-      formatDateTime(
-        visit?.registrationDate || patient.registrationDate,
-        visit?.createdAt || patient.createdAt
-      )
-    ],
-    ['Patient Name', formatPatientName(patient)],
-    ...(patient.dateOfBirth ? [['Date of Birth', formatIsoToDdMmYyyy(patient.dateOfBirth)]] : []),
-    ...(patient.aadharNumber ? [['Aadhar ID', patient.aadharNumber]] : []),
-    ...(patient.abhaId ? [['ABHA ID', patient.abhaId]] : []),
-    ...(patient.mlc ? [['MLC', patient.mlcNumber ? `Yes (${patient.mlcNumber})` : 'Yes']] : []),
-    ['Age / Gender', `${formatAgeDisplay(patient.age, patient.ageUnit)} / ${patient.gender || ''}`],
-    ['Patient Type', visit?.patientType || patient.patientType],
-    ['Specialization', visit?.specialization || patient.specialization],
-    ['Doctor', visit?.doctor || patient.doctor],
-    ['Unit', visit?.unitName || patient.unitName],
-    ['Fee Type', visit?.feeType || patient.feeType || '—'],
-    ['Fee', formatMoney(visit?.consultationFee ?? patient.consultationFee)],
-    ['Discount', formatMoney(visit?.charity ?? patient.charity)],
-    ['Net Amount', formatMoney(visit?.netAmount ?? patient.netAmount)],
-    ...((visit?.caseType || patient.caseType) ? [['Case Type', visit?.caseType || patient.caseType]] : []),
-    ['Mobile', patient.mobileNumber || ''],
-    ['Address', formattedAddress]
-  ];
-
-  const ackChannelName = `op-ticket-ack-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const html = `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8" />
-<title>OP Ticket</title>
-<style>
-  body { font: 14px Arial, sans-serif; padding: 32px; color: #111; }
-  h2 { text-align: center; margin-top: 0; }
-  table { width: 100%; border-collapse: collapse; }
-  td { padding: 9px; border: 1px solid #ccc; }
-  .muted { color: #555; }
-  .toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 16px; }
-  .toolbar button { padding: 7px 14px; font-size: 13px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
-  .toolbar button.primary { background: #0f766e; color: #fff; border-color: #0f766e; }
-  @media print { .no-print { display: none !important; } }
-</style>
-</head>
-<body>
-<div class="toolbar no-print">
-  <button type="button" class="primary" onclick="window.print()">Print</button>
-  <button type="button" onclick="window.close()">Close</button>
-</div>
-<h2>HOSPITAL — OP REGISTRATION TICKET</h2>
-<p class="muted">Outpatient Department</p>
-<table>${rows
-    .map(x => `<tr><td><b>${escapeHtml(x[0])}</b></td><td>${escapeHtml(x[1] ?? '')}</td></tr>`)
-    .join('')}</table>
-<p>Patient signature: __________________</p>
-<script>
-(function () {
-  try {
-    if (typeof BroadcastChannel !== 'undefined') {
-      var bc = new BroadcastChannel(${JSON.stringify(ackChannelName)});
-      bc.postMessage('opened');
-      bc.close();
-    }
-  } catch (e) {}
-  window.addEventListener('load', function () {
-    setTimeout(function () {
-      window.print();
-    }, 80);
-  });
-})();
-</script>
-</body>
-</html>`;
-
-  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-  const blobUrl = URL.createObjectURL(blob);
-
-  let channel = null;
-  let ackTimer = null;
-  const cleanup = (revokeNow = false) => {
-    if (ackTimer) {
-      clearTimeout(ackTimer);
-      ackTimer = null;
-    }
-    if (channel) {
-      try {
-        channel.close();
-      } catch {
-        // Ignore close errors
-      }
-      channel = null;
-    }
-    if (revokeNow) {
-      URL.revokeObjectURL(blobUrl);
-    } else {
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
-    }
-  };
-
-  if (typeof BroadcastChannel !== 'undefined') {
-    try {
-      channel = new BroadcastChannel(ackChannelName);
-      channel.onmessage = () => {
-        cleanup(false);
-      };
-      ackTimer = setTimeout(() => {
-        cleanup(true);
-        if (onPopupBlocked) onPopupBlocked('Allow pop-ups to print the OP ticket.');
-      }, 1500);
-    } catch {
-      cleanup(false);
-    }
-  } else {
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
-  }
-
-  window.open(blobUrl, '_blank', 'noopener,noreferrer,width=860,height=800');
 }
 
 export function formatRecordAddress(record, { includeCountry = false, emptyFallback = '—' } = {}) {

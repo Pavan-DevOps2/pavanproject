@@ -5,7 +5,8 @@ import {
   loginUser,
   registerForbiddenHandler,
   registerUnauthorizedHandler,
-  setStoredToken
+  setStoredToken,
+  setStoredUser
 } from './api';
 
 const AuthContext = createContext(null);
@@ -17,6 +18,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(() => {
     setStoredToken(null);
+    setStoredUser(null);
     setUser(null);
     setForbiddenNotice('');
   }, []);
@@ -25,16 +27,19 @@ export function AuthProvider({ children }) {
 
   const refreshUser = useCallback(async () => {
     if (!getStoredToken()) {
+      setStoredUser(null);
       setUser(null);
       setChecking(false);
       return null;
     }
     try {
       const { data } = await fetchCurrentUser();
+      setStoredUser(data);
       setUser(data);
       return data;
     } catch {
       setStoredToken(null);
+      setStoredUser(null);
       setUser(null);
       return null;
     } finally {
@@ -51,6 +56,7 @@ export function AuthProvider({ children }) {
   const login = async credentials => {
     const { data } = await loginUser(credentials);
     setStoredToken(data.token);
+    setStoredUser(data.user);
     setUser(data.user);
     setForbiddenNotice('');
     return data.user;

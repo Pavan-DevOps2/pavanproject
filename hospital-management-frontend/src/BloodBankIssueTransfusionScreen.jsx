@@ -10,6 +10,7 @@ import {
   getBloodBankReturns
 } from './api';
 import { extractErrorMessage } from './opUtils';
+import { applyPageFooters, getPrintConfig } from './pdfReportUtils';
 
 function printIssueTagPdf(issue) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a5' });
@@ -54,6 +55,7 @@ function printIssueTagPdf(issue) {
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
   doc.text('Verify patient ID wristband, bag barcode, and crossmatch tag prior to transfusion.', 12, y + 6);
+  applyPageFooters(doc, getPrintConfig({ paperSize: 'A5' }), 'BLOOD CENTRE COMPATIBILITY & ISSUE TAG', { marginX: 10 });
   doc.save(`${(issue.issueCode || 'blood-issue-tag').toLowerCase()}.pdf`);
 }
 

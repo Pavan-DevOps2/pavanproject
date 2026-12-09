@@ -1,131 +1,342 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { getStoredUserName } from './api';
+import { HOSPITAL_PRINT_CONFIG } from './printConfig';
 
-export function buildReportPdfDoc({
-  hospitalName = 'HEALTH MANAGEMENT INFORMATION SYSTEM (HMIS)',
-  title,
-  subtitle = '',
-  filterSummary = '',
-  summaryLine = '',
-  head = [],
-  body = [],
-  foot = [],
-  orientation = 'landscape',
-  columnStyles = {},
-  fontSize = 7.5
-}) {
-  const doc = new jsPDF({ orientation, unit: 'mm', format: 'a4' });
+// Preload URL-based logo (e.g. '/hospital-logo.png' or Vite asset URL) so jsPDF can embed it synchronously
+let cachedUrlLogo = null;
+if (
+  typeof window !== 'undefined' &&
+  HOSPITAL_PRINT_CONFIG.logoDataUrl &&
+  !HOSPITAL_PRINT_CONFIG.logoDataUrl.startsWith('data:')
+) {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    cachedUrlLogo = img;
+  };
+  img.src = HOSPITAL_PRINT_CONFIG.logoDataUrl;
+}
+
+export function getPrintConfig(overrides = null) {
+  return overrides ? { ...HOSPITAL_PRINT_CONFIG, ...overrides } : HOSPITAL_PRINT_CONFIG;
+}
+
+function getFont(cfg) {
+  return cfg.fontFamily === 'helvetica' ? 'helvetica' : 'times';
+}
+
+function createTemplatedDoc(cfg, orientation = 'portrait') {
+  const format = String(cfg.paperSize || 'A4').toLowerCase() === 'a5' ? 'a5' : 'a4';
+  const doc = new jsPDF({ orientation, unit: 'mm', format });
+  return {
+    doc,
+    pageWidth: doc.internal.pageSize.getWidth(),
+    pageHeight: doc.internal.pageSize.getHeight(),
+    marginX: format === 'a5' ? 10 : 12,
+    font: getFont(cfg)
+  };
+}
+
+function drawSignatureImage(doc, dataUrl, x, y, boxW, boxH) {
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return;
+  try {
+    const fmt = dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg') ? 'JPEG' : 'PNG';
+    const props = doc.getImageProperties(dataUrl);
+    const ratio = Math.min(boxW / (props.width || boxW), boxH / (props.height || boxH));
+    const drawW = Math.max(1, (props.width || boxW) * ratio);
+    const drawH = Math.max(1, (props.height || boxH) * ratio);
+    const offsetX = x + (boxW - drawW) / 2;
+    const offsetY = y + (boxH - drawH);
+    doc.addImage(dataUrl, fmt, offsetX, offsetY, drawW, drawH);
+  } catch {
+    // Ignore malformed image so PDF export still succeeds
+  }
+}
+
+function drawHeaderLogo(doc, cfg, x, y, maxW = 16, maxH = 16) {
+  if (!cfg.showLogo || !cfg.logoDataUrl) return false;
+  try {
+    if (cfg.logoDataUrl.startsWith('data:image/')) {
+      const fmt = cfg.logoDataUrl.startsWith('data:image/jpeg') || cfg.logoDataUrl.startsWith('data:image/jpg')
+        ? 'JPEG'
+        : 'PNG';
+      const props = doc.getImageProperties(cfg.logoDataUrl);
+      const ratio = Math.min(maxW / (props.width || maxW), maxH / (props.height || maxH));
+      const drawW = Math.max(2, (props.width || maxW) * ratio);
+      const drawH = Math.max(2, (props.height || maxH) * ratio);
+      doc.addImage(cfg.logoDataUrl, fmt, x, y, drawW, drawH);
+      return true;
+    }
+    if (cachedUrlLogo && cachedUrlLogo.complete && cachedUrlLogo.naturalWidth > 0) {
+      const ratio = Math.min(maxW / cachedUrlLogo.naturalWidth, maxH / cachedUrlLogo.naturalHeight);
+      const drawW = Math.max(2, cachedUrlLogo.naturalWidth * ratio);
+      const drawH = Math.max(2, cachedUrlLogo.naturalHeight * ratio);
+      doc.addImage(cachedUrlLogo, 'PNG', x, y, drawW, drawH);
+      return true;
+    }
+  } catch {
+    // Ignore invalid logo asset so printing never fails
+  }
+  return false;
+}
+
+/**
+ * Draws the shared Hospital Header + centered underlined Document Title.
+ * Automatically renders hospitalName, subtitle, addressLine, phoneEmail, and logo
+ * once configured in src/printConfig.js.
+ */
+export function drawTemplatedHeader(doc, cfg, { title, departmentLabel = '' } = {}) {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const marginX = cfg.paperSize === 'A5' ? 10 : 12;
+  const font = getFont(cfg);
+
+  const hospitalName = String(cfg.hospitalName || '').trim();
+  const subtitle = String(cfg.hospitalSubtitle || '').trim();
+  const address = String(cfg.addressLine || '').trim();
+  const contact = [cfg.phoneEmail, cfg.registrationNo].map(s => String(s || '').trim()).filter(Boolean).join('   |   ');
+  const hasBranding = Boolean(hospitalName || address || subtitle || contact || (cfg.showLogo && cfg.logoDataUrl));
+
+  let y = 11;
+  const hasLogo = drawHeaderLogo(doc, cfg, marginX, 8, 16, 16);
+
+  if (hasBranding || departmentLabel) {
+    const centerX = pageWidth / 2;
+    if (hospitalName) {
+      doc.setFont(font, 'bold');
+      doc.setFontSize(13.5);
+      doc.setTextColor(16, 42, 67);
+      doc.text(hospitalName, centerX, y + 1, { align: 'center' });
+      y += 5;
+    } else if (departmentLabel) {
+      doc.setFont(font, 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(13, 148, 136);
+      doc.text(departmentLabel, centerX, y + 1, { align: 'center' });
+      y += 4.5;
+    }
+
+    if (subtitle) {
+      doc.setFont(font, 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(subtitle, centerX, y, { align: 'center' });
+      y += 3.8;
+    }
+    if (address) {
+      doc.setFont(font, 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(51, 65, 85);
+      doc.text(address, centerX, y, { align: 'center' });
+      y += 3.8;
+    }
+    if (contact) {
+      doc.setFont(font, 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(71, 85, 105);
+      doc.text(contact, centerX, y, { align: 'center' });
+      y += 3.8;
+    }
+    if (hasLogo && y < 25) {
+      y = 25;
+    }
+  } else if (hasLogo) {
+    y = 25;
+  }
+
+  y = Math.max(y, 14);
+  if (title) {
+    doc.setFont(font, 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text(title, pageWidth / 2, y, { align: 'center' });
+    const titleWidth = doc.getTextWidth(title);
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.45);
+    doc.line(pageWidth / 2 - titleWidth / 2 - 2, y + 1.2, pageWidth / 2 + titleWidth / 2 + 2, y + 1.2);
+    doc.setLineWidth(0.2);
+    y += 7.5;
+  }
+
+  return y;
+}
+
+/**
+ * Draws the two-column colon-aligned metadata block matching the reference samples,
+ * followed by a crisp full-width divider line.
+ */
+export function drawTwoColumnMetadata(doc, cfg, leftPairs = [], rightPairs = [], startY = 24) {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const marginX = cfg.paperSize === 'A5' ? 10 : 12;
+  const font = getFont(cfg);
+  const fontSize = cfg.paperSize === 'A5' ? 9 : 9.5;
+
+  const measureWidths = pairs =>
+    pairs.map(([label, , , boldLabel = false]) => {
+      doc.setFont(font, boldLabel ? 'bold' : 'normal');
+      doc.setFontSize(fontSize);
+      return doc.getTextWidth(String(label || ''));
+    });
+
+  const leftWidths = measureWidths(leftPairs);
+  const rightWidths = measureWidths(rightPairs);
+  const reasonableLeftMax = Math.max(0, ...leftWidths.filter(w => w <= 24));
+  const reasonableRightMax = Math.max(0, ...rightWidths.filter(w => w <= 24));
+
+  const leftX = marginX;
+  const leftColonX = leftX + Math.max(14, Math.min(23, reasonableLeftMax + 2));
+  const rightX = pageWidth / 2 + 2;
+  const rightColonX = rightX + Math.max(14, Math.min(23, reasonableRightMax + 2));
+
+  const rowHeight = 5.2;
+  doc.setFontSize(fontSize);
+
+  const drawColumn = (pairs, widths, colX, colColonX, colBoundX) => {
+    let colY = startY;
+    for (let i = 0; i < pairs.length; i++) {
+      const [label, value, boldVal = false, boldLabel = false] = pairs[i];
+      const colonX = Math.max(colColonX, colX + widths[i] + 1.5);
+      const valX = colonX + 2.5;
+      doc.setFont(font, boldLabel ? 'bold' : 'normal');
+      doc.setTextColor(0, 0, 0);
+      doc.text(String(label || ''), colX, colY);
+      doc.setFont(font, 'normal');
+      doc.text(':', colonX, colY);
+      doc.setFont(font, boldVal ? 'bold' : 'normal');
+      const maxValW = Math.max(18, colBoundX - valX);
+      const lines = doc.splitTextToSize(String(value ?? ''), maxValW);
+      doc.text(lines, valX, colY);
+      colY += rowHeight + (lines.length - 1) * 4;
+    }
+    return colY;
+  };
+
+  const leftY = drawColumn(leftPairs, leftWidths, leftX, leftColonX, rightX - 3);
+  const rightY = drawColumn(rightPairs, rightWidths, rightX, rightColonX, pageWidth - marginX);
+
+  const endY = Math.max(leftY, rightY);
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.5);
+  doc.line(marginX, endY - 1.5, pageWidth - marginX, endY - 1.5);
+  doc.setLineWidth(0.2);
+
+  return endY + 3;
+}
+
+export function numberToIndianRupeesWords(amount) {
+  const num = Math.floor(Math.max(0, Number(amount) || 0));
+  if (num === 0) return 'zero';
+
+  const ones = [
+    '', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
+    'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen',
+    'seventeen', 'eighteen', 'nineteen'
+  ];
+  const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+
+  const twoDigits = n => {
+    if (n < 20) return ones[n];
+    return `${tens[Math.floor(n / 10)]}${n % 10 ? ` ${ones[n % 10]}` : ''}`;
+  };
+
+  const threeDigits = n => {
+    if (n < 100) return twoDigits(n);
+    return `${ones[Math.floor(n / 100)]} hundred${n % 100 ? ` ${twoDigits(n % 100)}` : ''}`;
+  };
+
+  const parts = [];
+  const crore = Math.floor(num / 10000000);
+  const lakh = Math.floor((num % 10000000) / 100000);
+  const thousand = Math.floor((num % 100000) / 1000);
+  const rem = num % 1000;
+
+  if (crore) parts.push(`${twoDigits(crore)} crore`);
+  if (lakh) parts.push(`${twoDigits(lakh)} lakh`);
+  if (thousand) parts.push(`${twoDigits(thousand)} thousand`);
+  if (rem) parts.push(threeDigits(rem));
+
+  return parts.join(' ').trim();
+}
+
+function drawSignatureBlock(doc, cfg, startY, { amountInWords = '' } = {}) {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const marginX = 10;
-  const maxTextWidth = pageWidth - marginX * 2;
+  const marginX = cfg.paperSize === 'A5' ? 10 : 12;
+  const font = getFont(cfg);
+  let y = startY;
 
-  let cursorY = 12;
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(13, 148, 136);
-  doc.text(hospitalName, marginX, cursorY);
-
-  const generatedLabel = `Generated: ${new Date().toLocaleString('en-IN')}`;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(100, 116, 139);
-  doc.text(generatedLabel, pageWidth - marginX, cursorY, { align: 'right' });
-
-  cursorY += 5.5;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.setTextColor(16, 42, 67);
-  doc.text(title || 'Report', marginX, cursorY);
-
-  if (subtitle) {
-    cursorY += 4.5;
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.setTextColor(71, 85, 105);
-    const subLines = doc.splitTextToSize(subtitle, maxTextWidth);
-    doc.text(subLines, marginX, cursorY);
-    cursorY += (subLines.length - 1) * 4;
+  if (y > pageHeight - 28) {
+    doc.addPage();
+    y = 20;
   }
 
-  if (filterSummary) {
-    cursorY += 4.5;
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(77, 96, 117);
-    const filterLines = doc.splitTextToSize(`Filters: ${filterSummary}`, maxTextWidth);
-    doc.text(filterLines, marginX, cursorY);
-    cursorY += (filterLines.length - 1) * 3.8;
+  if (amountInWords && cfg.showAmountInWords !== false) {
+    doc.setFont(font, 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(0, 0, 0);
+    doc.text(`In Words (Rupees ${amountInWords} only )`, marginX, y);
+    y += 10;
   }
 
-  if (summaryLine) {
-    cursorY += 4.5;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.setTextColor(15, 118, 110);
-    const sumLines = doc.splitTextToSize(summaryLine, maxTextWidth);
-    doc.text(sumLines, marginX, cursorY);
-    cursorY += (sumLines.length - 1) * 4;
+  doc.setFont(font, 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(0, 0, 0);
+  if (cfg.leftSignatureLabel) {
+    doc.text(cfg.leftSignatureLabel, marginX, y);
   }
+  if (cfg.rightSignatureLabel) {
+    doc.text(cfg.rightSignatureLabel, pageWidth - marginX - 38, y);
+  }
+}
 
-  cursorY += 3.5;
-
-  const emptyColSpan = Array.isArray(head[0]) ? head[0].length : 1;
-  const tableBody =
-    body.length > 0
-      ? body
-      : [[{ content: 'No records found for the selected filters.', colSpan: emptyColSpan, styles: { halign: 'center' } }]];
-
-  autoTable(doc, {
-    startY: cursorY,
-    margin: { top: 12, right: marginX, bottom: 14, left: marginX },
-    head,
-    body: tableBody,
-    foot: body.length > 0 && foot.length > 0 ? foot : undefined,
-    showHead: 'everyPage',
-    showFoot: 'lastPage',
-    theme: 'grid',
-    styles: {
-      font: 'helvetica',
-      fontSize,
-      cellPadding: 1.8,
-      textColor: [23, 43, 77],
-      lineColor: [220, 229, 237],
-      lineWidth: 0.2,
-      overflow: 'linebreak'
-    },
-    headStyles: {
-      fillColor: [13, 148, 136],
-      textColor: [255, 255, 255],
-      fontStyle: 'bold',
-      fontSize: fontSize
-    },
-    footStyles: {
-      fillColor: [230, 246, 243],
-      textColor: [16, 42, 67],
-      fontStyle: 'bold',
-      fontSize: fontSize
-    },
-    alternateRowStyles: {
-      fillColor: [248, 250, 252]
-    },
-    columnStyles
-  });
-
+export function applyPageFooters(doc, cfg = getPrintConfig(), fallbackTitle = '', options = {}) {
+  const resolvedCfg = cfg || getPrintConfig();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = options.marginX ?? (resolvedCfg.paperSize === 'A5' ? 10 : 12);
+  const footerY = pageHeight - (options.footerYOffset ?? 6);
+  const font = getFont(resolvedCfg);
+  const fontSize = options.fontSize ?? 7.5;
+  const textColor = options.textColor ?? [100, 116, 139];
   const totalPages = doc.getNumberOfPages();
+  const userName = String(options.printedBy || resolvedCfg.printedByUser || getStoredUserName() || '').trim();
+  const showPageNumber = Boolean(options.alwaysShowPageNumber || totalPages > 1);
+
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(120, 136, 150);
-    doc.text(title || 'Report', marginX, pageHeight - 6);
-    doc.text(`Page ${i} of ${totalPages}`, pageWidth - marginX, pageHeight - 6, {
-      align: 'right'
-    });
-  }
+    const rightParts = [];
+    if (showPageNumber) {
+      rightParts.push(`Page ${i} of ${totalPages}`);
+    }
+    if (userName) {
+      rightParts.push(`User : ${userName}`);
+    }
+    const rightText = rightParts.join('   |   ');
+    const leftText = options.leftText !== undefined
+      ? String(options.leftText || '')
+      : (resolvedCfg.footerNote || (showPageNumber ? fallbackTitle : ''));
 
-  return doc;
+    if (leftText || rightText) {
+      doc.setFont(font, 'normal');
+      doc.setFontSize(fontSize);
+      doc.setTextColor(...textColor);
+
+      let rightWidth = 0;
+      if (rightText) {
+        rightWidth = doc.getTextWidth(rightText);
+        doc.text(rightText, pageWidth - marginX, footerY, { align: 'right' });
+      }
+
+      if (leftText) {
+        doc.setFont(font, options.italicLeft ? 'italic' : 'normal');
+        const maxLeftWidth = Math.max(20, pageWidth - marginX * 2 - (rightWidth ? rightWidth + 4 : 0));
+        const fittedLeft = doc.splitTextToSize(leftText, maxLeftWidth)[0] || '';
+        if (fittedLeft) {
+          doc.text(fittedLeft, marginX, footerY);
+        }
+      }
+    }
+  }
 }
 
 export function printPdfDoc(doc, onPopupBlocked = null) {
@@ -167,6 +378,142 @@ export function printPdfDoc(doc, onPopupBlocked = null) {
   document.body.appendChild(iframe);
 }
 
+// ---- Table / Analytical Report PDF ----
+
+export function buildReportPdfDoc({
+  hospitalName = null,
+  title,
+  subtitle = '',
+  filterSummary = '',
+  summaryLine = '',
+  head = [],
+  body = [],
+  foot = [],
+  orientation = 'landscape',
+  columnStyles = {},
+  fontSize = 7.5
+}) {
+  const cfg = getPrintConfig(hospitalName ? { hospitalName } : null);
+  const doc = new jsPDF({ orientation, unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 10;
+  const maxTextWidth = pageWidth - marginX * 2;
+  const font = getFont(cfg);
+
+  let cursorY = 12;
+  const hasLogo = drawHeaderLogo(doc, cfg, marginX, 8, 12, 12);
+  const textStartX = hasLogo ? marginX + 15 : marginX;
+  const resolvedHospital = cfg.hospitalName || 'HEALTH MANAGEMENT INFORMATION SYSTEM (HMIS)';
+
+  doc.setFont(font, 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(13, 148, 136);
+  doc.text(resolvedHospital, textStartX, cursorY);
+
+  const generatedLabel = `Generated: ${new Date().toLocaleString('en-IN')}`;
+  doc.setFont(font, 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(generatedLabel, pageWidth - marginX, cursorY, { align: 'right' });
+
+  if (cfg.addressLine) {
+    cursorY += 4;
+    doc.setFontSize(7.5);
+    doc.text(cfg.addressLine, textStartX, cursorY);
+  }
+
+  cursorY += 5.5;
+  doc.setFont(font, 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(16, 42, 67);
+  doc.text(title || 'Report', marginX, cursorY);
+
+  if (subtitle) {
+    cursorY += 4.5;
+    doc.setFont(font, 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(71, 85, 105);
+    const subLines = doc.splitTextToSize(subtitle, maxTextWidth);
+    doc.text(subLines, marginX, cursorY);
+    cursorY += (subLines.length - 1) * 4;
+  }
+
+  if (filterSummary) {
+    cursorY += 4.5;
+    doc.setFont(font, 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(77, 96, 117);
+    const filterLines = doc.splitTextToSize(`Filters: ${filterSummary}`, maxTextWidth);
+    doc.text(filterLines, marginX, cursorY);
+    cursorY += (filterLines.length - 1) * 3.8;
+  }
+
+  if (summaryLine) {
+    cursorY += 4.5;
+    doc.setFont(font, 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 118, 110);
+    const sumLines = doc.splitTextToSize(summaryLine, maxTextWidth);
+    doc.text(sumLines, marginX, cursorY);
+    cursorY += (sumLines.length - 1) * 4;
+  }
+
+  cursorY += 3.5;
+
+  const emptyColSpan = Array.isArray(head[0]) ? head[0].length : 1;
+  const tableBody =
+    body.length > 0
+      ? body
+      : [[{ content: 'No records found for the selected filters.', colSpan: emptyColSpan, styles: { halign: 'center' } }]];
+
+  autoTable(doc, {
+    startY: cursorY,
+    margin: { top: 12, right: marginX, bottom: 14, left: marginX },
+    head,
+    body: tableBody,
+    foot: body.length > 0 && foot.length > 0 ? foot : undefined,
+    showHead: 'everyPage',
+    showFoot: 'lastPage',
+    theme: 'grid',
+    styles: {
+      font,
+      fontSize,
+      cellPadding: 1.8,
+      textColor: [23, 43, 77],
+      lineColor: [220, 229, 237],
+      lineWidth: 0.2,
+      overflow: 'linebreak'
+    },
+    headStyles: {
+      fillColor: [13, 148, 136],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize
+    },
+    footStyles: {
+      fillColor: [230, 246, 243],
+      textColor: [16, 42, 67],
+      fontStyle: 'bold',
+      fontSize
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252]
+    },
+    columnStyles
+  });
+
+  applyPageFooters(doc, cfg, title || 'Report', {
+    marginX,
+    fontSize: 8,
+    textColor: [120, 136, 150],
+    alwaysShowPageNumber: true,
+    leftText: cfg.footerNote || title || 'Report'
+  });
+
+  return doc;
+}
+
 export function exportTablePdf({
   action = 'print',
   filename = 'report.pdf',
@@ -181,26 +528,324 @@ export function exportTablePdf({
   printPdfDoc(doc, onPopupBlocked);
 }
 
-function drawSignatureImage(doc, dataUrl, x, y, boxW, boxH) {
-  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return;
-  try {
-    const fmt = dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg') ? 'JPEG' : 'PNG';
-    const props = doc.getImageProperties(dataUrl);
-    const ratio = Math.min(boxW / (props.width || boxW), boxH / (props.height || boxH));
-    const drawW = Math.max(1, (props.width || boxW) * ratio);
-    const drawH = Math.max(1, (props.height || boxH) * ratio);
-    const offsetX = x + (boxW - drawW) / 2;
-    const offsetY = y + (boxH - drawH);
-    doc.addImage(dataUrl, fmt, offsetX, offsetY, drawW, drawH);
-  } catch {
-    // Ignore malformed signature image so PDF export still succeeds
-  }
+// ---- OP Registration Ticket PDF (Sample 1: NEW : OUT PATIENT REGISTRATION + INVESTIGATIONS | Rx) ----
+
+function formatShortVisitDateTime(dateStr, createdAtStr) {
+  const src = createdAtStr || dateStr;
+  if (!src) return '-';
+  const d = new Date(src);
+  if (Number.isNaN(d.getTime())) return String(src);
+  const dd = String(d.getDate()).padStart(2, '0');
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const mmm = months[d.getMonth()];
+  const yyyy = d.getFullYear();
+  if (!createdAtStr) return `${dd}-${mmm}-${yyyy}`;
+  let hrs = d.getHours();
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  const ampm = hrs >= 12 ? 'pm' : 'am';
+  hrs = hrs % 12 || 12;
+  return `${dd}-${mmm}-${yyyy}   ${hrs}:${mins} ${ampm}`;
 }
+
+function formatDeduplicatedAddress(record, emptyFallback = '-') {
+  if (!record) return emptyFallback;
+  const rawSegments = [];
+  const addressText = record.address == null ? '' : String(record.address).trim();
+  const structuredParts = [
+    record.locality || record.area,
+    record.village,
+    record.mandal,
+    record.district || record.city,
+    record.state,
+    record.pin
+  ];
+  const hasStructuredParts = structuredParts.some(v => v != null && String(v).trim() !== '');
+  if (addressText && !(addressText === 'Saved Address' && hasStructuredParts)) {
+    addressText.split(',').forEach(part => rawSegments.push(part));
+  }
+  structuredParts.forEach(part => rawSegments.push(part));
+
+  const seen = new Set();
+  const unique = [];
+  for (const part of rawSegments) {
+    const trimmed = part == null ? '' : String(part).trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(trimmed);
+  }
+  return unique.length > 0 ? unique.join(', ') : emptyFallback;
+}
+
+export function buildOpTicketPdfDoc({ patient, consultation = null, overrides = null }) {
+  const cfg = getPrintConfig(overrides);
+  const { doc, pageHeight, marginX, font } = createTemplatedDoc(cfg, 'portrait');
+  const visit = consultation || null;
+  const resolvedCaseType = String(visit?.caseType || patient?.caseType || '').trim().toUpperCase();
+  const resolvedVisitType = String(visit?.visitType || patient?.visitType || '').trim().toUpperCase();
+  const isFollowupOrReviewCase =
+    resolvedVisitType === 'REVISIT' ||
+    resolvedVisitType === 'OLD' ||
+    resolvedCaseType === 'REVIEW' ||
+    resolvedCaseType === 'FOLLOW-UP' ||
+    resolvedCaseType === 'FOLLOW UP' ||
+    resolvedCaseType === 'FOLLOWUP' ||
+    resolvedCaseType === 'REVISIT' ||
+    resolvedCaseType === 'OLD';
+  const consultations = Array.isArray(patient?.consultations) ? patient.consultations : [];
+  const earliestConsultation = consultations.length > 0 ? consultations[consultations.length - 1] : null;
+  const isSubsequentVisit = Boolean(
+    consultations.length > 1 && visit?.id != null && earliestConsultation?.id != null && visit.id !== earliestConsultation.id
+  );
+  const isRevisit = isFollowupOrReviewCase || isSubsequentVisit;
+  const title = isRevisit
+    ? (cfg.opRevisitTitle || 'OLD : OUT PATIENT REGISTRATION')
+    : (cfg.opNewTitle || 'NEW : OUT PATIENT REGISTRATION');
+
+  const fullName = [patient?.title || patient?.salutation, patient?.firstName, patient?.middleName, patient?.lastName]
+    .filter(Boolean)
+    .join(' ')
+    .toUpperCase();
+  const fullAddress = formatDeduplicatedAddress(patient, '-');
+
+  const ageUnit = patient?.ageUnit || 'YEARS';
+  const genderShort = String(patient?.gender || '').slice(0, 1).toUpperCase() || '-';
+  const ageSex = `${patient?.age ?? '-'} ${ageUnit}     ${genderShort}`;
+  const fmtDate = formatShortVisitDateTime(
+    visit?.registrationDate || patient?.registrationDate,
+    visit?.createdAt || patient?.createdAt
+  );
+
+  const leftPairs = [
+    ['UHID', patient?.pmrn || '-', false, true],
+    ['OP.ID', visit?.opid || patient?.opid || '-', false],
+    ['Name', fullName || '-', false],
+    ...(cfg.showGuardian ? [['Guardian', patient?.fatherName || patient?.husbandName || '-', false]] : []),
+    ['Patient Type', `[${visit?.patientType || patient?.patientType || 'GENERAL'}]`, false],
+    ['Address', fullAddress || '-', false]
+  ];
+
+  const rightPairs = [
+    ['Date', fmtDate, false],
+    ['Age-Sex', ageSex, false],
+    ['Department', String(visit?.specialization || patient?.specialization || '-').toUpperCase(), false],
+    ['Unit', visit?.unitName || patient?.unitName || '-', false],
+    ...(cfg.showProvisionalDiagnosis ? [['Provisional Diagnosis', '', false]] : []),
+    ['Mobile No', patient?.mobileNumber || '-', false],
+    ...(cfg.showAadhaar ? [['Aadhaar No', patient?.aadharNumber || '', false]] : [])
+  ];
+
+  let y = drawTemplatedHeader(doc, cfg, { title });
+  y = drawTwoColumnMetadata(doc, cfg, leftPairs, rightPairs, y);
+
+  if (cfg.showInvestigationsRxPanel !== false) {
+    const invColWidth = cfg.paperSize === 'A5' ? 30 : 36;
+    const splitX = marginX + invColWidth;
+    const bottomY = pageHeight - 14;
+
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.5);
+    doc.line(splitX, y - 4.5, splitX, bottomY);
+    doc.setLineWidth(0.2);
+
+    doc.setFont(font, 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(0, 0, 0);
+    doc.text(cfg.investigationsLabel || 'INVESTIGATIONS', marginX, y + 3);
+
+    // Classic Rx symbol
+    doc.setFont('times', 'bold');
+    doc.setFontSize(18);
+    doc.text('R', splitX + 4, y + 7);
+    doc.setFontSize(11);
+    doc.text('x', splitX + 8.3, y + 8.5);
+  }
+
+  applyPageFooters(doc, cfg, title);
+  return doc;
+}
+
+export function exportOpTicketPdf({
+  patient,
+  consultation = null,
+  action = 'print',
+  onPopupBlocked = null
+}) {
+  if (!patient) return;
+  const doc = buildOpTicketPdfDoc({ patient, consultation });
+  if (action === 'download') {
+    doc.save(`op-ticket-${(patient.pmrn || 'patient').toLowerCase()}.pdf`);
+    return;
+  }
+  printPdfDoc(doc, onPopupBlocked);
+}
+
+// ---- IP Admission Slip PDF ----
+
+export function buildIpAdmissionSlipPdfDoc({ admission, overrides = null }) {
+  const cfg = getPrintConfig(overrides);
+  const { doc } = createTemplatedDoc(cfg, 'portrait');
+  const title = cfg.ipAdmissionTitle || 'INPATIENT ADMISSION SLIP';
+
+  const leftPairs = [
+    ['IPID', admission?.ipid || '-', true, true],
+    ['OPID', admission?.opid || '-', false],
+    ['UHID', admission?.pmrn || '-', false],
+    ['Patient Name', String(admission?.patientName || '-').toUpperCase(), false],
+    ['Admission Type', admission?.admissionType || '-', false],
+    ['Address', admission?.address || '-', false]
+  ];
+  const rightPairs = [
+    ['Admit Date', admission?.admitDateTime ? String(admission.admitDateTime).replace('T', ' ').slice(0, 16) : '-', false],
+    ['Age-Sex', `${admission?.age ?? '-'} / ${admission?.gender || '-'}`, false],
+    ['Department', admission?.specialization || '-', false],
+    ['Consultant', admission?.doctor || '-', false],
+    ['Ward / Bed', `${admission?.wardName || '-'} / ${admission?.bedNumber || '-'} (${admission?.bedType || '-'})`, false],
+    ['Mobile No', admission?.mobileNumber || '-', false]
+  ];
+
+  let y = drawTemplatedHeader(doc, cfg, { title });
+  y = drawTwoColumnMetadata(doc, cfg, leftPairs, rightPairs, y);
+  drawSignatureBlock(doc, cfg, y + 18);
+  applyPageFooters(doc, cfg, title);
+  return doc;
+}
+
+export function exportIpAdmissionSlipPdf({ admission, action = 'print', onPopupBlocked = null }) {
+  if (!admission) return;
+  const doc = buildIpAdmissionSlipPdfDoc({ admission });
+  if (action === 'download') {
+    doc.save(`ip-slip-${(admission.ipid || 'admission').toLowerCase()}.pdf`);
+    return;
+  }
+  printPdfDoc(doc, onPopupBlocked);
+}
+
+// ---- OP & IP Billing Receipt PDF (Sample 2: OUT PATIENT BILL RECEIPT) ----
+
+export function exportBillingReceiptPdf({
+  action = 'print',
+  filename = 'hospital-bill.pdf',
+  hospitalName = null,
+  billTitle = null,
+  billNo = '',
+  billDate = '',
+  status = '',
+  feeType = 'CASH',
+  patient = {},
+  lineHead = [['#', 'Service / Description', 'Category', 'Qty', 'Rate', 'Disc', 'Net Amt']],
+  lineRows = [],
+  summaryRows = [],
+  footerNote = '',
+  onPopupBlocked = null
+}) {
+  const cfg = getPrintConfig({
+    ...(hospitalName ? { hospitalName } : {}),
+    ...(footerNote ? { footerNote } : {})
+  });
+  const { doc, pageWidth, marginX, font } = createTemplatedDoc(cfg, 'portrait');
+  const isIp = patient.visitLabel === 'IPID' || String(billTitle || '').toUpperCase().includes('INPATIENT');
+  const resolvedTitle = billTitle || (isIp ? cfg.ipBillTitle : cfg.opBillTitle) || 'OUT PATIENT BILL RECEIPT';
+
+  let y = drawTemplatedHeader(doc, cfg, { title: resolvedTitle });
+
+  const leftPairs = [
+    ['UHID', patient.pmrn || '-', false],
+    [patient.visitLabel || (isIp ? 'IPID' : 'OPID'), patient.visitRef || '-', false],
+    ['Patient Name', String(patient.name || '-').toUpperCase(), false],
+    ['Age[Sex]', patient.ageSex || '-', false],
+    ['Patient Type', patient.patientType || 'GENERAL', false]
+  ];
+  const rightPairs = [
+    [isIp ? 'IP Bill No' : 'OP Bill No', billNo || '-', true],
+    ['Bill Date', billDate || '-', false],
+    ['Fee Type', feeType || 'CASH', false],
+    ['Department', String(patient.department || '-').toUpperCase(), false],
+    ...(status && status !== 'PAID' ? [['Status', status, false]] : [])
+  ];
+
+  y = drawTwoColumnMetadata(doc, cfg, leftPairs, rightPairs, y - 1);
+
+  const ratePrefix = cfg.showRatePrefixAt ? '@ ' : '';
+  const classicHead = [['Sl. No', lineHead?.[0]?.[1] || 'Lab Investigations / Services', 'Qty', 'Rate', 'Amount']];
+  const classicBody = (lineRows.length > 0 ? lineRows : [['-', 'No items', '0', '0.00', '0.00']]).map(r => {
+    if (r.length >= 7) {
+      return [r[0], r[1], r[3], `${ratePrefix}${r[4]}`, r[6]];
+    }
+    return [r[0], r[1], r[2] ?? '1', `${ratePrefix}${r[3] ?? '0.00'}`, r[4] ?? '0.00'];
+  });
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: marginX, right: marginX, bottom: 26 },
+    head: classicHead,
+    body: classicBody,
+    theme: 'plain',
+    styles: { font, fontSize: 9, cellPadding: 2, textColor: [0, 0, 0] },
+    headStyles: { font, fontStyle: 'bold', fontSize: 9, textColor: [0, 0, 0] },
+    columnStyles: {
+      0: { cellWidth: 14 },
+      2: { halign: 'right', cellWidth: 14 },
+      3: { halign: 'right', cellWidth: 28 },
+      4: { halign: 'right', cellWidth: 28 }
+    },
+    didDrawPage: data => {
+      const headRow = data.table?.head?.[0];
+      const firstCell = headRow?.cells?.[0];
+      if (firstCell) {
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.45);
+        doc.line(marginX, firstCell.y + firstCell.height, pageWidth - marginX, firstCell.y + firstCell.height);
+        doc.setLineWidth(0.2);
+      }
+    }
+  });
+
+  let endY = (doc.lastAutoTable?.finalY || y + 20) + 4;
+  let totalForWords = 0;
+
+  if (summaryRows.length > 0) {
+    const netRow = summaryRows.find(([lbl]) => /net|tot/i.test(String(lbl))) || summaryRows[summaryRows.length - 1];
+    const totalDisplay = String(netRow?.[1] || '0.00').replace(/^Rs\.\s*/i, '');
+    totalForWords = Number(totalDisplay.replace(/,/g, '')) || 0;
+
+    doc.setFont(font, 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(0, 0, 0);
+    doc.text(totalDisplay, marginX + 42, endY, { align: 'right' });
+    doc.text('Tot. Amt :', pageWidth / 2 - 2, endY);
+    doc.text(totalDisplay, pageWidth / 2 + 34, endY, { align: 'right' });
+    endY += 6;
+
+    const otherRows = summaryRows.filter(r => r !== netRow && !/0\.00$/.test(String(r[1] || '')));
+    if (otherRows.length > 0) {
+      doc.setFont(font, 'normal');
+      doc.setFontSize(8.2);
+      doc.setTextColor(71, 85, 105);
+      doc.text(otherRows.map(([k, v]) => `${k}: ${v}`).join('   |   '), marginX, endY);
+      endY += 5;
+    }
+  }
+
+  drawSignatureBlock(doc, cfg, endY + 2, {
+    amountInWords: numberToIndianRupeesWords(totalForWords)
+  });
+  applyPageFooters(doc, cfg, resolvedTitle);
+
+  if (action === 'download') {
+    doc.save(filename);
+    return;
+  }
+  printPdfDoc(doc, onPopupBlocked);
+}
+
+// ---- Lab Report PDF ----
 
 export function exportLabReportPdf({
   action = 'print',
   filename = 'lab-report-preview.pdf',
-  hospitalName = 'CAREPOINT HOSPITAL & DIAGNOSTICS',
+  hospitalName = null,
   template = {},
   test = {},
   patient = {},
@@ -210,31 +855,36 @@ export function exportLabReportPdf({
   verification = {},
   onPopupBlocked = null
 }) {
+  const cfg = getPrintConfig(hospitalName ? { hospitalName } : null);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const marginX = 12;
+  const font = getFont(cfg);
 
-  // Hospital Banner
-  doc.setFillColor(13, 148, 136);
-  doc.rect(marginX, 10, 12, 12, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(255, 255, 255);
-  doc.text('LAB', marginX + 6, 17.5, { align: 'center' });
+  const hasLogo = drawHeaderLogo(doc, cfg, marginX, 9, 14, 14);
+  const textX = hasLogo ? marginX + 17 : marginX + 16;
+  if (!hasLogo) {
+    doc.setFillColor(13, 148, 136);
+    doc.rect(marginX, 10, 12, 12, 'F');
+    doc.setFont(font, 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(255, 255, 255);
+    doc.text('LAB', marginX + 6, 17.5, { align: 'center' });
+  }
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(font, 'bold');
   doc.setFontSize(13);
   doc.setTextColor(16, 42, 67);
-  doc.text(hospitalName, marginX + 16, 15);
+  doc.text(cfg.hospitalName || 'CENTRAL DIAGNOSTIC LABORATORY', textX, 14.5);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(font, 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(77, 96, 117);
   doc.text(
-    template.headerNote || 'Central Diagnostic Laboratory - Accredited Clinical Reporting',
-    marginX + 16,
-    20.5
+    template.headerNote || cfg.addressLine || 'Central Diagnostic Laboratory - Accredited Clinical Reporting',
+    textX,
+    20
   );
 
   doc.setDrawColor(203, 213, 225);
@@ -249,49 +899,49 @@ export function exportLabReportPdf({
   const leftCol = marginX + 3;
   const rightCol = pageWidth / 2 + 4;
 
-  doc.setFont('helvetica', 'bold');
-  doc.text(`Patient Name: `, leftCol, 34);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(font, 'bold');
+  doc.text('Patient Name: ', leftCol, 34);
+  doc.setFont(font, 'normal');
   doc.text(patient.name || 'Sample Patient (Preview)', leftCol + 24, 34);
 
-  doc.setFont('helvetica', 'bold');
-  doc.text(`UHID / OPID: `, leftCol, 40);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(font, 'bold');
+  doc.text('UHID / OPID: ', leftCol, 40);
+  doc.setFont(font, 'normal');
   doc.text(`${patient.pmrn || 'UHID-SAMPLE'} / ${patient.opid || 'OP-SAMPLE'}`, leftCol + 24, 40);
 
-  doc.setFont('helvetica', 'bold');
-  doc.text(`Age / Sex: `, leftCol, 46);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(font, 'bold');
+  doc.text('Age / Sex: ', leftCol, 46);
+  doc.setFont(font, 'normal');
   doc.text(`${patient.ageSex || '32 Y / Male'}`, leftCol + 24, 46);
 
-  doc.setFont('helvetica', 'bold');
-  doc.text(`Ref. Doctor: `, leftCol, 52);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(font, 'bold');
+  doc.text('Ref. Doctor: ', leftCol, 52);
+  doc.setFont(font, 'normal');
   doc.text(patient.doctorName || 'Dr. Ramesh Kumar', leftCol + 24, 52);
 
-  doc.setFont('helvetica', 'bold');
-  doc.text(`Department: `, rightCol, 34);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(font, 'bold');
+  doc.text('Department: ', rightCol, 34);
+  doc.setFont(font, 'normal');
   doc.text(test.departmentName || 'Central Laboratory', rightCol + 25, 34);
 
-  doc.setFont('helvetica', 'bold');
-  doc.text(`Sample Type: `, rightCol, 40);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(font, 'bold');
+  doc.text('Sample Type: ', rightCol, 40);
+  doc.setFont(font, 'normal');
   doc.text(test.defaultSampleName || 'Whole Blood - EDTA', rightCol + 25, 40);
 
-  doc.setFont('helvetica', 'bold');
-  doc.text(`Collected At: `, rightCol, 46);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(font, 'bold');
+  doc.text('Collected At: ', rightCol, 46);
+  doc.setFont(font, 'normal');
   doc.text(patient.collectedAt || new Date().toLocaleString('en-IN'), rightCol + 25, 46);
 
-  doc.setFont('helvetica', 'bold');
-  doc.text(`Report Date: `, rightCol, 52);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(font, 'bold');
+  doc.text('Report Date: ', rightCol, 52);
+  doc.setFont(font, 'normal');
   doc.text(patient.reportedAt || new Date().toLocaleString('en-IN'), rightCol + 25, 52);
 
   // Report Title
   let y = 64;
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(font, 'bold');
   doc.setFontSize(11);
   doc.setTextColor(13, 148, 136);
   doc.text(
@@ -304,7 +954,7 @@ export function exportLabReportPdf({
 
   const tplType = (template.templateType || 'PARAMETER').toUpperCase();
   if (tplType === 'DESCRIPTIVE') {
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(font, 'normal');
     doc.setFontSize(9.5);
     doc.setTextColor(23, 43, 77);
     const bodyText =
@@ -323,11 +973,11 @@ export function exportLabReportPdf({
         ['Piperacillin-Tazobactam', 'Sensitive (S)']
       ]
     };
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(font, 'bold');
     doc.setFontSize(9);
     doc.setTextColor(16, 42, 67);
     doc.text(`Isolated Organism: ${c.organism}`, marginX, y + 3);
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(font, 'normal');
     doc.text(`Colony Count: ${c.colonyCount}`, marginX, y + 8);
     autoTable(doc, {
       startY: y + 12,
@@ -335,28 +985,22 @@ export function exportLabReportPdf({
       head: [['Antibiotic', 'Sensitivity']],
       body: c.antibiotics,
       theme: 'grid',
-      headStyles: { fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 9 },
-      styles: { fontSize: 8.5, cellPadding: 2.5 }
+      headStyles: { font, fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 9 },
+      styles: { font, fontSize: 8.5, cellPadding: 2.5 }
     });
   } else {
     const tableRows =
       rows.length > 0
         ? rows
-        : [[
-            'Sample Parameter',
-            'Normal',
-            '-',
-            'Reference Range',
-            'NORMAL'
-          ]];
+        : [['Sample Parameter', 'Normal', '-', 'Reference Range', 'NORMAL']];
     autoTable(doc, {
       startY: y + 2,
       margin: { left: marginX, right: marginX, bottom: 48 },
       head: [['Investigation / Parameter', 'Result', 'Unit', 'Reference Range', 'Flag']],
       body: tableRows,
       theme: 'grid',
-      headStyles: { fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 8.5 },
-      styles: { fontSize: 8.5, cellPadding: 2.5, textColor: [23, 43, 77] },
+      headStyles: { font, fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 8.5 },
+      styles: { font, fontSize: 8.5, cellPadding: 2.5, textColor: [23, 43, 77] },
       alternateRowStyles: { fillColor: [248, 250, 252] }
     });
   }
@@ -401,152 +1045,28 @@ export function exportLabReportPdf({
       }
       doc.setDrawColor(148, 163, 184);
       doc.line(col.x + 2, sigY + 17, col.x + colW - 2, sigY + 17);
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(font, 'bold');
       doc.setFontSize(8);
       doc.setTextColor(16, 42, 67);
       doc.text(col.title, col.x + colW / 2, sigY + 21.5, { align: 'center' });
       if (col.name) {
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(font, 'normal');
         doc.setFontSize(7.5);
         doc.setTextColor(77, 96, 117);
         doc.text(col.name, col.x + colW / 2, sigY + 25.5, { align: 'center' });
       }
     });
-
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(7.5);
-    doc.setTextColor(120, 136, 150);
-    doc.text(
-      template.footerDisclaimer || 'Results correlate clinically. Not valid for medico-legal purposes unless signed.',
-      marginX,
-      pageHeight - 8
-    );
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Page ${i} of ${totalPages}`, pageWidth - marginX, pageHeight - 8, { align: 'right' });
   }
 
-  if (action === 'download') {
-    doc.save(filename);
-    return;
-  }
-  printPdfDoc(doc, onPopupBlocked);
-}
-
-export function exportBillingReceiptPdf({
-  action = 'print',
-  filename = 'hospital-bill.pdf',
-  hospitalName = 'CAREPOINT HOSPITAL',
-  billTitle = 'BILL / RECEIPT',
-  billNo = '',
-  billDate = '',
-  status = '',
-  patient = {},
-  lineHead = [['#', 'Service / Description', 'Category', 'Qty', 'Rate', 'Disc', 'Net Amt']],
-  lineRows = [],
-  summaryRows = [],
-  footerNote = 'Thank you. This is a computer-generated hospital bill receipt.',
-  onPopupBlocked = null
-}) {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const marginX = 12;
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.setTextColor(13, 148, 136);
-  doc.text(hospitalName, marginX, 14);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.setTextColor(16, 42, 67);
-  doc.text(billTitle, pageWidth - marginX, 14, { align: 'right' });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(77, 96, 117);
-  doc.text(`Bill / Receipt No: ${billNo || '-'}   |   Date: ${billDate || '-'}`, marginX, 20);
-  if (status) {
-    doc.text(`Status: ${status}`, pageWidth - marginX, 20, { align: 'right' });
-  }
-
-  doc.setDrawColor(203, 213, 225);
-  doc.line(marginX, 23.5, pageWidth - marginX, 23.5);
-
-  doc.setFillColor(248, 250, 252);
-  doc.roundedRect(marginX, 26.5, pageWidth - marginX * 2, 22, 2, 2, 'FD');
-
-  doc.setFontSize(8.5);
-  doc.setTextColor(16, 42, 67);
-  const left = marginX + 3;
-  const right = pageWidth / 2 + 4;
-
-  doc.setFont('helvetica', 'bold');
-  doc.text('Patient:', left, 32.5);
-  doc.setFont('helvetica', 'normal');
-  doc.text(patient.name || '-', left + 18, 32.5);
-
-  doc.setFont('helvetica', 'bold');
-  doc.text('UHID:', left, 38.5);
-  doc.setFont('helvetica', 'normal');
-  doc.text(patient.pmrn || '-', left + 18, 38.5);
-
-  doc.setFont('helvetica', 'bold');
-  doc.text('Age / Sex:', left, 44.5);
-  doc.setFont('helvetica', 'normal');
-  doc.text(patient.ageSex || '-', left + 18, 44.5);
-
-  doc.setFont('helvetica', 'bold');
-  doc.text('Visit / Ref:', right, 32.5);
-  doc.setFont('helvetica', 'normal');
-  doc.text(patient.visitRef || '-', right + 22, 32.5);
-
-  doc.setFont('helvetica', 'bold');
-  doc.text('Mobile:', right, 38.5);
-  doc.setFont('helvetica', 'normal');
-  doc.text(patient.mobile || '-', right + 22, 38.5);
-
-  doc.setFont('helvetica', 'bold');
-  doc.text('Ward / Dept:', right, 44.5);
-  doc.setFont('helvetica', 'normal');
-  doc.text(patient.department || '-', right + 22, 44.5);
-
-  autoTable(doc, {
-    startY: 53,
-    margin: { left: marginX, right: marginX, bottom: 26 },
-    head: lineHead,
-    body: lineRows.length > 0 ? lineRows : [['-', 'No items', '-', '-', '-', '-', '0.00']],
-    theme: 'grid',
-    headStyles: { fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 8.5 },
-    styles: { fontSize: 8.5, cellPadding: 2.2, textColor: [23, 43, 77] },
-    alternateRowStyles: { fillColor: [248, 250, 252] }
+  applyPageFooters(doc, cfg, '', {
+    marginX,
+    footerYOffset: 8,
+    fontSize: 7.5,
+    textColor: [120, 136, 150],
+    italicLeft: true,
+    alwaysShowPageNumber: true,
+    leftText: template.footerDisclaimer || cfg.footerNote || 'Results correlate clinically. Not valid for medico-legal purposes unless signed.'
   });
-
-  if (summaryRows.length > 0) {
-    const summaryStartY = (doc.lastAutoTable?.finalY || 90) + 5;
-    autoTable(doc, {
-      startY: summaryStartY,
-      margin: { left: pageWidth - marginX - 82, right: marginX, bottom: 22 },
-      body: summaryRows,
-      theme: 'grid',
-      styles: { fontSize: 8.5, cellPadding: 2, textColor: [16, 42, 67] },
-      columnStyles: {
-        0: { fontStyle: 'bold', fillColor: [246, 250, 252] },
-        1: { halign: 'right' }
-      }
-    });
-  }
-
-  const totalPages = doc.getNumberOfPages();
-  for (let i = 1; i <= totalPages; i++) {
-    doc.setPage(i);
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(7.5);
-    doc.setTextColor(120, 136, 150);
-    doc.text(footerNote, marginX, pageHeight - 9);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Page ${i} of ${totalPages}`, pageWidth - marginX, pageHeight - 9, { align: 'right' });
-  }
 
   if (action === 'download') {
     doc.save(filename);
@@ -640,51 +1160,31 @@ export function exportLabOrderTestPdf({
   });
 }
 
+// ---- Pharmacy Bill, Advance & Summary PDFs ----
+
 export function exportPharmacyBillPdf({ sale, action = 'print', onPopupBlocked = null }) {
   if (!sale) return;
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const marginX = 12;
+  const cfg = getPrintConfig();
+  const { doc, pageWidth, marginX, font } = createTemplatedDoc(cfg, 'portrait');
+  const title = sale.encounterType === 'IP'
+    ? 'IP PHARMACY TAX INVOICE / RECEIPT'
+    : (cfg.pharmacyBillTitle || 'PHARMACY TAX INVOICE / RECEIPT');
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(13, 148, 136);
-  doc.text('HOSPITAL CENTRAL PHARMACY', marginX, 14);
+  let y = drawTemplatedHeader(doc, cfg, { title, departmentLabel: 'HOSPITAL CENTRAL PHARMACY' });
 
-  doc.setFontSize(14);
-  doc.setTextColor(16, 42, 67);
-  doc.text(
-    sale.encounterType === 'IP' ? 'IP PHARMACY TAX INVOICE / RECEIPT' : 'PHARMACY TAX INVOICE / RECEIPT',
-    marginX,
-    21
-  );
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  doc.text(`Bill No: ${sale.billNo}`, pageWidth - marginX, 14, { align: 'right' });
-  doc.text(`Date: ${sale.billDate || '-'}`, pageWidth - marginX, 19, { align: 'right' });
-  doc.text(`Status: ${sale.status || '-'}`, pageWidth - marginX, 24, { align: 'right' });
-
-  doc.setDrawColor(215, 224, 232);
-  doc.line(marginX, 27, pageWidth - marginX, 27);
-
-  let y = 33;
-  doc.setFontSize(9);
-  doc.setTextColor(16, 42, 67);
-  doc.text(`Patient / Customer: ${sale.customerName || '-'}`, marginX, y);
-  doc.text(`Encounter: ${sale.encounterType || '-'}`, pageWidth - marginX, y, { align: 'right' });
-  y += 5;
-  const refIds = [
-    sale.pmrn ? `UHID: ${sale.pmrn}` : '',
-    sale.opid ? `OPID: ${sale.opid}` : '',
-    sale.ipid ? `IPID: ${sale.ipid}` : ''
-  ]
-    .filter(Boolean)
-    .join(' | ');
-  doc.text(refIds || `Mobile: ${sale.customerMobile || '-'}`, marginX, y);
-  doc.text(`Prescribed By: ${sale.doctorName || '-'}`, pageWidth - marginX, y, { align: 'right' });
-  y += 5;
+  const leftPairs = [
+    ['UHID', sale.pmrn || '-', false],
+    [sale.ipid ? 'IPID' : 'OPID', sale.ipid || sale.opid || '-', false],
+    ['Patient Name', String(sale.customerName || '-').toUpperCase(), false],
+    ['Mobile', sale.customerMobile || '-', false]
+  ];
+  const rightPairs = [
+    ['Bill No', sale.billNo || '-', true],
+    ['Bill Date', sale.billDate || '-', false],
+    ['Encounter', sale.encounterType || '-', false],
+    ['Prescribed By', sale.doctorName || '-', false]
+  ];
+  y = drawTwoColumnMetadata(doc, cfg, leftPairs, rightPairs, y - 1);
 
   const body = (sale.items || []).map((item, idx) => [
     String(idx + 1),
@@ -699,13 +1199,13 @@ export function exportPharmacyBillPdf({ sale, action = 'print', onPopupBlocked =
   ]);
 
   autoTable(doc, {
-    startY: y + 2,
+    startY: y,
     margin: { left: marginX, right: marginX },
     head: [['#', 'Medicine', 'Batch', 'Expiry', 'Qty', 'Rate', 'GST%', 'Tax', 'Total']],
     body,
-    theme: 'grid',
-    headStyles: { fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 8 },
-    styles: { fontSize: 8, cellPadding: 2, textColor: [23, 43, 77] },
+    theme: 'plain',
+    headStyles: { font, fontStyle: 'bold', fontSize: 8.5, textColor: [0, 0, 0] },
+    styles: { font, fontSize: 8.5, cellPadding: 2, textColor: [0, 0, 0] },
     columnStyles: {
       0: { halign: 'center', cellWidth: 8 },
       4: { halign: 'right' },
@@ -713,14 +1213,25 @@ export function exportPharmacyBillPdf({ sale, action = 'print', onPopupBlocked =
       6: { halign: 'right' },
       7: { halign: 'right' },
       8: { halign: 'right' }
+    },
+    didDrawPage: data => {
+      const headRow = data.table?.head?.[0];
+      const firstCell = headRow?.cells?.[0];
+      if (firstCell) {
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.45);
+        doc.line(marginX, firstCell.y + firstCell.height, pageWidth - marginX, firstCell.y + firstCell.height);
+        doc.setLineWidth(0.2);
+      }
     }
   });
 
   const endY = (doc.lastAutoTable?.finalY || y + 20) + 6;
   const rightCol = pageWidth - marginX;
-  const labelCol = rightCol - 42;
+  const labelCol = rightCol - 44;
   doc.setFontSize(9);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(font, 'normal');
+  doc.setTextColor(0, 0, 0);
   doc.text('Gross Amount:', labelCol, endY);
   doc.text(`Rs. ${Number(sale.grossAmount || 0).toFixed(2)}`, rightCol, endY, { align: 'right' });
   doc.text('GST Tax:', labelCol, endY + 5);
@@ -728,11 +1239,11 @@ export function exportPharmacyBillPdf({ sale, action = 'print', onPopupBlocked =
   doc.text('Discount:', labelCol, endY + 10);
   doc.text(`Rs. ${Number(sale.discountAmount || 0).toFixed(2)}`, rightCol, endY + 10, { align: 'right' });
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(font, 'bold');
   doc.setFontSize(10);
   doc.text('Net Amount:', labelCol, endY + 16);
   doc.text(`Rs. ${Number(sale.netAmount || 0).toFixed(2)}`, rightCol, endY + 16, { align: 'right' });
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(font, 'normal');
   doc.setFontSize(9);
   let payY = endY + 21;
   if (Number(sale.advanceAdjusted || 0) > 0) {
@@ -746,9 +1257,8 @@ export function exportPharmacyBillPdf({ sale, action = 'print', onPopupBlocked =
   doc.text('Due Balance:', labelCol, payY);
   doc.text(`Rs. ${Number(sale.dueAmount || 0).toFixed(2)}`, rightCol, payY, { align: 'right' });
 
-  doc.setFontSize(8);
-  doc.setTextColor(100, 116, 139);
-  doc.text(`Issued By: ${sale.createdBy || 'Pharmacist'}`, marginX, payY);
+  drawSignatureBlock(doc, cfg, payY + 7, { amountInWords: numberToIndianRupeesWords(sale.netAmount || 0) });
+  applyPageFooters(doc, cfg, title);
 
   if (action === 'download') {
     doc.save(`${(sale.billNo || 'pharmacy-bill').toLowerCase()}.pdf`);
@@ -759,43 +1269,22 @@ export function exportPharmacyBillPdf({ sale, action = 'print', onPopupBlocked =
 
 export function exportPharmacyIpAdvanceReceiptPdf({ advance, action = 'print', onPopupBlocked = null }) {
   if (!advance) return;
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const marginX = 12;
+  const cfg = getPrintConfig();
+  const { doc, marginX, font } = createTemplatedDoc(cfg, 'portrait');
+  const title = advance.entryType === 'REFUND'
+    ? 'IP PHARMACY ADVANCE REFUND RECEIPT'
+    : 'IP PHARMACY ADVANCE RECEIPT';
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(13, 148, 136);
-  doc.text('HOSPITAL CENTRAL PHARMACY', marginX, 14);
-
-  doc.setFontSize(14);
-  doc.setTextColor(16, 42, 67);
-  doc.text(
-    advance.entryType === 'REFUND' ? 'IP PHARMACY ADVANCE REFUND RECEIPT' : 'IP PHARMACY ADVANCE RECEIPT',
-    marginX,
-    21
-  );
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  doc.text(`Receipt No: ${advance.receiptNo}`, pageWidth - marginX, 14, { align: 'right' });
-  doc.text(
-    `Date: ${advance.receivedAt ? String(advance.receivedAt).replace('T', ' ').slice(0, 16) : '-'}`,
-    pageWidth - marginX,
-    19,
-    { align: 'right' }
-  );
-  doc.text(`Status: ${advance.cancelled ? 'CANCELLED' : 'ACTIVE'}`, pageWidth - marginX, 24, { align: 'right' });
-
-  doc.setDrawColor(215, 224, 232);
-  doc.line(marginX, 27, pageWidth - marginX, 27);
+  let y = drawTemplatedHeader(doc, cfg, { title, departmentLabel: 'HOSPITAL CENTRAL PHARMACY' });
 
   autoTable(doc, {
-    startY: 33,
+    startY: y,
     margin: { left: marginX, right: marginX },
     head: [['Field', 'Details']],
     body: [
+      ['Receipt No', advance.receiptNo || '-'],
+      ['Date', advance.receivedAt ? String(advance.receivedAt).replace('T', ' ').slice(0, 16) : '-'],
+      ['Status', advance.cancelled ? 'CANCELLED' : 'ACTIVE'],
       ['Patient Name', advance.patientName || '-'],
       ['UHID / IPID', `${advance.pmrn || '-'} / ${advance.ipid || '-'}`],
       ['Entry Type', advance.entryType || 'ADVANCE'],
@@ -806,10 +1295,14 @@ export function exportPharmacyIpAdvanceReceiptPdf({ advance, action = 'print', o
       ['Collected By', advance.createdBy || 'Pharmacist']
     ],
     theme: 'grid',
-    headStyles: { fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 8.5 },
-    styles: { fontSize: 9, cellPadding: 2.5, textColor: [23, 43, 77] },
+    headStyles: { font, fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 8.5 },
+    styles: { font, fontSize: 9, cellPadding: 2.5, textColor: [23, 43, 77] },
     columnStyles: { 0: { fontStyle: 'bold', cellWidth: 48 } }
   });
+
+  const endY = (doc.lastAutoTable?.finalY || y + 30) + 6;
+  drawSignatureBlock(doc, cfg, endY, { amountInWords: numberToIndianRupeesWords(advance.amount || 0) });
+  applyPageFooters(doc, cfg, title);
 
   if (action === 'download') {
     doc.save(`${(advance.receiptNo || 'pharmacy-advance').toLowerCase()}.pdf`);
@@ -820,41 +1313,25 @@ export function exportPharmacyIpAdvanceReceiptPdf({ advance, action = 'print', o
 
 export function exportPharmacyIpSummaryBillPdf({ summary, action = 'print', onPopupBlocked = null }) {
   if (!summary) return;
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const marginX = 12;
+  const cfg = getPrintConfig();
+  const { doc, pageWidth, marginX, font } = createTemplatedDoc(cfg, 'portrait');
+  const title = 'IP PHARMACY CONSOLIDATED SUMMARY BILL';
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(13, 148, 136);
-  doc.text('HOSPITAL CENTRAL PHARMACY', marginX, 14);
-
-  doc.setFontSize(14);
-  doc.setTextColor(16, 42, 67);
-  doc.text('IP PHARMACY CONSOLIDATED SUMMARY BILL', marginX, 21);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  doc.text(`IPID: ${summary.ipid || '-'}`, pageWidth - marginX, 14, { align: 'right' });
-  doc.text(`UHID: ${summary.pmrn || '-'}`, pageWidth - marginX, 19, { align: 'right' });
-  doc.text(`Status: ${summary.admissionStatus || '-'}`, pageWidth - marginX, 24, { align: 'right' });
-
-  doc.setDrawColor(215, 224, 232);
-  doc.line(marginX, 27, pageWidth - marginX, 27);
-
-  let y = 33;
-  doc.setFontSize(9);
-  doc.setTextColor(16, 42, 67);
-  doc.text(`Patient: ${summary.patientName || '-'}`, marginX, y);
-  doc.text(`Doctor: ${summary.doctorName || '-'}`, pageWidth - marginX, y, { align: 'right' });
-  y += 5;
-  doc.text(`Ward / Bed: ${summary.wardName || '-'} / ${summary.bedNumber || '-'}`, marginX, y);
-  doc.text(
-    `Admitted: ${summary.admissionDate ? String(summary.admissionDate).replace('T', ' ').slice(0, 16) : '-'}`,
-    pageWidth - marginX,
-    y,
-    { align: 'right' }
+  let y = drawTemplatedHeader(doc, cfg, { title, departmentLabel: 'HOSPITAL CENTRAL PHARMACY' });
+  y = drawTwoColumnMetadata(
+    doc,
+    cfg,
+    [
+      ['Patient Name', String(summary.patientName || '-').toUpperCase(), false],
+      ['UHID', summary.pmrn || '-', false],
+      ['Ward / Bed', `${summary.wardName || '-'} / ${summary.bedNumber || '-'}`, false]
+    ],
+    [
+      ['IPID', summary.ipid || '-', true],
+      ['Doctor', summary.doctorName || '-', false],
+      ['Status', summary.admissionStatus || '-', false]
+    ],
+    y - 1
   );
 
   const itemRows = (summary.consolidatedItems || []).map((item, idx) => [
@@ -871,13 +1348,13 @@ export function exportPharmacyIpSummaryBillPdf({ summary, action = 'print', onPo
   ]);
 
   autoTable(doc, {
-    startY: y + 4,
+    startY: y,
     margin: { left: marginX, right: marginX },
     head: [['#', 'Bill No', 'Date', 'Medicine', 'Batch', 'Qty', 'Rate', 'GST%', 'Tax', 'Total']],
     body: itemRows.length ? itemRows : [['-', '-', '-', 'No active pharmacy items', '-', '-', '-', '-', '-', '0.00']],
     theme: 'grid',
-    headStyles: { fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 7.5 },
-    styles: { fontSize: 7.5, cellPadding: 1.8, textColor: [23, 43, 77] },
+    headStyles: { font, fillColor: [13, 148, 136], textColor: [255, 255, 255], fontSize: 7.5 },
+    styles: { font, fontSize: 7.5, cellPadding: 1.8, textColor: [23, 43, 77] },
     columnStyles: {
       0: { halign: 'center', cellWidth: 7 },
       5: { halign: 'right' },
@@ -904,8 +1381,8 @@ export function exportPharmacyIpSummaryBillPdf({ summary, action = 'print', onPo
         `Rs. ${Number(a.amount || 0).toFixed(2)}`
       ]),
       theme: 'grid',
-      headStyles: { fillColor: [25, 54, 80], textColor: [255, 255, 255], fontSize: 8 },
-      styles: { fontSize: 8, cellPadding: 1.8, textColor: [23, 43, 77] },
+      headStyles: { font, fillColor: [25, 54, 80], textColor: [255, 255, 255], fontSize: 8 },
+      styles: { font, fontSize: 8, cellPadding: 1.8, textColor: [23, 43, 77] },
       columnStyles: { 5: { halign: 'right' } }
     });
     nextY = (doc.lastAutoTable?.finalY || nextY + 15) + 6;
@@ -926,18 +1403,21 @@ export function exportPharmacyIpSummaryBillPdf({ summary, action = 'print', onPo
     ['Net Pharmacy Due Balance:', `Rs. ${Number(summary.totalDueBalance || 0).toFixed(2)}`, true]
   ];
 
-  if (nextY + summaryLines.length * 5.5 > doc.internal.pageSize.getHeight() - 14) {
+  if (nextY + summaryLines.length * 5.5 > doc.internal.pageSize.getHeight() - 18) {
     doc.addPage();
     nextY = 18;
   }
 
   summaryLines.forEach(([label, val, bold], idx) => {
-    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    doc.setFont(font, bold ? 'bold' : 'normal');
     doc.setFontSize(bold ? 9.5 : 8.5);
     doc.setTextColor(16, 42, 67);
     doc.text(label, labelCol, nextY + idx * 5);
     doc.text(val, rightCol, nextY + idx * 5, { align: 'right' });
   });
+
+  drawSignatureBlock(doc, cfg, nextY + summaryLines.length * 5 + 6);
+  applyPageFooters(doc, cfg, title);
 
   if (action === 'download') {
     doc.save(`ip-pharmacy-summary-${(summary.ipid || 'bill').toLowerCase()}.pdf`);
@@ -946,50 +1426,33 @@ export function exportPharmacyIpSummaryBillPdf({ summary, action = 'print', onPo
   }
 }
 
+// ---- Radiology Report PDF ----
+
 export function exportRadiologyReportPdf({ order, item = null, action = 'print', onPopupBlocked = null }) {
   if (!order) return;
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const marginX = 12;
+  const cfg = getPrintConfig();
+  const { doc, pageWidth, marginX, font } = createTemplatedDoc(cfg, 'portrait');
+  const title = 'DIAGNOSTIC IMAGING REPORT';
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(13, 148, 136);
-  doc.text('CAREPOINT HOSPITAL — DEPARTMENT OF RADIOLOGY & IMAGING', marginX, 14);
+  let y = drawTemplatedHeader(doc, cfg, { title, departmentLabel: 'DEPARTMENT OF RADIOLOGY & IMAGING' });
 
-  doc.setFontSize(14);
-  doc.setTextColor(16, 42, 67);
-  doc.text('DIAGNOSTIC IMAGING REPORT', marginX, 21);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  doc.text(`Order No: ${order.radOrderNo || '-'}`, pageWidth - marginX, 14, { align: 'right' });
-  doc.text(`Accession No: ${order.accessionNo || '-'}`, pageWidth - marginX, 19, { align: 'right' });
-  doc.text(`Status: ${order.status || '-'}`, pageWidth - marginX, 24, { align: 'right' });
-
-  doc.setDrawColor(215, 224, 232);
-  doc.line(marginX, 27, pageWidth - marginX, 27);
-
-  let y = 33;
-  doc.setFontSize(9);
-  doc.setTextColor(16, 42, 67);
-  doc.text(`Patient: ${order.patientName || '-'} (${order.pmrn || '-'})`, marginX, y);
-  doc.text(
-    `Age/Sex: ${order.age ?? '-'}${order.ageUnit || 'Y'} / ${order.gender || '-'}`,
-    pageWidth - marginX,
-    y,
-    { align: 'right' }
+  y = drawTwoColumnMetadata(
+    doc,
+    cfg,
+    [
+      ['UHID', order.pmrn || '-', false],
+      [order.encounterType === 'IP' ? 'IPID' : 'OPID', order.encounterType === 'IP' ? `${order.ipid || '-'} (${order.wardName || '-'} / ${order.bedNumber || '-'})` : (order.opid || '-'), false],
+      ['Patient Name', String(order.patientName || '-').toUpperCase(), false],
+      ['Indication', order.clinicalIndication || '-', false]
+    ],
+    [
+      ['Order No', order.radOrderNo || '-', true],
+      ['Accession No', order.accessionNo || '-', false],
+      ['Age / Sex', `${order.age ?? '-'}${order.ageUnit || 'Y'} / ${order.gender || '-'}`, false],
+      ['Referring Dr.', order.orderingDoctor || '-', false]
+    ],
+    y - 1
   );
-  y += 5;
-  const ref = order.encounterType === 'IP'
-    ? `IPID: ${order.ipid || '-'} (${order.wardName || '-'} / ${order.bedNumber || '-'})`
-    : `OPID: ${order.opid || '-'}`;
-  doc.text(ref, marginX, y);
-  doc.text(`Referring Dr.: ${order.orderingDoctor || '-'}`, pageWidth - marginX, y, { align: 'right' });
-  y += 5;
-  doc.text(`Clinical Indication: ${order.clinicalIndication || '-'}`, marginX, y);
-  y += 6;
 
   const targetItems = item ? [item] : (order.items || []);
   targetItems.forEach((it, idx) => {
@@ -999,7 +1462,7 @@ export function exportRadiologyReportPdf({ order, item = null, action = 'print',
     }
     doc.setFillColor(241, 245, 249);
     doc.rect(marginX, y, pageWidth - marginX * 2, 7, 'F');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(font, 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(16, 42, 67);
     doc.text(`${idx + 1}. ${it.studyName} (${it.modalityName} · ${it.studyCode})`, marginX + 2, y + 4.8);
@@ -1012,12 +1475,12 @@ export function exportRadiologyReportPdf({ order, item = null, action = 'print',
         doc.addPage();
         y = 18;
       }
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(font, 'bold');
       doc.setFontSize(8.5);
       doc.setTextColor(71, 85, 105);
       doc.text(`${label}:`, marginX, y);
       y += 4;
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(font, 'normal');
       doc.setFontSize(9);
       doc.setTextColor(16, 42, 67);
       const wrapped = doc.splitTextToSize(String(val), pageWidth - marginX * 2);
@@ -1026,7 +1489,7 @@ export function exportRadiologyReportPdf({ order, item = null, action = 'print',
     };
 
     if (it.criticalFinding) {
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(font, 'bold');
       doc.setFontSize(8.5);
       doc.setTextColor(185, 28, 28);
       doc.text(`CRITICAL FINDING ALERT (Notified: ${it.criticalNotifiedTo || 'Recorded'})`, marginX, y);
@@ -1039,21 +1502,103 @@ export function exportRadiologyReportPdf({ order, item = null, action = 'print',
     addSection('Impression', it.impression);
     addSection('Recommendation', it.recommendation);
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(font, 'normal');
     doc.setFontSize(8);
     doc.setTextColor(100, 116, 139);
     doc.text(`Performed By: ${it.performedBy || '-'}`, marginX, y + 2);
-    doc.text(
-      `Verified By: ${it.verifiedBy || it.reportedBy || 'Pending Verification'}`,
-      pageWidth - marginX,
-      y + 2,
-      { align: 'right' }
-    );
+    doc.text(`Verified By: ${it.verifiedBy || it.reportedBy || 'Pending Verification'}`, pageWidth - marginX, y + 2, { align: 'right' });
     y += 9;
   });
 
+  drawSignatureBlock(doc, cfg, y + 2);
+  applyPageFooters(doc, cfg, title);
+
   if (action === 'download') {
     doc.save(`${(order.radOrderNo || 'radiology-report').toLowerCase()}.pdf`);
+  } else {
+    printPdfDoc(doc, onPopupBlocked);
+  }
+}
+
+// ---- IP Discharge Summary PDF ----
+
+export function buildDischargeSummaryPdfDoc({ summary, overrides = null }) {
+  const cfg = getPrintConfig(overrides);
+  const { doc, pageWidth, pageHeight, marginX, font } = createTemplatedDoc(cfg, 'portrait');
+  const title = cfg.dischargeTitle || 'INPATIENT DISCHARGE SUMMARY';
+  const maxWidth = pageWidth - marginX * 2;
+
+  let y = drawTemplatedHeader(doc, cfg, { title, departmentLabel: 'HEALTH MANAGEMENT INFORMATION SYSTEM (HMIS)' });
+  y = drawTwoColumnMetadata(
+    doc,
+    cfg,
+    [
+      ['Patient Name', String(summary.patientName || '-').toUpperCase(), false],
+      ['UHID', summary.pmrn || '-', false],
+      ['IPID', summary.ipid || '-', true],
+      ['Ward / Bed', `${summary.wardName || '-'} / ${summary.bedNumber || '-'} (${summary.bedType || '-'})`, false]
+    ],
+    [
+      ['Summary No', summary.summaryCode || 'DRAFT', false],
+      ['Consultant', `${summary.doctor || '-'} (${summary.specialization || '-'})`, false],
+      ['Admitted', summary.admitDateTime ? String(summary.admitDateTime).replace('T', ' ').slice(0, 16) : '-', false],
+      ['Discharged', summary.dischargeDateTime ? String(summary.dischargeDateTime).replace('T', ' ').slice(0, 16) : '-', false]
+    ],
+    y - 1
+  );
+
+  const addSection = (label, value) => {
+    if (!value) return;
+    if (y > pageHeight - 30) {
+      doc.addPage();
+      y = 18;
+    }
+    doc.setFont(font, 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(13, 148, 136);
+    doc.text(label, marginX, y);
+    y += 4.5;
+    doc.setFont(font, 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(23, 43, 77);
+    const wrapped = doc.splitTextToSize(String(value), maxWidth);
+    for (const line of wrapped) {
+      if (y > pageHeight - 20) {
+        doc.addPage();
+        y = 18;
+      }
+      doc.text(line, marginX, y);
+      y += 4.2;
+    }
+    y += 2.5;
+  };
+
+  addSection('Admission Diagnosis', summary.admissionDiagnosis);
+  addSection('Final Diagnosis', summary.finalDiagnosis);
+  addSection('Hospital Course & Clinical Findings', summary.hospitalCourse);
+  addSection('Procedures Performed', summary.proceduresPerformed);
+  addSection('Condition on Discharge', `${summary.conditionOnDischarge || '-'} (${summary.dischargeType || '-'})`);
+  addSection('Discharge Medications', summary.dischargeMedications);
+  addSection('Diet & Activity Advice', summary.dietAndActivityAdvice);
+  addSection(
+    'Follow-Up Instructions',
+    `${summary.followUpDate ? `Next Visit: ${summary.followUpDate}\n` : ''}${summary.followUpInstructions || ''}`.trim()
+  );
+  addSection(
+    'Clearances',
+    `Nursing: ${summary.nursingCleared ? 'Cleared' : 'Pending'}   |   Billing: ${summary.billingCleared ? 'Cleared' : 'Pending'}   |   Pharmacy: ${summary.pharmacyCleared ? 'Cleared' : 'Pending'}`
+  );
+
+  drawSignatureBlock(doc, cfg, y + 6);
+  applyPageFooters(doc, cfg, title);
+  return doc;
+}
+
+export function exportDischargeSummaryPdf({ summary, action = 'download', onPopupBlocked = null }) {
+  if (!summary) return;
+  const doc = buildDischargeSummaryPdfDoc({ summary });
+  if (action === 'download') {
+    doc.save(`${summary.ipid}_Discharge_Summary.pdf`);
   } else {
     printPdfDoc(doc, onPopupBlocked);
   }

@@ -15,6 +15,7 @@ import {
   formatDateTimePayload,
   getCurrentDateTimeLocal
 } from './opUtils';
+import { exportIpAdmissionSlipPdf } from './pdfReportUtils';
 
 export default function BulkIpRegistrationScreen() {
   const [summary, setSummary] = useState({
@@ -150,29 +151,12 @@ export default function BulkIpRegistrationScreen() {
   };
 
   const printSlip = target => {
-    const w = window.open('', '_blank', 'width=820,height=720');
-    if (!w) {
-      setNotice('Allow pop-ups to print the IP admission slip.');
-      return;
-    }
-    const rows = [
-      ['IPID', target.ipid],
-      ['OPID', target.opid],
-      ['UHID', target.pmrn],
-      ['Status', target.status],
-      ['Admit Date & Time', target.admitDateTime?.replace('T', ' ')],
-      ['Patient Name', target.patientName],
-      ['Age / Sex', `${target.age} / ${target.gender}`],
-      ['Department / Doctor', `${target.specialization} · ${target.doctor}`],
-      ['Ward / Bed', `${target.wardName} / ${target.bedNumber} (${target.bedType})`],
-      ['Mobile / Address', `${target.mobileNumber || '—'} · ${target.address || ''}`]
-    ];
-    w.document.write(
-      `<html><head><title>IP Admission Slip</title><style>body{font:14px Arial;padding:32px;color:#111}h2{text-align:center}table{width:100%;border-collapse:collapse}td{padding:9px;border:1px solid #ccc}</style></head><body><h2>HOSPITAL — INPATIENT ADMISSION SLIP</h2><table>${rows
-        .map(r => `<tr><td><b>${r[0]}</b></td><td>${r[1] ?? ''}</td></tr>`)
-        .join('')}</table><script>window.onload=()=>window.print()<\/script></body></html>`
-    );
-    w.document.close();
+    if (!target) return;
+    exportIpAdmissionSlipPdf({
+      admission: target,
+      action: 'print',
+      onPopupBlocked: msg => setNotice(msg)
+    });
   };
 
   return (
