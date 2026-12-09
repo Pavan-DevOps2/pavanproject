@@ -632,3 +632,9 @@ export function isFormFieldInteraction(e) {
     target.closest('input, select, textarea, .id-choice-btn, .suggestion-item')
   );
 }
+
+export function getGuardianLabel(title) {
+  return String(title || '').trim().toUpperCase() === 'MRS'
+    ? "Husband's Name"
+    : "Father's Name";
+}

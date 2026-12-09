@@ -68,6 +68,7 @@ import {
   formatMoney,
   formatPatientName,
   getAgeErrorMessage,
+  getGuardianLabel,
   getLatestConsultation,
   getScheduleMatchForDoctorOnDay,
   getTodayDayOfWeek,
@@ -124,9 +125,13 @@ function getDefaultSpecialization(opDepartments = []) {
   );
 }
 
-function Field({ label, required, children, wide = false, span2 = false }) {
+function Field({ label, required, children, wide = false, span2 = false, error = false }) {
   return (
-    <div className={['field', wide && 'wide', span2 && 'span-2'].filter(Boolean).join(' ')}>
+    <div
+      className={['field', wide && 'wide', span2 && 'span-2', error && 'has-error']
+        .filter(Boolean)
+        .join(' ')}
+    >
       <label>
         {label}
         {required && <b> *</b>}
@@ -270,26 +275,50 @@ function AppShell() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [noticeType, setNoticeType] = useState('');
+  const [errorField, setErrorField] = useState('');
   const [noticeSeq, setNoticeSeq] = useState(0);
   const [registered, setRegistered] = useState(null);
   const noticeRef = useRef(null);
   const editFormRef = useRef(null);
   const opFormRef = useRef(null);
   const opSaveShortcutRef = useRef(null);
+  const suppressFocusClearRef = useRef(false);
 
-  const showErrorNotice = msg => {
+  const showErrorNotice = (msg, field = '') => {
     setRegistered(null);
     setNoticeType('error');
+    setErrorField(field);
     setNotice(msg);
     setNoticeSeq(s => s + 1);
+    if (field && opFormRef.current) {
+      requestAnimationFrame(() => {
+        const el =
+          opFormRef.current?.querySelector(`[name="${field}"]`) ||
+          (field === 'savedAddress'
+            ? opFormRef.current?.querySelector('[aria-autocomplete="list"]')
+            : null);
+        if (el && typeof el.focus === 'function') {
+          suppressFocusClearRef.current = true;
+          try {
+            el.focus({ preventScroll: true });
+          } finally {
+            setTimeout(() => {
+              suppressFocusClearRef.current = false;
+            }, 0);
+          }
+        }
+      });
+    }
   };
 
   const clearNotice = () => {
     setNotice('');
     setNoticeType('');
+    setErrorField('');
   };
 
   const clearErrorOnInteract = e => {
+    if (suppressFocusClearRef.current) return;
     if (notice && noticeType !== 'success' && !registered && isFormFieldInteraction(e)) {
       clearNotice();
     }
@@ -654,6 +683,7 @@ function AppShell() {
     setSelectedSavedAddress(null);
     setRegistered(null);
     setNoticeType('');
+    setErrorField('');
     setNotice('Form cleared.');
   };
 
@@ -727,94 +757,95 @@ function AppShell() {
 
   const saveRegistration = async (andPrint = false) => {
     if (!(form.firstName || '').trim()) {
-      showErrorNotice('First name is required.');
+      showErrorNotice('First name is required.', 'firstName');
       return;
     }
     if (!(form.lastName || '').trim()) {
-      showErrorNotice('Last name is required.');
+      showErrorNotice('Last name is required.', 'lastName');
       return;
     }
     if (form.age === '' || form.age === null || form.age === undefined) {
-      showErrorNotice('Age is required.');
+      showErrorNotice('Age is required.', 'age');
       return;
     }
     if (!(form.gender || '').trim()) {
-      showErrorNotice('Gender is required.');
+      showErrorNotice('Gender is required.', 'gender');
       return;
     }
     if (!(form.fatherName || '').trim()) {
-      showErrorNotice('Father/Husband/Guardian Name is required.');
+      showErrorNotice(`${getGuardianLabel(form.title)} is required.`, 'fatherName');
       return;
     }
     if (!(form.patientType || '').trim()) {
-      showErrorNotice('Patient type is required.');
+      showErrorNotice('Patient type is required.', 'patientType');
       return;
     }
     if (!form.specialization) {
-      showErrorNotice('No active OP specialization found in OP_department.');
+      showErrorNotice('No active OP specialization found in OP_department.', 'specialization');
       return;
     }
     if ((configuredDoctors.length > 0 || roster.hasDayRoster) && !(form.doctor || '').trim()) {
-      showErrorNotice('Doctor is required.');
+      showErrorNotice('Doctor is required.', 'doctor');
       return;
     }
     if (!(form.unitName || '').trim()) {
-      showErrorNotice('Unit is required.');
+      showErrorNotice('Unit is required.', 'unitName');
       return;
     }
     if (!(form.feeType || '').trim()) {
-      showErrorNotice('Fee type is required.');
+      showErrorNotice('Fee type is required.', 'feeType');
       return;
     }
     if (!selectedSavedAddress) {
-      showErrorNotice('Please search and select a saved address.');
+      showErrorNotice('Please search and select a saved address.', 'savedAddress');
       return;
     }
     let dobIso = null;
     if (form.dateOfBirth && form.dateOfBirth.trim()) {
       dobIso = parseDdMmYyyyToIso(form.dateOfBirth);
       if (!dobIso) {
-        showErrorNotice('Enter Date of birth in dd/mm/yyyy format.');
+        showErrorNotice('Enter Date of birth in dd/mm/yyyy format.', 'dateOfBirth');
         return;
       }
     }
     const cleanMobile = (form.mobileNumber || '').trim();
     if (cleanMobile && !isValidIndianMobile(cleanMobile)) {
-      showErrorNotice('Mobile Number must be 10 digits starting from 6.');
+      showErrorNotice('Mobile Number must be 10 digits starting from 6.', 'mobileNumber');
       return;
     }
     const cleanAadhar = (form.aadharNumber || '').replace(/\D/g, '');
     if (cleanAadhar && cleanAadhar.length !== 12) {
-      showErrorNotice('Please enter a valid 12-digit Aadhar ID.');
+      showErrorNotice('Please enter a valid 12-digit Aadhar ID.', 'aadharNumber');
       return;
     }
     const cleanAbha = form.hasAbha ? form.abhaId.trim() : '';
     if (form.hasAbha && !/^[a-zA-Z0-9._@-]{4,32}$/.test(cleanAbha)) {
-      showErrorNotice('Please enter a valid ABHA ID (4-32 characters).');
+      showErrorNotice('Please enter a valid ABHA ID (4-32 characters).', 'abhaId');
       return;
     }
     const cleanMlcNumber = form.mlc ? form.mlcNumber.trim() : '';
     if (form.mlc && !cleanMlcNumber) {
-      showErrorNotice('Please enter MLC number or details.');
+      showErrorNotice('Please enter MLC number or details.', 'mlcNumber');
       return;
     }
     const ageErr = getAgeErrorMessage(selectedDept, form.age, form.ageUnit);
     if (ageErr) {
-      showErrorNotice(ageErr);
+      showErrorNotice(ageErr, 'age');
       return;
     }
     const feeNum = Number(form.consultationFee || 0);
     const charityNum = Number(form.charity || 0);
     if (feeNum < 0 || charityNum < 0) {
-      showErrorNotice('Fee and Discount cannot be negative.');
+      showErrorNotice('Fee and Discount cannot be negative.', feeNum < 0 ? 'consultationFee' : 'charity');
       return;
     }
     if (charityNum > feeNum) {
-      showErrorNotice('Discount cannot exceed Fee.');
+      showErrorNotice('Discount cannot exceed Fee.', 'charity');
       return;
     }
     setBusy(true);
     setNoticeType('');
+    setErrorField('');
     setNotice('');
     setRegistered(null);
     try {
@@ -1103,6 +1134,7 @@ function AppShell() {
   const control = (name, label, opts) => (
     <Field
       label={label}
+      error={errorField === name}
       required={[
         'firstName',
         'lastName',
@@ -1484,44 +1516,47 @@ function AppShell() {
               onChangeCapture={clearErrorOnInteract}
               noValidate
             >
-              <div className="section-title">
-                <div className="section-icon">
-                  <Users size={18} />
+              <div className="form-section">
+                <div className="section-title">
+                  <div className="section-icon">
+                    <Users size={18} />
+                  </div>
+                  <div>
+                    <h2>Patient identification</h2>
+                    <p>Unique registration numbers are generated after saving.</p>
+                  </div>
                 </div>
-                <div>
-                  <h2>Patient identification</h2>
-                  <p>Unique registration numbers are generated after saving.</p>
-                </div>
-              </div>
-              <div className="id-row">
-                <div>
-                  <small>UHID</small>
-                  <strong>Generated on save</strong>
-                </div>
-                <div>
-                  <small>OPID Number</small>
-                  <strong>Generated on save</strong>
-                </div>
-                <div>
-                  <small>Registration Date &amp; Time</small>
-                  <strong>{formatLiveDateTime(now)}</strong>
+                <div className="id-row">
+                  <div>
+                    <small>UHID</small>
+                    <strong>Generated on save</strong>
+                  </div>
+                  <div>
+                    <small>OPID Number</small>
+                    <strong>Generated on save</strong>
+                  </div>
+                  <div>
+                    <small>Registration Date &amp; Time</small>
+                    <strong>{formatLiveDateTime(now)}</strong>
+                  </div>
                 </div>
               </div>
 
-              <div className="section-title">
-                <div className="section-icon">
-                  <UserPlus size={18} />
+              <div className="form-section">
+                <div className="section-title">
+                  <div className="section-icon">
+                    <UserPlus size={18} />
+                  </div>
+                  <div>
+                    <h2>Personal information</h2>
+                    <p>Enter patient details as shown on the identity document.</p>
+                  </div>
                 </div>
-                <div>
-                  <h2>Personal information</h2>
-                  <p>Enter patient details as shown on the identity document.</p>
-                </div>
-              </div>
-              <div className="personal-first-row">
-                {control('title', 'Title', TITLE_OPTIONS)}
-                {control('firstName', 'First name')}
-                {control('lastName', 'Last name')}
-                <Field label="Date of birth">
+                <div className="personal-first-row">
+                  {control('title', 'Title', TITLE_OPTIONS)}
+                  {control('firstName', 'First name')}
+                  {control('lastName', 'Last name')}
+                  <Field label="Date of birth" error={errorField === 'dateOfBirth'}>
                   <div className="dob-input-wrap">
                     <input
                       type="text"
@@ -1559,6 +1594,7 @@ function AppShell() {
                       ? `Age · ${formatAgeRange(selectedDept)}`
                       : 'Age'
                   }
+                  error={errorField === 'age'}
                   required
                 >
                   <div className="age-input-group">
@@ -1590,7 +1626,7 @@ function AppShell() {
                 {control('gender', 'Gender', ['Male', 'Female', 'Other'])}
               </div>
               <div className="four-col-grid consult-first-row">
-                {control('fatherName', 'Father/Husband/Guardian Name')}
+                {control('fatherName', getGuardianLabel(form.title))}
                 {control('patientType', 'Patient type', patientTypes)}
                 {control('maritalStatus', 'Marital Status', [
                   '',
@@ -1609,7 +1645,7 @@ function AppShell() {
                 ])}
               </div>
               <div className="four-col-grid">
-                <Field label="Mobile Number">
+                <Field label="Mobile Number" error={errorField === 'mobileNumber'}>
                   <input
                     type="text"
                     name="mobileNumber"
@@ -1627,7 +1663,7 @@ function AppShell() {
                     }
                   />
                 </Field>
-                <Field label="Aadhar ID">
+                <Field label="Aadhar ID" error={errorField === 'aadharNumber'}>
                   <input
                     type="text"
                     name="aadharNumber"
@@ -1643,7 +1679,7 @@ function AppShell() {
                     }
                   />
                 </Field>
-                <Field label="ABHA ID">
+                <Field label="ABHA ID" error={errorField === 'abhaId'}>
                   <div className="abha-field-wrap">
                     <div className="id-yes-no">
                       {!form.hasAbha && (
@@ -1679,8 +1715,8 @@ function AppShell() {
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: 4,
-                            borderColor: '#0d9488',
-                            color: '#0d9488'
+                            borderColor: '#0f766e',
+                            color: '#0f766e'
                           }}
                           onClick={() => setForm(prev => ({ ...prev, hasAbha: true }))}
                         >
@@ -1700,7 +1736,7 @@ function AppShell() {
                     )}
                   </div>
                 </Field>
-                <Field label="MLC">
+                <Field label="MLC" error={errorField === 'mlcNumber'}>
                   <div className="abha-field-wrap">
                     <div className="id-yes-no">
                       <button
@@ -1731,7 +1767,9 @@ function AppShell() {
                   </div>
                 </Field>
               </div>
+              </div>
 
+              <div className="form-section">
               <div className="section-title">
                 <div className="section-icon">
                   <Activity size={18} />
@@ -1742,7 +1780,7 @@ function AppShell() {
                 </div>
               </div>
               <div className="four-col-grid consult-first-row">
-                <Field label="Specialization" required>
+                <Field label="Specialization" required error={errorField === 'specialization'}>
                   <select
                     name="specialization"
                     value={form.specialization}
@@ -1756,7 +1794,11 @@ function AppShell() {
                     ))}
                   </select>
                 </Field>
-                <Field label="Doctor" required={configuredDoctors.length > 0 || roster.hasDayRoster}>
+                <Field
+                  label="Doctor"
+                  required={configuredDoctors.length > 0 || roster.hasDayRoster}
+                  error={errorField === 'doctor'}
+                >
                   <select name="doctor" value={form.doctor} onChange={update}>
                     <option value="">
                       {configuredDoctors.length > 0 || roster.hasDayRoster
@@ -1768,7 +1810,7 @@ function AppShell() {
                     ))}
                   </select>
                 </Field>
-                <Field label="Unit" required>
+                <Field label="Unit" required error={errorField === 'unitName'}>
                   <select name="unitName" value={form.unitName} onChange={update}>
                     <option value="">
                       {availableUnits.length > 0
@@ -1783,7 +1825,7 @@ function AppShell() {
                 {control('feeType', 'Fee type', feeTypes)}
               </div>
               <div className="four-col-grid">
-                <Field label="Fee">
+                <Field label="Fee" error={errorField === 'consultationFee'}>
                   <input
                     type="number"
                     min="0"
@@ -1794,7 +1836,7 @@ function AppShell() {
                     placeholder="0.00"
                   />
                 </Field>
-                <Field label="Discount">
+                <Field label="Discount" error={errorField === 'charity'}>
                   <input
                     type="number"
                     min="0"
@@ -1815,18 +1857,20 @@ function AppShell() {
                   />
                 </div>
               </div>
+              </div>
 
+              <div className="form-section">
               <div className="section-title">
                 <div className="section-icon">
                   <Menu size={18} />
                 </div>
                 <div>
-                  <h2>Contact & address</h2>
+                  <h2>Contact &amp; address</h2>
                   <p>Patient contact and residential information.</p>
                 </div>
               </div>
               <div className="form-grid">
-                <Field label="Select saved address (search & select)" required wide>
+                <Field label="Select saved address (search & select)" required wide error={errorField === 'savedAddress'}>
                   <div className="autocomplete-wrap">
                     <input
                       type="text"
@@ -1944,6 +1988,7 @@ function AppShell() {
                     placeholder="Optional notes"
                   />
                 </Field>
+              </div>
               </div>
 
               <div className="sticky-form-actions" role="region" aria-label="Registration actions">
@@ -2217,7 +2262,7 @@ function AppShell() {
                   </div>
 
                   <div className="four-col-grid consult-first-row">
-                    <Field label="Father/Husband/Guardian Name">
+                    <Field label={getGuardianLabel(editForm.title)}>
                       <input
                         value={editForm.fatherName}
                         onChange={e => handleEditFieldChange('fatherName', e.target.value)}
@@ -2278,7 +2323,7 @@ function AppShell() {
                         }
                       />
                     </Field>
-                    <Field label="Aadhar ID">
+                    <Field label="Aadhar ID" error={errorField === 'aadharNumber'}>
                       <input
                         type="text"
                         inputMode="numeric"

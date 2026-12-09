@@ -35,6 +35,7 @@ import {
   formatLiveDateTime,
   formatPatientName,
   getAgeErrorMessage,
+  getGuardianLabel,
   getLatestConsultation,
   getTodayDayOfWeek,
   getUnitForDoctorOnDay,
@@ -112,6 +113,7 @@ export default function OldRegistration({
   );
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [errorField, setErrorField] = useState('');
   const [savedVisit, setSavedVisit] = useState(null);
   const oldFormRef = useRef(null);
   const oldSaveShortcutRef = useRef(null);
@@ -242,16 +244,19 @@ export default function OldRegistration({
     const chosenDept = findOpDepartment(departments, consultationForm.specialization);
     const ageErr = getAgeErrorMessage(chosenDept, selectedPatient.age, selectedPatient.ageUnit || 'Y');
     if (ageErr) {
+      setErrorField('specialization');
       setNotice(ageErr);
       return;
     }
     const configuredDoctors = doctorsMap[consultationForm.specialization] || [];
     if (configuredDoctors.length > 0 && !consultationForm.doctor) {
+      setErrorField('doctor');
       setNotice('Please select a doctor for the new consultation.');
       return;
     }
 
     setBusy(true);
+    setErrorField('');
     setNotice('');
     setSavedVisit(null);
     try {
@@ -319,6 +324,7 @@ export default function OldRegistration({
   const clearErrorOnInteract = e => {
     if (notice && !savedVisit && isFormFieldInteraction(e)) {
       setNotice('');
+      setErrorField('');
     }
   };
 
@@ -326,6 +332,7 @@ export default function OldRegistration({
     setSelectedPatient(null);
     setSavedVisit(null);
     setNotice('');
+    setErrorField('');
   };
 
   if (!selectedPatient) {
@@ -470,109 +477,141 @@ export default function OldRegistration({
         {notice && (
           <div className={`notice ${savedVisit ? 'success' : ''}`}>
             <span>{notice}</span>
-            <button type="button" className="notice-close" onClick={() => setNotice('')} aria-label="Dismiss message">
+            <button
+              type="button"
+              className="notice-close"
+              onClick={() => {
+                setNotice('');
+                setErrorField('');
+              }}
+              aria-label="Dismiss message"
+            >
               ×
             </button>
           </div>
         )}
 
-        <div className="section-title">
-          <div className="section-icon">
-            <Users size={18} />
-          </div>
-          <div>
-            <h2>Patient identification</h2>
-            <p>Existing UHID remains unchanged; a new OPID is generated for every new consultation.</p>
-          </div>
-        </div>
-
-        <div className="id-row">
-          <div>
-            <small>UHID (Unchanged)</small>
-            <strong>{selectedPatient.pmrn}</strong>
-          </div>
-          <div>
-            <small>New OPID Number</small>
-            <strong>{savedVisit ? savedVisit.opid : 'Generated on save'}</strong>
-          </div>
-          <div>
-            <small>Consultation Date &amp; Time</small>
-            <strong>{formatLiveDateTime()}</strong>
-          </div>
-        </div>
-
-        <div className="section-title">
-          <div className="section-icon">
-            <Lock size={18} />
-          </div>
-          <div className="section-heading-row">
+        {savedVisit && (
+          <div className="saved-ticket" style={{ marginTop: 0, marginBottom: 16 }}>
             <div>
-              <h2>Existing patient details</h2>
-              <p>Read-only patient profile preserved from original registration.</p>
+              <b>New OP consultation registered</b>
+              <span>
+                UHID: {selectedPatient.pmrn} (unchanged) · New OPID: {savedVisit.opid}
+              </span>
             </div>
-            <span className="badge locked-badge">
-              <Lock size={12} /> Read-only
-            </span>
+            <button
+              type="button"
+              className="btn outline"
+              onClick={() => printOpTicket(selectedPatient, savedVisit, setNotice)}
+            >
+              <Printer size={16} /> Print OP ticket
+            </button>
+          </div>
+        )}
+
+        <div className="form-section">
+          <div className="section-title">
+            <div className="section-icon">
+              <Users size={18} />
+            </div>
+            <div>
+              <h2>Patient identification</h2>
+              <p>Existing UHID remains unchanged; a new OPID is generated for every new consultation.</p>
+            </div>
+          </div>
+
+          <div className="id-row">
+            <div>
+              <small>UHID (Unchanged)</small>
+              <strong>{selectedPatient.pmrn}</strong>
+            </div>
+            <div>
+              <small>New OPID Number</small>
+              <strong>{savedVisit ? savedVisit.opid : 'Generated on save'}</strong>
+            </div>
+            <div>
+              <small>Consultation Date &amp; Time</small>
+              <strong>{formatLiveDateTime()}</strong>
+            </div>
           </div>
         </div>
 
-        <div className="form-grid readonly-grid">
-          <ReadOnlyField label="Title" value={selectedPatient.title} />
-          <ReadOnlyField label="First name" value={selectedPatient.firstName} />
-          <ReadOnlyField label="Middle name" value={selectedPatient.middleName} />
-          <ReadOnlyField label="Last name" value={selectedPatient.lastName} />
-          <ReadOnlyField label="Age" value={formatAgeDisplay(selectedPatient.age, selectedPatient.ageUnit)} />
-          <ReadOnlyField label="Gender" value={selectedPatient.gender} />
-          <ReadOnlyField label="Date of birth" value={formatIsoToDdMmYyyy(selectedPatient.dateOfBirth)} />
-          {selectedPatient.aadharNumber && (
-            <ReadOnlyField label="Aadhar ID" value={selectedPatient.aadharNumber} />
-          )}
-          {selectedPatient.abhaId && (
-            <ReadOnlyField label="ABHA ID" value={selectedPatient.abhaId} />
-          )}
-          {selectedPatient.mlc && (
+        <div className="form-section">
+          <div className="section-title">
+            <div className="section-icon">
+              <Lock size={18} />
+            </div>
+            <div className="section-heading-row">
+              <div>
+                <h2>Existing patient details</h2>
+                <p>Read-only patient profile preserved from original registration.</p>
+              </div>
+              <span className="badge locked-badge">
+                <Lock size={12} /> Read-only
+              </span>
+            </div>
+          </div>
+
+          <div className="form-grid readonly-grid">
+            <ReadOnlyField label="Title" value={selectedPatient.title} />
+            <ReadOnlyField label="First name" value={selectedPatient.firstName} />
+            <ReadOnlyField label="Middle name" value={selectedPatient.middleName} />
+            <ReadOnlyField label="Last name" value={selectedPatient.lastName} />
+            <ReadOnlyField label="Age" value={formatAgeDisplay(selectedPatient.age, selectedPatient.ageUnit)} />
+            <ReadOnlyField label="Gender" value={selectedPatient.gender} />
+            <ReadOnlyField label="Date of birth" value={formatIsoToDdMmYyyy(selectedPatient.dateOfBirth)} />
+            {selectedPatient.aadharNumber && (
+              <ReadOnlyField label="Aadhar ID" value={selectedPatient.aadharNumber} />
+            )}
+            {selectedPatient.abhaId && (
+              <ReadOnlyField label="ABHA ID" value={selectedPatient.abhaId} />
+            )}
+            {selectedPatient.mlc && (
+              <ReadOnlyField
+                label="MLC"
+                value={selectedPatient.mlcNumber ? `Yes (${selectedPatient.mlcNumber})` : 'Yes'}
+              />
+            )}
+            <ReadOnlyField label={getGuardianLabel(selectedPatient.title)} value={selectedPatient.fatherName} />
+            <ReadOnlyField label="Mobile Number" value={selectedPatient.mobileNumber} />
+            <ReadOnlyField label="Religion" value={selectedPatient.religion} />
+            {selectedPatient.maritalStatus && (
+              <ReadOnlyField label="Marital Status" value={selectedPatient.maritalStatus} />
+            )}
             <ReadOnlyField
-              label="MLC"
-              value={selectedPatient.mlcNumber ? `Yes (${selectedPatient.mlcNumber})` : 'Yes'}
+              label="Original reg. date & time"
+              value={formatDateTime(selectedPatient.registrationDate, selectedPatient.createdAt)}
             />
-          )}
-          <ReadOnlyField label="Father/Husband/Guardian Name" value={selectedPatient.fatherName} />
-          <ReadOnlyField label="Mobile Number" value={selectedPatient.mobileNumber} />
-          <ReadOnlyField label="Religion" value={selectedPatient.religion} />
-          {selectedPatient.maritalStatus && (
-            <ReadOnlyField label="Marital Status" value={selectedPatient.maritalStatus} />
-          )}
-          <ReadOnlyField
-            label="Original reg. date & time"
-            value={formatDateTime(selectedPatient.registrationDate, selectedPatient.createdAt)}
-          />
-        </div>
-
-        <div className="section-title">
-          <div className="section-icon">
-            <Menu size={18} />
-          </div>
-          <div>
-            <h2>Existing contact & address</h2>
-            <p>Locked contact and residential details.</p>
           </div>
         </div>
 
-        <div className="form-grid readonly-grid">
-          <div className="field readonly-field wide">
-            <label>Address</label>
-            <textarea rows="2" value={selectedPatient.address || '—'} readOnly disabled />
+        <div className="form-section">
+          <div className="section-title">
+            <div className="section-icon">
+              <Menu size={18} />
+            </div>
+            <div>
+              <h2>Existing contact &amp; address</h2>
+              <p>Locked contact and residential details.</p>
+            </div>
           </div>
-          <ReadOnlyField label="Locality" value={selectedPatient.locality || selectedPatient.area} />
-          <ReadOnlyField label="Village" value={selectedPatient.village} />
-          <ReadOnlyField label="Mandal" value={selectedPatient.mandal} />
-          <ReadOnlyField label="District" value={selectedPatient.district || selectedPatient.city} />
-          <ReadOnlyField label="State" value={selectedPatient.state} />
-          <ReadOnlyField label="Country" value={selectedPatient.country} />
-          <ReadOnlyField label="Pin" value={selectedPatient.pin} />
-          <div className="field readonly-field wide">
-            <label>Remarks / patient background</label>
-            <textarea rows="2" value={selectedPatient.remarks || '—'} readOnly disabled />
+
+          <div className="form-grid readonly-grid">
+            <div className="field readonly-field wide">
+              <label>Address</label>
+              <textarea rows="2" value={selectedPatient.address || '—'} readOnly disabled />
+            </div>
+            <ReadOnlyField label="Locality" value={selectedPatient.locality || selectedPatient.area} />
+            <ReadOnlyField label="Village" value={selectedPatient.village} />
+            <ReadOnlyField label="Mandal" value={selectedPatient.mandal} />
+            <ReadOnlyField label="District" value={selectedPatient.district || selectedPatient.city} />
+            <ReadOnlyField label="State" value={selectedPatient.state} />
+            <ReadOnlyField label="Country" value={selectedPatient.country} />
+            <ReadOnlyField label="Pin" value={selectedPatient.pin} />
+            <div className="field readonly-field wide">
+              <label>Remarks / patient background</label>
+              <textarea rows="2" value={selectedPatient.remarks || '—'} readOnly disabled />
+            </div>
           </div>
         </div>
 
@@ -583,6 +622,7 @@ export default function OldRegistration({
           onFocusCapture={clearErrorOnInteract}
           onChangeCapture={clearErrorOnInteract}
         >
+          <div className="form-section">
           <div className="section-title">
             <div className="section-icon">
               <Activity size={18} />
@@ -615,7 +655,7 @@ export default function OldRegistration({
               </select>
             </div>
 
-            <div className="field">
+            <div className={`field ${errorField === 'specialization' ? 'has-error' : ''}`}>
               <label>
                 Specialization<b> *</b>
               </label>
@@ -642,7 +682,7 @@ export default function OldRegistration({
               </select>
             </div>
 
-            <div className="field">
+            <div className={`field ${errorField === 'doctor' ? 'has-error' : ''}`}>
               <label>
                 Doctor{(configuredDoctors.length > 0 || roster.hasDayRoster) && <b> *</b>}
               </label>
@@ -702,6 +742,7 @@ export default function OldRegistration({
               </select>
             </div>
           </div>
+          </div>
 
           <div className="sticky-form-actions" role="region" aria-label="Old registration actions">
             <div className="sticky-actions-meta">
@@ -747,24 +788,6 @@ export default function OldRegistration({
             </div>
           </div>
         </form>
-
-        {savedVisit && (
-          <div className="saved-ticket">
-            <div>
-              <b>New OP consultation registered</b>
-              <span>
-                UHID: {selectedPatient.pmrn} (unchanged) · New OPID: {savedVisit.opid}
-              </span>
-            </div>
-            <button
-              type="button"
-              className="btn outline"
-              onClick={() => printOpTicket(selectedPatient, savedVisit, setNotice)}
-            >
-              <Printer size={16} /> Print OP ticket
-            </button>
-          </div>
-        )}
       </div>
 
       <div className="card search-card">
