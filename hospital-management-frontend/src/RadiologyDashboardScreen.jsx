@@ -13,6 +13,7 @@ import {
 import { getRadiologyDashboard, getRadiologyOrders } from './api';
 import { useAuth } from './AuthContext';
 import DateInput from './DateInput';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage, getTodayIso, scrollElementIntoView } from './opUtils';
 
 export default function RadiologyDashboardScreen({ onOpenOrder }) {
@@ -126,6 +127,8 @@ export default function RadiologyDashboardScreen({ onOpenOrder }) {
     }
     return [];
   }, [activeKpi, ordersPool, orderScopeFilter, statFilter]);
+
+  const detailOrdersPag = usePagination(filteredDetailOrders, 10);
 
   const kpiMeta = {
     totalOrders: {
@@ -372,6 +375,7 @@ export default function RadiologyDashboardScreen({ onOpenOrder }) {
           ) : filteredDetailOrders.length === 0 ? (
             <div className="empty">No matching radiology orders found for this metric.</div>
           ) : (
+            <>
             <div className="table-wrap">
               <table>
                 <thead>
@@ -386,7 +390,7 @@ export default function RadiologyDashboardScreen({ onOpenOrder }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredDetailOrders.map(o => (
+                  {detailOrdersPag.pagedItems.map(o => (
                     <tr key={o.id}>
                       <td>
                         <b>{o.radOrderNo}</b>
@@ -427,6 +431,8 @@ export default function RadiologyDashboardScreen({ onOpenOrder }) {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...detailOrdersPag.paginationProps} />
+            </>
           )}
         </div>
       )}

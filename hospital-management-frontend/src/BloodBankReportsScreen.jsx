@@ -10,6 +10,7 @@ import {
   getBloodBankTransfusions
 } from './api';
 import { extractErrorMessage } from './opUtils';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { buildReportPdfDoc, printPdfDoc } from './pdfReportUtils';
 
 const REPORT_TYPES = [
@@ -31,6 +32,7 @@ export default function BloodBankReportsScreen() {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [rows, setRows] = useState([]);
+  const reportRowsPag = usePagination(rows, 10);
 
   const loadReport = async () => {
     setLoading(true);
@@ -282,7 +284,7 @@ export default function BloodBankReportsScreen() {
                   </td>
                 </tr>
               ) : (
-                shape.body.map((r, idx) => (
+                shape.body.slice((reportRowsPag.page - 1) * reportRowsPag.pageSize, reportRowsPag.page * reportRowsPag.pageSize).map((r, idx) => (
                   <tr key={idx}>
                     {r.map((cell, cidx) => (
                       <td key={cidx}>{cell}</td>
@@ -293,6 +295,7 @@ export default function BloodBankReportsScreen() {
             </tbody>
           </table>
         </div>
+        <PaginationBar {...reportRowsPag.paginationProps} />
       </div>
     </div>
   );

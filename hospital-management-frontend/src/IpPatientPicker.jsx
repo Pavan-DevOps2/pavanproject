@@ -9,7 +9,7 @@ export default function IpPatientPicker({
   showDepartmentFilter = true,
   department: controlledDept,
   onDepartmentChange,
-  placeholder = 'Enter min 3 characters (Name / IPID / Bed)...',
+  placeholder = 'Click to browse or search Name / IPID / Bed...',
   emptyText = 'No matching admitted patients.',
   visibleCount = 6,
   allowClear = true
@@ -88,6 +88,8 @@ export default function IpPatientPicker({
         <SuggestionSelectInput
           options={scopedPatients}
           value={queryText}
+          filterQuery={effectiveSearchValue}
+          minChars={0}
           onChange={val => {
             setQueryText(val);
             if (!val && selectedIpid && onSelect) {
@@ -101,10 +103,9 @@ export default function IpPatientPicker({
           clearOnSelect={false}
           visibleCount={visibleCount}
           getOptionKey={p => p.id || p.ipid}
-          getSearchText={p => {
-            const base = `${p.patientName || ''} ${p.ipid || ''} ${p.pmrn || ''} ${p.bedNumber || ''} ${p.wardName || ''} ${p.specialization || ''} ${p.doctor || ''} ${p.mobileNumber || ''}`;
-            return selectedLabel && queryText === selectedLabel ? `${selectedLabel} ${base}` : base;
-          }}
+          getSearchText={p =>
+            `${p.patientName || ''} ${p.ipid || ''} ${p.pmrn || ''} ${p.bedNumber || ''} ${p.wardName || ''} ${p.specialization || ''} ${p.doctor || ''} ${p.mobileNumber || ''}`
+          }
           renderPrimary={p => `${p.patientName} (${p.ipid})`}
           renderSecondary={p =>
             `${p.wardName || '-'} / Bed ${p.bedNumber || '-'} · ${p.specialization || '-'} · ${p.doctor || '-'}`

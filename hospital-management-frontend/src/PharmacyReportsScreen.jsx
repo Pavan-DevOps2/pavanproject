@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BarChart3, Download, Printer, Search } from 'lucide-react';
 import { fetchPharmacyReport } from './api';
 import DateInput from './DateInput';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { exportPharmacyBillPdf, exportTablePdf } from './pdfReportUtils';
 import { extractErrorMessage, formatMoney, getTodayIso } from './opUtils';
 
@@ -12,6 +13,13 @@ export default function PharmacyReportsScreen() {
   const [report, setReport] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const auditRows = [
+    ...(report?.lowStockMedicines || []).map(m => ({ kind: 'LOW_STOCK', item: m })),
+    ...(report?.expiringBatches || []).map(b => ({ kind: 'EXPIRING', item: b }))
+  ];
+  const auditPag = usePagination(auditRows, 10);
+  const salesPag = usePagination(report?.sales || [], 10);
 
   const load = async (f = fromDate, t = toDate) => {
     setBusy(true);
@@ -187,39 +195,39 @@ export default function PharmacyReportsScreen() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(report.lowStockMedicines || []).length === 0 && (report.expiringBatches || []).length === 0 ? (
+                  {auditRows.length === 0 ? (
                     <tr><td colSpan={4} className="empty">No low-stock or near-expiry alerts.</td></tr>
                   ) : (
-                    <>
-                      {(report.lowStockMedicines || []).map(m => (
-                        <tr key={`ls-${m.id}`}>
-                          <td><b>{m.name}</b><small>{m.itemCode}</small></td>
-                          <td>Min Level {m.reorderLevel}</td>
-                          <td>{m.totalAvailableQty} {m.unitName}</td>
+                    auditPag.pagedItems.map(row =>
+                      row.kind === 'LOW_STOCK' ? (
+                        <tr key={`ls-${row.item.id}`}>
+                          <td><b>{row.item.name}</b><small>{row.item.itemCode}</small></td>
+                          <td>Min Level {row.item.reorderLevel}</td>
+                          <td>{row.item.totalAvailableQty} {row.item.unitName}</td>
                           <td>
                             <span className="badge" style={{ background: '#fee2e2', color: '#b91c1c' }}>LOW STOCK</span>
                           </td>
                         </tr>
-                      ))}
-                      {(report.expiringBatches || []).map(b => (
-                        <tr key={`exp-${b.id}`}>
-                          <td><b>{b.medicineName}</b><small>{b.itemCode}</small></td>
-                          <td><b>{b.batchNo}</b> · Exp {b.expiryDate}</td>
-                          <td>{b.availableQty} {b.unitName}</td>
+                      ) : (
+                        <tr key={`exp-${row.item.id}`}>
+                          <td><b>{row.item.medicineName}</b><small>{row.item.itemCode}</small></td>
+                          <td><b>{row.item.batchNo}</b> · Exp {row.item.expiryDate}</td>
+                          <td>{row.item.availableQty} {row.item.unitName}</td>
                           <td>
-                            {b.expired ? (
+                            {row.item.expired ? (
                               <span className="badge" style={{ background: '#fee2e2', color: '#b91c1c' }}>EXPIRED</span>
                             ) : (
                               <span className="badge source-system">EXPIRING SOON</span>
                             )}
                           </td>
                         </tr>
-                      ))}
-                    </>
+                      )
+                    )
                   )}
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...auditPag.paginationProps} />
           </div>
 
           <div className="card search-card">
@@ -248,7 +256,7 @@ export default function PharmacyReportsScreen() {
                 <tbody>
                   {!report.sales || report.sales.length === 0 ? (
                     <tr><td colSpan={9} className="empty">No bills in selected date range.</td></tr>
-                  ) : report.sales.map(s => (
+                  ) : salesPag.pagedItems.map(s => (
                     <tr key={s.id}>
                       <td><b>{s.billNo}</b></td>
                       <td>{s.billDate}</td>
@@ -279,6 +287,7 @@ export default function PharmacyReportsScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...salesPag.paginationProps} />
           </div>
         </>
       )}

@@ -51,6 +51,8 @@ import LoginScreen from './LoginScreen';
 import OldRegistration from './OldRegistration';
 import Reports from './Reports';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
+import PaginationBar, { usePagination } from './PaginationBar';
+import { usePersistedTab } from './usePersistedTab';
 import { measureSuggestionListMaxHeight } from './SuggestionSelectInput';
 import {
   buildDoctorsMap,
@@ -117,13 +119,6 @@ const blank = {
   mlc: false,
   mlcNumber: ''
 };
-
-function getDefaultSpecialization(opDepartments = []) {
-  if (!opDepartments.length) return '';
-  return (
-    opDepartments.find(d => d.name === 'General Medicine')?.name || opDepartments[0].name
-  );
-}
 
 function Field({ label, required, children, wide = false, span2 = false, error = false }) {
   return (
@@ -414,10 +409,11 @@ function AppShell() {
   }, []);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
+  const searchResultsPag = usePagination(results, 10);
   const [totalPatients, setTotalPatients] = useState(0);
   const [oldVisits, setOldVisits] = useState(0);
   const [totalVisits, setTotalVisits] = useState(0);
-  const [tab, setTab] = useState('register');
+  const [tab, setTab] = usePersistedTab('hms_active_tab', 'register', Object.keys(pageMeta));
   const [oldPatient, setOldPatient] = useState(null);
 
   useEffect(() => {
@@ -465,7 +461,16 @@ function AppShell() {
           const nextSpec =
             prev.specialization && list.some(d => d.name === prev.specialization)
               ? prev.specialization
-              : getDefaultSpecialization(list);
+              : '';
+          if (!nextSpec) {
+            return {
+              ...prev,
+              specialization: '',
+              doctor: '',
+              unitName: '',
+              consultationFee: prev.feeType === 'Free' ? '0' : ''
+            };
+          }
           const roster = resolveDepartmentDayRoster({
             schedules: scheds,
             specialization: nextSpec,
@@ -573,6 +578,16 @@ function AppShell() {
   const availableUnits = roster.availableUnits;
 
   const applySpecialization = nextSpec => {
+    if (!nextSpec) {
+      setForm(f => ({
+        ...f,
+        specialization: '',
+        doctor: '',
+        unitName: '',
+        consultationFee: f.feeType === 'Free' ? '0' : ''
+      }));
+      return;
+    }
     const nextRoster = resolveDepartmentDayRoster({
       schedules: opDoctorSchedules,
       specialization: nextSpec,
@@ -663,20 +678,8 @@ function AppShell() {
   };
 
   const clear = () => {
-    const today = getTodayDayOfWeek();
-    const defaultSpec = getDefaultSpecialization(opDepartments);
-    const nextRoster = resolveDepartmentDayRoster({
-      schedules: opDoctorSchedules,
-      specialization: defaultSpec,
-      dayOfWeek: today,
-      departmentDoctors: doctorsMap[defaultSpec] || []
-    });
     setForm({
-      ...blank,
-      specialization: defaultSpec,
-      doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
-      unitName: nextRoster.autoUnit,
-      consultationFee: nextRoster.autoFee
+      ...blank
     });
     setAddressQuery('');
     setShowAddressSuggestions(false);
@@ -781,7 +784,12 @@ function AppShell() {
       return;
     }
     if (!form.specialization) {
-      showErrorNotice('No active OP specialization found in OP_department.', 'specialization');
+      showErrorNotice(
+        opDepartments.length === 0
+          ? 'No active OP specialization found in OP_department.'
+          : 'Specialization is required.',
+        'specialization'
+      );
       return;
     }
     if ((configuredDoctors.length > 0 || roster.hasDayRoster) && !(form.doctor || '').trim()) {
@@ -880,21 +888,8 @@ function AppShell() {
           setNotice(msg);
         });
       }
-      const today = getTodayDayOfWeek();
-      const defaultSpec = getDefaultSpecialization(opDepartments);
-      const nextRoster = resolveDepartmentDayRoster({
-        schedules: opDoctorSchedules,
-        specialization: defaultSpec,
-        dayOfWeek: today,
-        departmentDoctors: doctorsMap[defaultSpec] || [],
-        preferredFeeType: blank.feeType
-      });
       setForm({
-        ...blank,
-        specialization: defaultSpec,
-        doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
-        unitName: nextRoster.autoUnit,
-        consultationFee: nextRoster.autoFee
+        ...blank
       });
       setAddressQuery('');
       setShowAddressSuggestions(false);
@@ -1159,9 +1154,15 @@ function AppShell() {
             }
           }}
         >
-          {opts.map(o => (
-            <option key={o}>{o}</option>
-          ))}
+          {opts.map(o => {
+            const optValue = typeof o === 'object' ? o.value : o;
+            const optLabel = typeof o === 'object' ? o.label : o;
+            return (
+              <option key={optValue} value={optValue}>
+                {optLabel}
+              </option>
+            );
+          })}
         </select>
       ) : (
         <input name={name} value={form[name]} onChange={update} />
@@ -1629,14 +1630,14 @@ function AppShell() {
                 {control('fatherName', getGuardianLabel(form.title))}
                 {control('patientType', 'Patient type', patientTypes)}
                 {control('maritalStatus', 'Marital Status', [
-                  '',
+                  { value: '', label: '-- Select Marital Status --' },
                   'Single',
                   'Married',
                   'Widowed',
                   'Divorced'
                 ])}
                 {control('religion', 'Religion', [
-                  '',
+                  { value: '', label: '-- Select Religion --' },
                   'Hindu',
                   'Muslim',
                   'Christian',
@@ -1786,7 +1787,11 @@ function AppShell() {
                     value={form.specialization}
                     onChange={e => applySpecialization(e.target.value)}
                   >
-                    {opDepartments.length === 0 && <option value="">Loading specializations...</option>}
+                    <option value="">
+                      {opDepartments.length === 0
+                        ? 'Loading specializations...'
+                        : '-- Select Specialization --'}
+                    </option>
                     {opDepartments.map(dept => (
                       <option key={dept.id} value={dept.name}>
                         {dept.name}
@@ -1973,12 +1978,6 @@ function AppShell() {
                   </div>
                 </Field>
                 {control('locality', 'Locality')}
-                {control('village', 'Village')}
-                {control('mandal', 'Mandal')}
-                {control('district', 'District')}
-                {control('state', 'State')}
-                {control('country', 'Country')}
-                {control('pin', 'Pin')}
                 <Field label="Remarks / patient background" span2>
                   <textarea
                     name="remarks"
@@ -2286,7 +2285,7 @@ function AppShell() {
                       >
                         {['', 'Single', 'Married', 'Widowed', 'Divorced'].map(m => (
                           <option key={m} value={m}>
-                            {m || 'Select'}
+                            {m || '-- Select Marital Status --'}
                           </option>
                         ))}
                       </select>
@@ -2298,7 +2297,7 @@ function AppShell() {
                       >
                         {['', 'Hindu', 'Muslim', 'Christian', 'Other', 'Prefer not to say'].map(r => (
                           <option key={r} value={r}>
-                            {r || 'Select'}
+                            {r || '-- Select Religion --'}
                           </option>
                         ))}
                       </select>
@@ -2507,6 +2506,7 @@ function AppShell() {
               )}
 
               {results.length > 0 ? (
+                <>
                 <div className="table-wrap">
                   <table>
                     <thead>
@@ -2520,7 +2520,7 @@ function AppShell() {
                       </tr>
                     </thead>
                     <tbody>
-                      {results.map(p => {
+                      {searchResultsPag.pagedItems.map(p => {
                         const latest = getLatestConsultation(p);
                         const visits = p.consultations || [];
                         const isExpanded = expandedPatientId === p.id;
@@ -2641,6 +2641,8 @@ function AppShell() {
                     </tbody>
                   </table>
                 </div>
+                <PaginationBar {...searchResultsPag.paginationProps} />
+                </>
               ) : (
                 <div className="empty">No results yet. Enter a search term above.</div>
               )}

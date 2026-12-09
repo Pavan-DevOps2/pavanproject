@@ -22,6 +22,7 @@ import {
   searchPatients
 } from './api';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
+import PaginationBar, { usePagination } from './PaginationBar';
 import {
   buildDoctorsMap,
   caseTypes,
@@ -108,6 +109,8 @@ export default function OldRegistration({
   const [hasSearched, setHasSearched] = useState(false);
 
   const [selectedPatient, setSelectedPatient] = useState(null);
+  const resultsPag = usePagination(results, 10);
+  const visitsPag = usePagination(selectedPatient?.consultations || [], 10);
   const [consultationForm, setConsultationForm] = useState(() =>
     buildConsultationDefaults(null, propDepts, propSchedules, getTodayDayOfWeek())
   );
@@ -118,9 +121,16 @@ export default function OldRegistration({
   const oldFormRef = useRef(null);
   const oldSaveShortcutRef = useRef(null);
   const consultFormRef = useRef(null);
+  const specializationSelectRef = useRef(null);
 
   useEffect(() => {
-    if (selectedPatient?.id && consultFormRef.current) {
+    if (!selectedPatient?.id) return;
+    if (specializationSelectRef.current) {
+      scrollElementIntoView(specializationSelectRef.current, 'center');
+      requestAnimationFrame(() => {
+        specializationSelectRef.current?.focus({ preventScroll: true });
+      });
+    } else if (consultFormRef.current) {
       scrollElementIntoView(consultFormRef.current, 'start');
     }
   }, [selectedPatient?.id]);
@@ -170,6 +180,7 @@ export default function OldRegistration({
     }
     setSearching(true);
     setNotice('');
+    setSavedVisit(null);
     try {
       const { data } = await searchPatients(trimmed);
       setResults(data);
@@ -265,14 +276,27 @@ export default function OldRegistration({
         doctor: consultationForm.doctor || 'Dr. On Duty'
       };
       const { data } = await registerOldConsultation(selectedPatient.id, payload);
-      setSelectedPatient(data.patient);
-      setSavedVisit(data.consultation);
-      setConsultationForm(buildConsultationDefaults(data.patient, departments, schedules));
-      setNotice(
-        `New consultation saved. Existing UHID ${data.patient.pmrn} kept unchanged; new OPID ${data.consultation.opid} generated.`
-      );
+      const savedMessage = `New consultation saved. Existing UHID ${data.patient.pmrn} kept unchanged; new OPID ${data.consultation.opid} generated.`;
       if (andPrint) {
-        printOpTicket(data.patient, data.consultation, setNotice);
+        setSelectedPatient(null);
+        setQuery('');
+        setResults([]);
+        setHasSearched(false);
+        setSavedVisit(data.consultation);
+        setConsultationForm(buildConsultationDefaults(null, departments, schedules));
+        setNotice(savedMessage);
+        printOpTicket(data.patient, data.consultation, msg => {
+          setSavedVisit(null);
+          setNotice(msg);
+        });
+        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      } else {
+        setSelectedPatient(data.patient);
+        setSavedVisit(data.consultation);
+        setConsultationForm(buildConsultationDefaults(data.patient, departments, schedules));
+        setNotice(savedMessage);
       }
       if (onConsultationCreated) onConsultationCreated(data);
     } catch (err) {
@@ -349,9 +373,17 @@ export default function OldRegistration({
         </div>
 
         {notice && (
-          <div className="notice">
+          <div className={`notice ${savedVisit ? 'success' : ''}`}>
             <span>{notice}</span>
-            <button type="button" className="notice-close" onClick={() => setNotice('')} aria-label="Dismiss message">
+            <button
+              type="button"
+              className="notice-close"
+              onClick={() => {
+                setNotice('');
+                setSavedVisit(null);
+              }}
+              aria-label="Dismiss message"
+            >
               ×
             </button>
           </div>
@@ -383,6 +415,7 @@ export default function OldRegistration({
         </form>
 
         {results.length > 0 ? (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -396,7 +429,7 @@ export default function OldRegistration({
                 </tr>
               </thead>
               <tbody>
-                {results.map(p => {
+                {resultsPag.pagedItems.map(p => {
                   const latest = getLatestConsultation(p);
                   const visitCount = p.consultations?.length || 1;
                   return (
@@ -434,6 +467,8 @@ export default function OldRegistration({
               </tbody>
             </table>
           </div>
+          <PaginationBar {...resultsPag.paginationProps} />
+          </>
         ) : (
           <div className="empty">
             {hasSearched
@@ -552,65 +587,29 @@ export default function OldRegistration({
             </div>
           </div>
 
-          <div className="form-grid readonly-grid">
-            <ReadOnlyField label="Title" value={selectedPatient.title} />
-            <ReadOnlyField label="First name" value={selectedPatient.firstName} />
-            <ReadOnlyField label="Middle name" value={selectedPatient.middleName} />
-            <ReadOnlyField label="Last name" value={selectedPatient.lastName} />
-            <ReadOnlyField label="Age" value={formatAgeDisplay(selectedPatient.age, selectedPatient.ageUnit)} />
-            <ReadOnlyField label="Gender" value={selectedPatient.gender} />
-            <ReadOnlyField label="Date of birth" value={formatIsoToDdMmYyyy(selectedPatient.dateOfBirth)} />
-            {selectedPatient.aadharNumber && (
-              <ReadOnlyField label="Aadhar ID" value={selectedPatient.aadharNumber} />
-            )}
-            {selectedPatient.abhaId && (
-              <ReadOnlyField label="ABHA ID" value={selectedPatient.abhaId} />
-            )}
-            {selectedPatient.mlc && (
-              <ReadOnlyField
-                label="MLC"
-                value={selectedPatient.mlcNumber ? `Yes (${selectedPatient.mlcNumber})` : 'Yes'}
-              />
-            )}
-            <ReadOnlyField label={getGuardianLabel(selectedPatient.title)} value={selectedPatient.fatherName} />
-            <ReadOnlyField label="Mobile Number" value={selectedPatient.mobileNumber} />
-            <ReadOnlyField label="Religion" value={selectedPatient.religion} />
-            {selectedPatient.maritalStatus && (
+          <div className="readonly-grid">
+            <div className="personal-first-row">
+              <ReadOnlyField label="Title" value={selectedPatient.title} />
+              <ReadOnlyField label="First name" value={selectedPatient.firstName} />
+              <ReadOnlyField label="Last name" value={selectedPatient.lastName} />
+              <ReadOnlyField label="Date of birth" value={formatIsoToDdMmYyyy(selectedPatient.dateOfBirth)} />
+              <ReadOnlyField label="Age" value={formatAgeDisplay(selectedPatient.age, selectedPatient.ageUnit)} />
+              <ReadOnlyField label="Gender" value={selectedPatient.gender} />
+            </div>
+            <div className="four-col-grid consult-first-row">
+              <ReadOnlyField label={getGuardianLabel(selectedPatient.title)} value={selectedPatient.fatherName} />
+              <ReadOnlyField label="Patient type" value={selectedPatient.patientType} />
               <ReadOnlyField label="Marital Status" value={selectedPatient.maritalStatus} />
-            )}
-            <ReadOnlyField
-              label="Original reg. date & time"
-              value={formatDateTime(selectedPatient.registrationDate, selectedPatient.createdAt)}
-            />
-          </div>
-        </div>
-
-        <div className="form-section">
-          <div className="section-title">
-            <div className="section-icon">
-              <Menu size={18} />
+              <ReadOnlyField label="Religion" value={selectedPatient.religion} />
             </div>
-            <div>
-              <h2>Existing contact &amp; address</h2>
-              <p>Locked contact and residential details.</p>
-            </div>
-          </div>
-
-          <div className="form-grid readonly-grid">
-            <div className="field readonly-field wide">
-              <label>Address</label>
-              <textarea rows="2" value={selectedPatient.address || '—'} readOnly disabled />
-            </div>
-            <ReadOnlyField label="Locality" value={selectedPatient.locality || selectedPatient.area} />
-            <ReadOnlyField label="Village" value={selectedPatient.village} />
-            <ReadOnlyField label="Mandal" value={selectedPatient.mandal} />
-            <ReadOnlyField label="District" value={selectedPatient.district || selectedPatient.city} />
-            <ReadOnlyField label="State" value={selectedPatient.state} />
-            <ReadOnlyField label="Country" value={selectedPatient.country} />
-            <ReadOnlyField label="Pin" value={selectedPatient.pin} />
-            <div className="field readonly-field wide">
-              <label>Remarks / patient background</label>
-              <textarea rows="2" value={selectedPatient.remarks || '—'} readOnly disabled />
+            <div className="four-col-grid" style={{ marginBottom: 0 }}>
+              <ReadOnlyField label="Mobile Number" value={selectedPatient.mobileNumber} />
+              <ReadOnlyField label="Aadhar ID" value={selectedPatient.aadharNumber} />
+              <ReadOnlyField label="ABHA ID" value={selectedPatient.abhaId} />
+              <ReadOnlyField
+                label="Original reg. date & time"
+                value={formatDateTime(selectedPatient.registrationDate, selectedPatient.createdAt)}
+              />
             </div>
           </div>
         </div>
@@ -660,6 +659,7 @@ export default function OldRegistration({
                 Specialization<b> *</b>
               </label>
               <select
+                ref={specializationSelectRef}
                 name="specialization"
                 value={consultationForm.specialization}
                 onChange={handleChange}
@@ -744,6 +744,36 @@ export default function OldRegistration({
           </div>
           </div>
 
+          <div className="form-section">
+            <div className="section-title">
+              <div className="section-icon">
+                <Menu size={18} />
+              </div>
+              <div>
+                <h2>Existing contact &amp; address</h2>
+                <p>Locked contact and residential details.</p>
+              </div>
+            </div>
+
+            <div className="form-grid readonly-grid">
+              <div className="field readonly-field wide">
+                <label>Address</label>
+                <textarea rows="2" value={selectedPatient.address || '—'} readOnly disabled />
+              </div>
+              <ReadOnlyField label="Locality" value={selectedPatient.locality || selectedPatient.area} />
+              <ReadOnlyField label="Village" value={selectedPatient.village} />
+              <ReadOnlyField label="Mandal" value={selectedPatient.mandal} />
+              <ReadOnlyField label="District" value={selectedPatient.district || selectedPatient.city} />
+              <ReadOnlyField label="State" value={selectedPatient.state} />
+              <ReadOnlyField label="Country" value={selectedPatient.country} />
+              <ReadOnlyField label="Pin" value={selectedPatient.pin} />
+              <div className="field readonly-field wide">
+                <label>Remarks / patient background</label>
+                <textarea rows="2" value={selectedPatient.remarks || '—'} readOnly disabled />
+              </div>
+            </div>
+          </div>
+
           <div className="sticky-form-actions" role="region" aria-label="Old registration actions">
             <div className="sticky-actions-meta">
               <span>
@@ -802,6 +832,7 @@ export default function OldRegistration({
         </div>
 
         {visits.length > 0 ? (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -817,14 +848,16 @@ export default function OldRegistration({
                 </tr>
               </thead>
               <tbody>
-                {visits.map((v, idx) => (
+                {visitsPag.pagedItems.map((v, idx) => (
                   <tr
                     key={v.id || v.opid}
                     className={savedVisit && savedVisit.opid === v.opid ? 'highlight-row' : ''}
                   >
                     <td>
                       <b>{v.opid}</b>
-                      {idx === 0 && <small className="latest-tag">Latest visit</small>}
+                      {(visitsPag.page - 1) * visitsPag.pageSize + idx === 0 && (
+                        <small className="latest-tag">Latest visit</small>
+                      )}
                     </td>
                     <td>
                       <span className="inline-date">
@@ -854,6 +887,8 @@ export default function OldRegistration({
               </tbody>
             </table>
           </div>
+          <PaginationBar {...visitsPag.paginationProps} />
+          </>
         ) : (
           <div className="empty">No previous OP visits recorded.</div>
         )}

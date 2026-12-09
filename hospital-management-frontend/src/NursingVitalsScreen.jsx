@@ -3,6 +3,7 @@ import { Activity, PlusCircle } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { getNursingVitals, recordNursingVitals, searchIpAdmissions } from './api';
 import IpPatientPicker from './IpPatientPicker';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage } from './opUtils';
 
 const SHIFTS = ['MORNING', 'EVENING', 'NIGHT'];
@@ -15,6 +16,7 @@ export default function NursingVitalsScreen({ wardName, preselectedIpid = '' }) 
   const [filterIpid, setFilterIpid] = useState(preselectedIpid || '');
   const [alertFilter, setAlertFilter] = useState('ALL');
   const [vitals, setVitals] = useState([]);
+  const vitalsPag = usePagination(vitals, 10);
   const [notice, setNotice] = useState('');
   const [isError, setIsError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -305,7 +307,7 @@ export default function NursingVitalsScreen({ wardName, preselectedIpid = '' }) 
                 patients={admitted}
                 selectedIpid={filterIpid}
                 onSelect={p => setFilterIpid(p ? p.ipid : '')}
-                placeholder="Enter min 3 characters to filter flowsheet by Name, IPID, or Bed..."
+                placeholder="Click to browse or filter flowsheet by Name, IPID, or Bed..."
               />
             </div>
           </div>
@@ -332,7 +334,7 @@ export default function NursingVitalsScreen({ wardName, preselectedIpid = '' }) 
                   </td>
                 </tr>
               ) : (
-                vitals.map(v => (
+                vitalsPag.pagedItems.map(v => (
                   <tr key={v.id}>
                     <td>
                       <b>{new Date(v.recordedAt).toLocaleString('en-IN')}</b>
@@ -373,6 +375,7 @@ export default function NursingVitalsScreen({ wardName, preselectedIpid = '' }) 
             </tbody>
           </table>
         </div>
+        <PaginationBar {...vitalsPag.paginationProps} />
       </div>
     </div>
   );

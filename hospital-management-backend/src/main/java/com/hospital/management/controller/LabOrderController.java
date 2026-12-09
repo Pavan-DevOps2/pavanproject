@@ -1,8 +1,10 @@
 package com.hospital.management.controller;
 
+import com.hospital.management.dto.LabCriticalNotifyRequest;
 import com.hospital.management.dto.LabOrderCreateRequest;
 import com.hospital.management.dto.LabOrderResponse;
 import com.hospital.management.dto.LabPageResponse;
+import com.hospital.management.dto.LabRejectSampleRequest;
 import com.hospital.management.dto.LabResultEntryRequest;
 import com.hospital.management.dto.LabVerifyTestRequest;
 import com.hospital.management.service.LabOrderService;
@@ -69,5 +71,23 @@ public class LabOrderController {
         @Valid @RequestBody LabVerifyTestRequest request
     ) {
         return service.verifyTest(orderTestId, request);
+    }
+
+    @PostMapping("/tests/{orderTestId}/reject")
+    @PreAuthorize("hasAnyAuthority('LAB_WORKBENCH', 'LAB_VERIFY')")
+    public LabOrderResponse rejectSample(
+        @PathVariable Long orderTestId,
+        @Valid @RequestBody LabRejectSampleRequest request
+    ) {
+        return service.rejectSample(orderTestId, request);
+    }
+
+    @PostMapping("/tests/{orderTestId}/critical-notify")
+    @PreAuthorize("hasAnyAuthority('LAB_WORKBENCH', 'LAB_VERIFY')")
+    public LabOrderResponse recordCriticalNotification(
+        @PathVariable Long orderTestId,
+        @Valid @RequestBody LabCriticalNotifyRequest request
+    ) {
+        return service.recordCriticalNotification(orderTestId, request);
     }
 }

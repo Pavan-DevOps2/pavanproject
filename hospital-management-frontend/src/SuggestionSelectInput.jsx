@@ -36,6 +36,7 @@ export default function SuggestionSelectInput({
   loading = false,
   loadingText = 'Searching...',
   clearOnSelect = true,
+  filterQuery,
   onUserChange
 }) {
   const fallbackMaxHeight = getSuggestionListFallbackMaxHeight(visibleCount);
@@ -44,12 +45,14 @@ export default function SuggestionSelectInput({
   const [listMaxHeight, setListMaxHeight] = useState(fallbackMaxHeight);
   const listRef = useRef(null);
 
-  const trimmedQuery = (value || '').trim().toLowerCase();
+  const rawFilterQuery = filterQuery !== undefined ? filterQuery : value;
+  const trimmedQuery = (rawFilterQuery || '').trim().toLowerCase();
   const hasMinQuery = trimmedQuery.length >= minChars;
 
   const filtered = useMemo(() => {
     if (!hasMinQuery) return [];
     if (!filterLocally) return options;
+    if (!trimmedQuery) return options;
     return options.filter(item => getSearchText(item).toLowerCase().includes(trimmedQuery));
   }, [options, trimmedQuery, hasMinQuery, filterLocally, getSearchText]);
 
@@ -62,7 +65,7 @@ export default function SuggestionSelectInput({
     }
     listRef.current.scrollTop = 0;
     setListMaxHeight(measureSuggestionListMaxHeight(listRef.current, visible.length, visibleCount));
-  }, [showSuggestions, hasMinQuery, visible.length, trimmedQuery, visibleCount, fallbackMaxHeight]);
+  }, [showSuggestions, hasMinQuery, visible.length, trimmedQuery, options, visibleCount, fallbackMaxHeight]);
 
   useEffect(() => {
     if (!showSuggestions || !hasMinQuery || !listRef.current) return;
@@ -94,6 +97,12 @@ export default function SuggestionSelectInput({
         onFocus={() => {
           setActiveIndex(0);
           setShowSuggestions(true);
+        }}
+        onClick={() => {
+          if (!showSuggestions) {
+            setActiveIndex(0);
+            setShowSuggestions(true);
+          }
         }}
         onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
         onChange={e => {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Activity, ClipboardCheck, ClipboardList, Droplets, HeartHandshake, LayoutDashboard, Pill } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { usePersistedTab } from './usePersistedTab';
 import { getIpBedStatus } from './api';
 import MedicationMarScreen from './MedicationMarScreen';
 import NurseDashboardScreen from './NurseDashboardScreen';
@@ -46,7 +47,11 @@ export default function NursingModule() {
     return '';
   };
 
-  const [tab, setTab] = useState(firstAllowed);
+  const [tab, setTab] = usePersistedTab(
+    'hms_nursing_tab',
+    firstAllowed,
+    ['dashboard', 'tasks', 'mar', 'vitals', 'blood-request', 'transfusion', 'handover']
+  );
   const [wardName, setWardName] = useState('');
   const [wards, setWards] = useState([]);
   const [selectedIpid, setSelectedIpid] = useState('');

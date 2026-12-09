@@ -166,6 +166,108 @@ public class RadiologyOrderService {
     }
 
     @Transactional
+    public synchronized OrderResponse createAutoVerifiedFreeOrder(
+        String encounterType,
+        Patient patient,
+        OpConsultation consultation,
+        IpAdmission admission,
+        String orderingDoctor,
+        String billRefNo,
+        String clinicalIndication,
+        String performedBy,
+        String reportedBy,
+        String verifiedBy,
+        List<Long> studyIds,
+        LocalDateTime entryDateTime
+    ) {
+        String encounter = encounterType == null ? "OP" : encounterType.trim().toUpperCase(Locale.ROOT);
+        if (!VALID_ENCOUNTERS.contains(encounter)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Encounter type must be OP or IP");
+        }
+        if (studyIds == null || studyIds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one radiology study");
+        }
+
+        LocalDateTime now = entryDateTime != null ? entryDateTime : LocalDateTime.now();
+        LocalDate date = now.toLocalDate();
+
+        RadiologyOrder order = new RadiologyOrder();
+        order.setRadOrderNo(nextOrderNo(date));
+        order.setAccessionNo(nextAccessionNo(date));
+        order.setEncounterType(encounter);
+        order.setPatient(patient);
+        order.setPmrn(patient.getPmrn());
+        order.setConsultation(consultation);
+        order.setOpid(consultation != null ? consultation.getOpid() : (admission != null ? admission.getOpid() : patient.getOpid()));
+        order.setIpAdmission(admission);
+        order.setIpid(admission != null ? admission.getIpid() : null);
+        order.setWardName(admission != null ? admission.getWardName() : null);
+        order.setBedNumber(admission != null ? admission.getBedNumber() : null);
+        order.setOrderingDoctor(trimToNull(orderingDoctor) != null
+            ? orderingDoctor.trim()
+            : (admission != null ? admission.getDoctor() : (consultation != null ? consultation.getDoctor() : patient.getDoctor())));
+        order.setOrderDateTime(now);
+        order.setCreatedAt(now);
+        order.setPriority("ROUTINE");
+        order.setBillingStatus("FREE");
+        order.setBillRefNo(trimToNull(billRefNo));
+        order.setClinicalIndication(trimToNull(clinicalIndication) != null ? clinicalIndication.trim() : "Clinical evaluation");
+        order.setNotes("Auto-Processed Free Radiology Order");
+        order.setStatus("VERIFIED");
+
+        RadiologyOrder savedOrder = orderRepository.save(order);
+
+        String effPerformed = trimToNull(performedBy) != null ? performedBy.trim() : "Radiology Technician";
+        String effReported = trimToNull(reportedBy) != null ? reportedBy.trim() : "Consultant Radiologist";
+        String effVerified = trimToNull(verifiedBy) != null ? verifiedBy.trim() : effReported;
+
+        List<RadiologyOrderItem> savedItems = new ArrayList<>();
+        for (Long studyId : studyIds.stream().filter(Objects::nonNull).distinct().toList()) {
+            RadiologyStudy study = studyRepository.findDetailedById(studyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Radiology study not found: " + studyId));
+            RadiologyModality mod = study.getModality();
+            String modType = mod != null ? mod.getModalityType() : "XRAY";
+
+            RadiologyOrderItem item = new RadiologyOrderItem();
+            item.setRadOrder(savedOrder);
+            item.setStudy(study);
+            item.setStudyCode(study.getStudyCode());
+            item.setStudyName(study.getStudyName());
+            item.setModalityType(modType);
+            item.setModalityName(mod != null ? mod.getModalityName() : "Radiology");
+            item.setTatHours(study.getTatHours() != null ? study.getTatHours() : 4);
+            item.setModalityRoom(mod != null ? mod.getRoomLocation() : null);
+            item.setScheduledAt(now);
+            item.setPerformedBy(effPerformed);
+            item.setScanCompletedAt(now);
+            item.setFilmsOrMediaCount(1);
+            item.setTechnique(defaultTechniqueForModality(modType, study.getStudyName()));
+            item.setFindings("Normal anatomical appearance and tissue architecture observed. No focal lesion, effusion, or acute abnormality identified.");
+            item.setImpression("Normal " + study.getStudyName() + " study. Correlate clinically.");
+            item.setReportedBy(effReported);
+            item.setReportedAt(now);
+            item.setVerifiedBy(effVerified);
+            item.setVerifiedAt(now);
+            item.setCreatedAt(now);
+            item.setItemStatus("VERIFIED");
+            savedItems.add(itemRepository.save(item));
+        }
+
+        return OrderResponse.from(savedOrder, savedItems);
+    }
+
+    private String defaultTechniqueForModality(String modalityType, String studyName) {
+        String mod = modalityType == null ? "" : modalityType.toUpperCase(Locale.ROOT);
+        return switch (mod) {
+            case "CT" -> "Standard non-contrast axial helical CT acquisition with multiplanar reconstructions for " + studyName + ".";
+            case "MRI" -> "Multiplanar, multisequence MRI protocol acquired for " + studyName + ".";
+            case "USG", "ULTRASOUND" -> "Real-time B-mode grey-scale and Doppler ultrasonography for " + studyName + ".";
+            case "ECG", "ECHO" -> "Standard 12-lead / transthoracic cardiac evaluation for " + studyName + ".";
+            default -> "Standard diagnostic radiographic projection(s) acquired for " + studyName + ".";
+        };
+    }
+
+    @Transactional
     public void markOrderBilledByRef(String existingRefNo, String newBillRefNo) {
         if (existingRefNo == null || existingRefNo.isBlank()) return;
         orderRepository.findFirstByBillRefNoIgnoreCase(existingRefNo.trim()).ifPresent(o -> {

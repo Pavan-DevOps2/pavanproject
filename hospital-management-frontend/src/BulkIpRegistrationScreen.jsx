@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { generateBulkIpAdmissions, getBulkIpSummary } from './api';
 import SpecializationSelector, { usePersistedSpecializations } from './SpecializationSelector';
+import PaginationBar, { usePagination } from './PaginationBar';
 import {
   extractErrorMessage,
   formatDateTimePayload,
@@ -30,6 +31,7 @@ export default function BulkIpRegistrationScreen() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [result, setResult] = useState(null);
+  const admittedPag = usePagination(result?.admittedPatients || [], 10);
 
   const selectedAdmitDate = admitDateTime ? admitDateTime.slice(0, 10) : '';
 
@@ -361,7 +363,7 @@ export default function BulkIpRegistrationScreen() {
                 </tr>
               </thead>
               <tbody>
-                {(result.admittedPatients || []).map(a => (
+                {admittedPag.pagedItems.map(a => (
                   <tr key={a.id || a.ipid}>
                     <td>
                       <b>{a.ipid}</b>
@@ -403,6 +405,7 @@ export default function BulkIpRegistrationScreen() {
               </tbody>
             </table>
           </div>
+          <PaginationBar {...admittedPag.paginationProps} />
         </div>
       )}
     </div>

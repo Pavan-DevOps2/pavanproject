@@ -105,6 +105,17 @@ public class IpAdmission {
     @Column(length = 16)
     private String dataSource;
 
+    private Long modelCaseSheetId;
+
+    @Column(length = 500)
+    private String provisionalDiagnosis;
+
+    private Integer plannedStayDays;
+
+    private LocalDateTime expectedDischargeAt;
+
+    private Integer lastCaseDayApplied;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
@@ -246,6 +257,21 @@ public class IpAdmission {
 
     public String getDataSource() { return dataSource; }
     public void setDataSource(String dataSource) { this.dataSource = dataSource; }
+
+    public Long getModelCaseSheetId() { return modelCaseSheetId; }
+    public void setModelCaseSheetId(Long modelCaseSheetId) { this.modelCaseSheetId = modelCaseSheetId; }
+
+    public String getProvisionalDiagnosis() { return provisionalDiagnosis; }
+    public void setProvisionalDiagnosis(String provisionalDiagnosis) { this.provisionalDiagnosis = provisionalDiagnosis; }
+
+    public Integer getPlannedStayDays() { return plannedStayDays; }
+    public void setPlannedStayDays(Integer plannedStayDays) { this.plannedStayDays = plannedStayDays; }
+
+    public LocalDateTime getExpectedDischargeAt() { return expectedDischargeAt; }
+    public void setExpectedDischargeAt(LocalDateTime expectedDischargeAt) { this.expectedDischargeAt = expectedDischargeAt; }
+
+    public Integer getLastCaseDayApplied() { return lastCaseDayApplied; }
+    public void setLastCaseDayApplied(Integer lastCaseDayApplied) { this.lastCaseDayApplied = lastCaseDayApplied; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

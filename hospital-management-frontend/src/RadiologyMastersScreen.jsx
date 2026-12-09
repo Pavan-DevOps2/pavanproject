@@ -16,6 +16,7 @@ import {
   updateRadiologyTemplate
 } from './api';
 import { extractErrorMessage, formatMoney } from './opUtils';
+import PaginationBar, { usePagination } from './PaginationBar';
 
 const MODALITY_TYPES = ['XRAY', 'USG', 'CT', 'MRI', 'ECG', 'ECHO', 'MAMMO', 'FLUORO'];
 
@@ -27,6 +28,9 @@ export default function RadiologyMastersScreen() {
   const [modalities, setModalities] = useState([]);
   const [studies, setStudies] = useState([]);
   const [templates, setTemplates] = useState([]);
+  const modalitiesPag = usePagination(modalities, 10);
+  const studiesPag = usePagination(studies, 10);
+  const templatesPag = usePagination(templates, 10);
 
   const [editModId, setEditModId] = useState(null);
   const [modForm, setModForm] = useState({
@@ -264,7 +268,7 @@ export default function RadiologyMastersScreen() {
                   </tr>
                 </thead>
                 <tbody>
-                  {modalities.map(m => (
+                  {modalitiesPag.pagedItems.map(m => (
                     <tr key={m.id}>
                       <td><b>{m.modalityCode}</b></td>
                       <td>{m.modalityName}</td>
@@ -294,6 +298,7 @@ export default function RadiologyMastersScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...modalitiesPag.paginationProps} />
           </div>
         </>
       )}
@@ -404,7 +409,7 @@ export default function RadiologyMastersScreen() {
                   </tr>
                 </thead>
                 <tbody>
-                  {studies.map(s => (
+                  {studiesPag.pagedItems.map(s => (
                     <tr key={s.id}>
                       <td><b>{s.studyCode}</b></td>
                       <td>
@@ -448,6 +453,7 @@ export default function RadiologyMastersScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...studiesPag.paginationProps} />
           </div>
         </>
       )}
@@ -523,7 +529,7 @@ export default function RadiologyMastersScreen() {
                   </tr>
                 </thead>
                 <tbody>
-                  {templates.map(t => (
+                  {templatesPag.pagedItems.map(t => (
                     <tr key={t.id}>
                       <td><b>{t.templateCode}</b></td>
                       <td>{t.templateName}</td>
@@ -554,6 +560,7 @@ export default function RadiologyMastersScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...templatesPag.paginationProps} />
           </div>
         </>
       )}

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Building2, Layers, MapPin, ShieldCheck } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { usePersistedTab } from './usePersistedTab';
 import AddressManager from './AddressManager';
 import IpManagementScreen from './IpManagementScreen';
 import OpDepartmentManager from './OpDepartmentManager';
@@ -11,11 +12,19 @@ export default function AdminModule({ onOpDepartmentsChanged, onAddressesChanged
   const canMasters = hasPermission('ADMIN_MASTER');
   const canUsers = hasPermission('ADMIN_USERS');
 
-  const [adminTab, setAdminTab] = useState(() => (canMasters ? 'specialization' : 'users'));
+  const [adminTab, setAdminTab] = usePersistedTab(
+    'hms_admin_tab',
+    () => (canMasters ? 'specialization' : 'users'),
+    ['specialization', 'ipManagement', 'address', 'users']
+  );
 
   useEffect(() => {
-    if (!canMasters && canUsers) setAdminTab('users');
-  }, [canMasters, canUsers]);
+    if (!canMasters && canUsers && adminTab !== 'users') {
+      setAdminTab('users');
+    } else if (!canUsers && canMasters && adminTab === 'users') {
+      setAdminTab('specialization');
+    }
+  }, [canMasters, canUsers, adminTab, setAdminTab]);
 
   return (
     <div>

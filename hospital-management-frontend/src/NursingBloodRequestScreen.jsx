@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ClipboardList, RefreshCw } from 'lucide-react';
 import IpPatientPicker from './IpPatientPicker';
+import PaginationBar, { usePagination } from './PaginationBar';
 import {
   createBloodBankRequest,
   getBloodBankRequests,
@@ -54,6 +55,7 @@ export default function NursingBloodRequestScreen({
   const [notice, setNotice] = useState({ type: '', text: '' });
   const [reqForm, setReqForm] = useState(EMPTY_REQUEST);
   const [savingReq, setSavingReq] = useState(false);
+  const requestsPag = usePagination(requests, 10);
 
   const loadAll = async () => {
     setLoading(true);
@@ -350,7 +352,7 @@ export default function NursingBloodRequestScreen({
                   </td>
                 </tr>
               ) : (
-                requests.map(r => (
+                requestsPag.pagedItems.map(r => (
                   <tr key={r.id}>
                     <td><strong>{r.requestCode}</strong></td>
                     <td>
@@ -390,6 +392,7 @@ export default function NursingBloodRequestScreen({
             </tbody>
           </table>
         </div>
+        <PaginationBar {...requestsPag.paginationProps} />
       </div>
     </div>
   );

@@ -21,6 +21,7 @@ import {
 } from './api';
 import { useAuth } from './AuthContext';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
+import PaginationBar, { usePagination } from './PaginationBar';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportBillingReceiptPdf } from './pdfReportUtils';
 import { extractErrorMessage, formatMoney, scrollElementIntoView } from './opUtils';
@@ -68,6 +69,9 @@ export default function IpBillingScreen() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+  const admissionsPag = usePagination(admissions, 10);
+  const chargesPag = usePagination(ledger?.charges || [], 10);
+  const finalBillsPag = usePagination(ledger?.finalBills || [], 10);
 
   const loadAdmissions = async (q = query) => {
     try {
@@ -321,7 +325,7 @@ export default function IpBillingScreen() {
               </tr>
             </thead>
             <tbody>
-              {admissions.slice(0, 8).map(a => (
+              {admissionsPag.pagedItems.map(a => (
                 <tr key={a.id} className={ledger?.ipAdmissionId === a.id ? 'highlight-row' : ''}>
                   <td>
                     <b>{a.ipid}</b>
@@ -351,6 +355,7 @@ export default function IpBillingScreen() {
             </tbody>
           </table>
         </div>
+        <PaginationBar {...admissionsPag.paginationProps} />
       </div>
 
       {ledger && (
@@ -530,6 +535,7 @@ export default function IpBillingScreen() {
           <div className="card search-card">
             <h3>Charges Ledger ({ledger.charges?.length || 0})</h3>
             {ledger.charges?.length > 0 ? (
+              <>
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -544,7 +550,7 @@ export default function IpBillingScreen() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ledger.charges.map(c => (
+                    {chargesPag.pagedItems.map(c => (
                       <tr key={c.id}>
                         <td>{c.chargeDate?.replace('T', ' ').slice(0, 16)}</td>
                         <td>
@@ -583,6 +589,8 @@ export default function IpBillingScreen() {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...chargesPag.paginationProps} />
+              </>
             ) : (
               <div className="empty">No charges posted yet.</div>
             )}
@@ -629,6 +637,7 @@ export default function IpBillingScreen() {
             </form>
 
             {ledger.finalBills?.length > 0 && (
+              <>
               <div className="table-wrap" style={{ marginTop: 18 }}>
                 <table>
                   <thead>
@@ -642,7 +651,7 @@ export default function IpBillingScreen() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ledger.finalBills.map(b => (
+                    {finalBillsPag.pagedItems.map(b => (
                       <tr key={b.id}>
                         <td><b>{b.billNo}</b></td>
                         <td>{b.billDate}</td>
@@ -666,6 +675,8 @@ export default function IpBillingScreen() {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...finalBillsPag.paginationProps} />
+              </>
             )}
           </div>
         </div>

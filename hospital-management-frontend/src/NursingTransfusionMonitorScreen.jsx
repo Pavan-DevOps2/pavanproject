@@ -6,6 +6,7 @@ import {
   saveBloodBankTransfusion
 } from './api';
 import { extractErrorMessage, formatDateTimePayload, getCurrentDateTimeLocal } from './opUtils';
+import PaginationBar, { usePagination } from './PaginationBar';
 
 const EMPTY_TRANSFUSION = {
   issueId: '',
@@ -41,6 +42,7 @@ export default function NursingTransfusionMonitorScreen({ canEdit = false }) {
   const [notice, setNotice] = useState({ type: '', text: '' });
   const [tfForm, setTfForm] = useState(EMPTY_TRANSFUSION);
   const [savingTf, setSavingTf] = useState(false);
+  const transfusionsPag = usePagination(transfusions, 10);
 
   const loadAll = async () => {
     setLoading(true);
@@ -480,7 +482,7 @@ export default function NursingTransfusionMonitorScreen({ canEdit = false }) {
                   </td>
                 </tr>
               ) : (
-                transfusions.map(t => (
+                transfusionsPag.pagedItems.map(t => (
                   <tr key={t.id}>
                     <td><strong>{t.transfusionCode}</strong></td>
                     <td>{t.issueCode} · {t.componentBagNumber}</td>
@@ -505,6 +507,7 @@ export default function NursingTransfusionMonitorScreen({ canEdit = false }) {
             </tbody>
           </table>
         </div>
+        <PaginationBar {...transfusionsPag.paginationProps} />
       </div>
     </div>
   );

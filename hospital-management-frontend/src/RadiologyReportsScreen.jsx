@@ -3,6 +3,7 @@ import { BarChart3, Download, Printer, Search } from 'lucide-react';
 import { fetchRadiologyReportSummary } from './api';
 import { useAuth } from './AuthContext';
 import DateInput from './DateInput';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { exportRadiologyReportPdf, exportTablePdf } from './pdfReportUtils';
 import { extractErrorMessage, getTodayIso } from './opUtils';
 
@@ -22,6 +23,8 @@ export default function RadiologyReportsScreen() {
   const [report, setReport] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const groupedPag = usePagination(report?.groupedBreakdown || [], 10);
+  const ordersPag = usePagination(report?.orders || [], 10);
 
   const load = async () => {
     setBusy(true);
@@ -200,7 +203,7 @@ export default function RadiologyReportsScreen() {
                 <tbody>
                   {!report.groupedBreakdown || report.groupedBreakdown.length === 0 ? (
                     <tr><td colSpan={6} className="empty">No data for selected filters.</td></tr>
-                  ) : report.groupedBreakdown.map(g => (
+                  ) : groupedPag.pagedItems.map(g => (
                     <tr key={g.groupKey}>
                       <td><b>{g.groupKey}</b></td>
                       <td>{g.orderCount}</td>
@@ -213,6 +216,7 @@ export default function RadiologyReportsScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...groupedPag.paginationProps} />
           </div>
 
           <div className="card search-card">
@@ -233,7 +237,7 @@ export default function RadiologyReportsScreen() {
                 <tbody>
                   {!report.orders || report.orders.length === 0 ? (
                     <tr><td colSpan={7} className="empty">No radiology orders found.</td></tr>
-                  ) : report.orders.map(o => (
+                  ) : ordersPag.pagedItems.map(o => (
                     <tr key={o.id}>
                       <td><b>{o.radOrderNo}</b><small>{o.accessionNo}</small></td>
                       <td><span className="badge locked-badge">{o.encounterType}</span></td>
@@ -255,6 +259,7 @@ export default function RadiologyReportsScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...ordersPag.paginationProps} />
           </div>
         </>
       )}

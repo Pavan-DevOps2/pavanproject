@@ -1,6 +1,31 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 const DEFAULT_PAGE_SIZES = [10, 25, 50, 100];
+
+export function usePagination(items = [], defaultPageSize = 10) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(defaultPageSize);
+  const list = Array.isArray(items) ? items : [];
+  const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const pagedItems = list.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  return {
+    page: safePage,
+    pageSize,
+    setPage,
+    setPageSize,
+    totalItems: list.length,
+    pagedItems,
+    paginationProps: {
+      totalItems: list.length,
+      currentPage: safePage,
+      pageSize,
+      onPageChange: setPage,
+      onPageSizeChange: setPageSize
+    }
+  };
+}
 
 function buildPageNumbers(currentPage, totalPages) {
   if (totalPages <= 7) {

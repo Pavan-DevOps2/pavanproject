@@ -20,6 +20,7 @@ import {
   getPharmacySales,
   getPharmacySuppliers
 } from './api';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { exportPharmacyBillPdf } from './pdfReportUtils';
 import { extractErrorMessage, formatMoney, getTodayIso, scrollElementIntoView } from './opUtils';
 
@@ -141,6 +142,14 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
     return todaySales;
   }, [todaySales, activeKpi]);
 
+  const activeMedsPag = usePagination(activeMedicines, 10);
+  const activeSupsPag = usePagination(activeSuppliers, 10);
+  const usableBatchesPag = usePagination(usableBatches, 10);
+  const lowStockPag = usePagination(data?.lowStockMedicines || [], 10);
+  const filteredExpiringPag = usePagination(filteredExpiringBatches, 10);
+  const allExpiringPag = usePagination(data?.expiringBatches || [], 10);
+  const todaySalesPag = usePagination(displayedTodaySales, 10);
+
   const kpiMeta = {
     medicines: {
       title: `Active Medicines (${activeMedicines.length}) & Suppliers (${activeSuppliers.length})`,
@@ -192,87 +201,93 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
     }
   };
 
-  const renderLowStockTable = list =>
-    !list || list.length === 0 ? (
+  const renderLowStockTable = pag =>
+    pag.totalItems === 0 ? (
       <div className="empty">All active medicines are stocked above reorder level.</div>
     ) : (
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Item Code</th>
-              <th>Medicine &amp; Generic</th>
-              <th>Category</th>
-              <th>Available Qty</th>
-              <th>Reorder Level</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map(m => (
-              <tr key={m.id}>
-                <td><b>{m.itemCode}</b></td>
-                <td>
-                  <b>{m.name}</b>
-                  <small>{m.genericName || '-'}</small>
-                </td>
-                <td>{m.category}</td>
-                <td>
-                  <span className="badge" style={{ background: '#fee2e2', color: '#b91c1c' }}>
-                    {m.totalAvailableQty} {m.unitName}
-                  </span>
-                </td>
-                <td>{m.reorderLevel} {m.unitName}</td>
+      <>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Item Code</th>
+                <th>Medicine &amp; Generic</th>
+                <th>Category</th>
+                <th>Available Qty</th>
+                <th>Reorder Level</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {pag.pagedItems.map(m => (
+                <tr key={m.id}>
+                  <td><b>{m.itemCode}</b></td>
+                  <td>
+                    <b>{m.name}</b>
+                    <small>{m.genericName || '-'}</small>
+                  </td>
+                  <td>{m.category}</td>
+                  <td>
+                    <span className="badge" style={{ background: '#fee2e2', color: '#b91c1c' }}>
+                      {m.totalAvailableQty} {m.unitName}
+                    </span>
+                  </td>
+                  <td>{m.reorderLevel} {m.unitName}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <PaginationBar {...pag.paginationProps} />
+      </>
     );
 
-  const renderExpiringBatchesTable = (list, emptyText) =>
-    !list || list.length === 0 ? (
+  const renderExpiringBatchesTable = (pag, emptyText) =>
+    pag.totalItems === 0 ? (
       <div className="empty">{emptyText}</div>
     ) : (
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Medicine</th>
-              <th>Batch No</th>
-              <th>Expiry Date</th>
-              <th>Supplier / Invoice</th>
-              <th>Available Qty</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map(b => (
-              <tr key={b.id}>
-                <td>
-                  <b>{b.medicineName}</b>
-                  <small>{b.itemCode}</small>
-                </td>
-                <td><b>{b.batchNo}</b></td>
-                <td>{b.expiryDate}</td>
-                <td>
-                  {b.supplierName || 'Direct'}
-                  <small>{b.invoiceNo || '-'}</small>
-                </td>
-                <td><b>{b.availableQty} {b.unitName}</b></td>
-                <td>
-                  {b.expired ? (
-                    <span className="badge" style={{ background: '#fee2e2', color: '#b91c1c' }}>
-                      EXPIRED
-                    </span>
-                  ) : (
-                    <span className="badge source-system">EXPIRING SOON</span>
-                  )}
-                </td>
+      <>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Medicine</th>
+                <th>Batch No</th>
+                <th>Expiry Date</th>
+                <th>Supplier / Invoice</th>
+                <th>Available Qty</th>
+                <th>Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {pag.pagedItems.map(b => (
+                <tr key={b.id}>
+                  <td>
+                    <b>{b.medicineName}</b>
+                    <small>{b.itemCode}</small>
+                  </td>
+                  <td><b>{b.batchNo}</b></td>
+                  <td>{b.expiryDate}</td>
+                  <td>
+                    {b.supplierName || 'Direct'}
+                    <small>{b.invoiceNo || '-'}</small>
+                  </td>
+                  <td><b>{b.availableQty} {b.unitName}</b></td>
+                  <td>
+                    {b.expired ? (
+                      <span className="badge" style={{ background: '#fee2e2', color: '#b91c1c' }}>
+                        EXPIRED
+                      </span>
+                    ) : (
+                      <span className="badge source-system">EXPIRING SOON</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <PaginationBar {...pag.paginationProps} />
+      </>
     );
 
   return (
@@ -495,6 +510,7 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                     activeMedicines.length === 0 ? (
                       <div className="empty">No active medicines found.</div>
                     ) : (
+                      <>
                       <div className="table-wrap">
                         <table>
                           <thead>
@@ -508,7 +524,7 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                             </tr>
                           </thead>
                           <tbody>
-                            {activeMedicines.map(m => (
+                            {activeMedsPag.pagedItems.map(m => (
                               <tr key={m.id}>
                                 <td><b>{m.itemCode}</b></td>
                                 <td>
@@ -535,10 +551,13 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                           </tbody>
                         </table>
                       </div>
+                      <PaginationBar {...activeMedsPag.paginationProps} />
+                      </>
                     )
                   ) : activeSuppliers.length === 0 ? (
                     <div className="empty">No active suppliers found.</div>
                   ) : (
+                    <>
                     <div className="table-wrap">
                       <table>
                         <thead>
@@ -551,7 +570,7 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                           </tr>
                         </thead>
                         <tbody>
-                          {activeSuppliers.map(s => (
+                          {activeSupsPag.pagedItems.map(s => (
                             <tr key={s.id}>
                               <td><b>{s.supplierCode}</b></td>
                               <td><b>{s.name}</b></td>
@@ -569,6 +588,8 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                         </tbody>
                       </table>
                     </div>
+                    <PaginationBar {...activeSupsPag.paginationProps} />
+                    </>
                   )}
                 </>
               )}
@@ -577,6 +598,7 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                 usableBatches.length === 0 ? (
                   <div className="empty">No usable in-stock batches found.</div>
                 ) : (
+                  <>
                   <div className="table-wrap">
                     <table>
                       <thead>
@@ -590,7 +612,7 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {usableBatches.map(b => (
+                        {usableBatchesPag.pagedItems.map(b => (
                           <tr key={b.id}>
                             <td>
                               <b>{b.medicineName}</b>
@@ -609,10 +631,12 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                       </tbody>
                     </table>
                   </div>
+                  <PaginationBar {...usableBatchesPag.paginationProps} />
+                  </>
                 )
               )}
 
-              {activeKpi === 'lowStock' && renderLowStockTable(data.lowStockMedicines)}
+              {activeKpi === 'lowStock' && renderLowStockTable(lowStockPag)}
 
               {activeKpi === 'expiring' && (
                 <>
@@ -640,7 +664,7 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                     </button>
                   </div>
 
-                  {renderExpiringBatchesTable(filteredExpiringBatches, 'No batches match this expiry filter.')}
+                  {renderExpiringBatchesTable(filteredExpiringPag, 'No batches match this expiry filter.')}
                 </>
               )}
 
@@ -651,6 +675,7 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                 displayedTodaySales.length === 0 ? (
                   <div className="empty">No matching pharmacy bills or issues recorded today.</div>
                 ) : (
+                  <>
                   <div className="table-wrap">
                     <table>
                       <thead>
@@ -665,7 +690,7 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {displayedTodaySales.map(s => (
+                        {todaySalesPag.pagedItems.map(s => (
                           <tr key={s.id}>
                             <td>
                               <b>{s.billNo}</b>
@@ -715,6 +740,8 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                       </tbody>
                     </table>
                   </div>
+                  <PaginationBar {...todaySalesPag.paginationProps} />
+                  </>
                 )
               )}
             </>
@@ -747,7 +774,7 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                 </div>
               </div>
 
-              {renderLowStockTable(data.lowStockMedicines)}
+              {renderLowStockTable(lowStockPag)}
             </div>
           )}
 
@@ -774,7 +801,7 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                 </div>
               </div>
 
-              {renderExpiringBatchesTable(data.expiringBatches, 'No batches expiring within the next 90 days.')}
+              {renderExpiringBatchesTable(allExpiringPag, 'No batches expiring within the next 90 days.')}
             </div>
           )}
         </>

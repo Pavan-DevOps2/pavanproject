@@ -106,6 +106,29 @@ public class LabOrderTest extends LabAuditEntity {
     @Column(nullable = false)
     private boolean chargedToIp = false;
 
+    private Boolean sampleRejected = false;
+
+    @Column(length = 300)
+    private String sampleRejectionReason;
+
+    private LocalDateTime sampleRejectedAt;
+
+    @Column(length = 80)
+    private String sampleRejectedBy;
+
+    private Integer redrawCount = 0;
+
+    @Column(length = 200)
+    private String criticalNotifiedTo;
+
+    private LocalDateTime criticalNotifiedAt;
+
+    @Column(length = 80)
+    private String criticalNotifiedBy;
+
+    @Column(length = 400)
+    private String criticalNotificationNote;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -201,4 +224,31 @@ public class LabOrderTest extends LabAuditEntity {
 
     public boolean isChargedToIp() { return chargedToIp; }
     public void setChargedToIp(boolean chargedToIp) { this.chargedToIp = chargedToIp; }
+
+    public Boolean getSampleRejected() { return sampleRejected; }
+    public void setSampleRejected(Boolean sampleRejected) { this.sampleRejected = sampleRejected; }
+
+    public String getSampleRejectionReason() { return sampleRejectionReason; }
+    public void setSampleRejectionReason(String sampleRejectionReason) { this.sampleRejectionReason = sampleRejectionReason; }
+
+    public LocalDateTime getSampleRejectedAt() { return sampleRejectedAt; }
+    public void setSampleRejectedAt(LocalDateTime sampleRejectedAt) { this.sampleRejectedAt = sampleRejectedAt; }
+
+    public String getSampleRejectedBy() { return sampleRejectedBy; }
+    public void setSampleRejectedBy(String sampleRejectedBy) { this.sampleRejectedBy = sampleRejectedBy; }
+
+    public Integer getRedrawCount() { return redrawCount; }
+    public void setRedrawCount(Integer redrawCount) { this.redrawCount = redrawCount; }
+
+    public String getCriticalNotifiedTo() { return criticalNotifiedTo; }
+    public void setCriticalNotifiedTo(String criticalNotifiedTo) { this.criticalNotifiedTo = criticalNotifiedTo; }
+
+    public LocalDateTime getCriticalNotifiedAt() { return criticalNotifiedAt; }
+    public void setCriticalNotifiedAt(LocalDateTime criticalNotifiedAt) { this.criticalNotifiedAt = criticalNotifiedAt; }
+
+    public String getCriticalNotifiedBy() { return criticalNotifiedBy; }
+    public void setCriticalNotifiedBy(String criticalNotifiedBy) { this.criticalNotifiedBy = criticalNotifiedBy; }
+
+    public String getCriticalNotificationNote() { return criticalNotificationNote; }
+    public void setCriticalNotificationNote(String criticalNotificationNote) { this.criticalNotificationNote = criticalNotificationNote; }
 }

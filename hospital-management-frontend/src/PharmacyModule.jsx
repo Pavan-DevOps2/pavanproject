@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import {
   BarChart3,
   BedDouble,
@@ -8,6 +8,7 @@ import {
   ShoppingBag
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { usePersistedTab } from './usePersistedTab';
 import PharmacyDashboardScreen from './PharmacyDashboardScreen';
 import PharmacyDispenseScreen from './PharmacyDispenseScreen';
 import PharmacyIpIssueScreen from './PharmacyIpIssueScreen';
@@ -45,7 +46,11 @@ export default function PharmacyModule() {
     return '';
   };
 
-  const [subTab, setSubTab] = useState(firstAllowed);
+  const [subTab, setSubTab] = usePersistedTab(
+    'hms_pharmacy_tab',
+    firstAllowed,
+    ['dashboard', 'dispense', 'ip', 'stock', 'masters', 'reports']
+  );
 
   useEffect(() => {
     const allowed = {

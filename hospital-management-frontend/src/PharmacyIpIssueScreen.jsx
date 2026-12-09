@@ -31,6 +31,7 @@ import {
 } from './api';
 import { useAuth } from './AuthContext';
 import IpPatientPicker from './IpPatientPicker';
+import PaginationBar, { usePagination } from './PaginationBar';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import {
   exportPharmacyBillPdf,
@@ -93,6 +94,11 @@ export default function PharmacyIpIssueScreen() {
   const [returnTarget, setReturnTarget] = useState(null);
   const [returnQtys, setReturnQtys] = useState({});
   const [returnRemarks, setReturnRemarks] = useState('');
+  const advancesPag = usePagination(ipContext?.advances || [], 10);
+  const marOrdersPag = usePagination(ipContext?.activeMarOrders || [], 10);
+  const roundMedsPag = usePagination(ipContext?.roundMedications || [], 10);
+  const issuedSalesPag = usePagination(ipContext?.issuedSales || [], 10);
+  const consolidatedPag = usePagination(ipSummary?.consolidatedItems || [], 10);
 
   const loadLookups = async (statusFilter = admissionFilter) => {
     try {
@@ -528,7 +534,7 @@ export default function PharmacyIpIssueScreen() {
             patients={admissions}
             selectedIpid={selectedIpid}
             onSelect={handleSelectIp}
-            placeholder="Enter min 3 characters to search IP patient by Name / IPID / Bed..."
+            placeholder="Click to browse or search IP patient by Name / IPID / Bed..."
           />
         </div>
       </div>
@@ -970,6 +976,7 @@ export default function PharmacyIpIssueScreen() {
             {!ipContext.advances || ipContext.advances.length === 0 ? (
               <div className="empty">No IP Pharmacy advances recorded yet for {ipContext.ipid}.</div>
             ) : (
+              <>
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -984,7 +991,7 @@ export default function PharmacyIpIssueScreen() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ipContext.advances.map(a => (
+                    {advancesPag.pagedItems.map(a => (
                       <tr key={a.id} style={a.cancelled ? { opacity: 0.55 } : undefined}>
                         <td><b>{a.receiptNo}</b></td>
                         <td style={{ fontSize: 12 }}>{a.receivedAt ? String(a.receivedAt).replace('T', ' ').slice(0, 16) : '-'}</td>
@@ -1025,6 +1032,8 @@ export default function PharmacyIpIssueScreen() {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...advancesPag.paginationProps} />
+              </>
             )}
           </div>
 
@@ -1041,6 +1050,7 @@ export default function PharmacyIpIssueScreen() {
             {!ipContext.activeMarOrders || ipContext.activeMarOrders.length === 0 ? (
               <div className="empty">No active medication orders on Nursing MAR for this patient.</div>
             ) : (
+              <>
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -1053,7 +1063,7 @@ export default function PharmacyIpIssueScreen() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ipContext.activeMarOrders.map(o => (
+                    {marOrdersPag.pagedItems.map(o => (
                       <tr key={o.id}>
                         <td><b>{o.orderCode}</b></td>
                         <td>
@@ -1078,6 +1088,8 @@ export default function PharmacyIpIssueScreen() {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...marOrdersPag.paginationProps} />
+              </>
             )}
           </div>
 
@@ -1091,7 +1103,7 @@ export default function PharmacyIpIssueScreen() {
                 </div>
               </div>
               <div style={{ display: 'grid', gap: 10 }}>
-                {ipContext.roundMedications.map(r => (
+                {roundMedsPag.pagedItems.map(r => (
                   <div key={r.id} className="readonly-grid" style={{ padding: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#6d8095' }}>
                       <b>{r.roundCode} · {r.roundType} · Dr. {r.doctorName}</b>
@@ -1101,6 +1113,7 @@ export default function PharmacyIpIssueScreen() {
                   </div>
                 ))}
               </div>
+              <PaginationBar {...roundMedsPag.paginationProps} />
             </div>
           )}
 
@@ -1219,6 +1232,7 @@ export default function PharmacyIpIssueScreen() {
             {!ipContext.issuedSales || ipContext.issuedSales.length === 0 ? (
               <div className="empty">No pharmacy bills recorded yet for {ipContext.ipid}.</div>
             ) : (
+              <>
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -1233,7 +1247,7 @@ export default function PharmacyIpIssueScreen() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ipContext.issuedSales.map(s => (
+                    {issuedSalesPag.pagedItems.map(s => (
                       <tr key={s.id}>
                         <td><b>{s.billNo}</b></td>
                         <td>{s.billDate}</td>
@@ -1303,6 +1317,8 @@ export default function PharmacyIpIssueScreen() {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...issuedSalesPag.paginationProps} />
+              </>
             )}
           </div>
 
@@ -1354,7 +1370,7 @@ export default function PharmacyIpIssueScreen() {
                     {!ipSummary.consolidatedItems || ipSummary.consolidatedItems.length === 0 ? (
                       <tr><td colSpan={9} className="empty">No active billed pharmacy items for {ipSummary.ipid}.</td></tr>
                     ) : (
-                      ipSummary.consolidatedItems.map((it, idx) => (
+                      consolidatedPag.pagedItems.map((it, idx) => (
                         <tr key={`${it.billNo}-${it.itemCode}-${it.batchNo}-${idx}`}>
                           <td><b>{it.billNo}</b></td>
                           <td>{it.billDate}</td>
@@ -1371,8 +1387,9 @@ export default function PharmacyIpIssueScreen() {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...consolidatedPag.paginationProps} />
 
-              <div className="id-row" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: 16 }}>
+              <div className="id-row" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginTop: 16, marginBottom: 16 }}>
                 <div>
                   <small>GROSS / TAX / DISC</small>
                   <strong>

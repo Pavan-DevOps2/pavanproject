@@ -11,6 +11,7 @@ import {
   updateMedicationOrderStatus
 } from './api';
 import IpPatientPicker from './IpPatientPicker';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage } from './opUtils';
 
 const ROUTES = ['ORAL', 'IV', 'IM', 'SC', 'TOPICAL', 'INH', 'PR'];
@@ -25,6 +26,8 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
   const [marDate, setMarDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [marSlots, setMarSlots] = useState([]);
   const [orders, setOrders] = useState([]);
+  const marSlotsPag = usePagination(marSlots, 10);
+  const ordersPag = usePagination(orders, 10);
   const [notice, setNotice] = useState('');
   const [isError, setIsError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -244,7 +247,7 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
                 patients={admitted}
                 selectedIpid={filterIpid}
                 onSelect={p => setFilterIpid(p ? p.ipid : '')}
-                placeholder="Enter min 3 characters to filter schedule by Name, IPID, or Bed..."
+                placeholder="Click to browse or filter schedule by Name, IPID, or Bed..."
               />
             </div>
           </div>
@@ -270,7 +273,7 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
                   </td>
                 </tr>
               ) : (
-                marSlots.map(s => (
+                marSlotsPag.pagedItems.map(s => (
                   <tr key={s.id}>
                     <td>
                       <b>{s.scheduledTimeLabel}</b>
@@ -347,6 +350,7 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
             </tbody>
           </table>
         </div>
+        <PaginationBar {...marSlotsPag.paginationProps} />
 
         {orders.length > 0 && (
           <div style={{ marginTop: 18 }}>
@@ -363,7 +367,7 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
                   </tr>
                 </thead>
                 <tbody>
-                  {orders.map(o => (
+                  {ordersPag.pagedItems.map(o => (
                     <tr key={o.id}>
                       <td>{o.orderCode}</td>
                       <td>
@@ -402,6 +406,7 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...ordersPag.paginationProps} />
           </div>
         )}
       </div>

@@ -22,6 +22,12 @@ public interface RadiologyOrderRepository extends JpaRepository<RadiologyOrder, 
 
     Optional<RadiologyOrder> findFirstByBillRefNoIgnoreCase(String billRefNo);
 
+    @Query("select distinct o.opid from RadiologyOrder o where o.opid is not null and o.status <> 'CANCELLED'")
+    List<String> findDistinctOpidsWithOrders();
+
+    @Query("select distinct o.ipid from RadiologyOrder o where o.ipid is not null and o.status <> 'CANCELLED'")
+    List<String> findDistinctIpidsWithOrders();
+
     @Query("""
         select o from RadiologyOrder o
         join fetch o.patient p

@@ -11,6 +11,7 @@ import {
   updateNursingHandover
 } from './api';
 import { extractErrorMessage, scrollElementIntoView } from './opUtils';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { applyPageFooters, getPrintConfig } from './pdfReportUtils';
 
 const SHIFTS = ['MORNING', 'EVENING', 'NIGHT'];
@@ -73,6 +74,8 @@ export default function ShiftHandoverScreen({ wardName, wards = [] }) {
   const [notice, setNotice] = useState('');
   const [isError, setIsError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const handoverItemsPag = usePagination(activeHandover?.items || [], 10);
+  const historyPag = usePagination(history, 10);
 
   useEffect(() => {
     if (activeHandover && openSeq > 0 && handoverFormRef.current) {
@@ -302,8 +305,9 @@ export default function ShiftHandoverScreen({ wardName, wards = [] }) {
           {(activeHandover.items || []).length === 0 ? (
             <div className="empty">No active admitted patients in this ward during generation.</div>
           ) : (
+            <>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {(activeHandover.items || []).map(item => (
+              {handoverItemsPag.pagedItems.map(item => (
                 <div
                   key={item.id}
                   style={{
@@ -367,6 +371,8 @@ export default function ShiftHandoverScreen({ wardName, wards = [] }) {
                 </div>
               ))}
             </div>
+            <PaginationBar {...handoverItemsPag.paginationProps} />
+            </>
           )}
 
           {canCare && !locked && (
@@ -424,7 +430,7 @@ export default function ShiftHandoverScreen({ wardName, wards = [] }) {
                   </td>
                 </tr>
               ) : (
-                history.map(h => (
+                historyPag.pagedItems.map(h => (
                   <tr key={h.id}>
                     <td>
                       <b>{h.handoverCode}</b>
@@ -470,6 +476,7 @@ export default function ShiftHandoverScreen({ wardName, wards = [] }) {
             </tbody>
           </table>
         </div>
+        <PaginationBar {...historyPag.paginationProps} />
       </div>
     </div>
   );

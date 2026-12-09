@@ -83,8 +83,15 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/ip/reports").hasAuthority("IP_REPORTS")
 
                 // Bulk operations
-                .requestMatchers("/api/bulk-patients/**", "/api/ip/bulk-admissions/**", "/api/bulk-investigations/**")
-                    .hasAuthority("BULK_OPERATIONS")
+                .requestMatchers(
+                    "/api/bulk-patients/**",
+                    "/api/ip/bulk-admissions/**",
+                    "/api/ip/auto-schedules/**",
+                    "/api/ip/model-case-sheets/**",
+                    "/api/bulk-investigations/**",
+                    "/api/bulk-radiology/**",
+                    "/api/diagnostic-auto-schedules/**"
+                ).hasAuthority("BULK_OPERATIONS")
 
                 // Administration & User Security
                 .requestMatchers("/api/admin/**").hasAuthority("ADMIN_USERS")

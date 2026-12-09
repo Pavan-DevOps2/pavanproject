@@ -9,6 +9,7 @@ import {
   Utensils
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { usePersistedTab } from './usePersistedTab';
 import IpAdmissionScreen from './IpAdmissionScreen';
 import IpBedStatusScreen from './IpBedStatusScreen';
 import IpDailyRoundsScreen from './IpDailyRoundsScreen';
@@ -36,7 +37,11 @@ export default function IpModule() {
     return '';
   };
 
-  const [ipTab, setIpTab] = useState(firstAllowed);
+  const [ipTab, setIpTab] = usePersistedTab(
+    'hms_ip_tab',
+    firstAllowed,
+    ['admit', 'transfer', 'beds', 'rounds', 'diet', 'discharge', 'reports']
+  );
   const [preselectedBed, setPreselectedBed] = useState(null);
   const [preselectedIpid, setPreselectedIpid] = useState('');
   const [preselectedDischargeIpid, setPreselectedDischargeIpid] = useState('');

@@ -55,6 +55,7 @@ public class BulkIpAdmissionService {
     private final WardBedRepository wardBedRepository;
     private final IpAdmissionService ipAdmissionService;
     private OpDepartmentRepository opDepartmentRepository;
+    private ModelCaseSheetExecutionService modelCaseSheetExecutionService;
 
     public BulkIpAdmissionService(
         OpConsultationRepository consultationRepository,
@@ -75,6 +76,11 @@ public class BulkIpAdmissionService {
     @Autowired(required = false)
     public void setOpDepartmentRepository(OpDepartmentRepository opDepartmentRepository) {
         this.opDepartmentRepository = opDepartmentRepository;
+    }
+
+    @Autowired(required = false)
+    public void setModelCaseSheetExecutionService(ModelCaseSheetExecutionService modelCaseSheetExecutionService) {
+        this.modelCaseSheetExecutionService = modelCaseSheetExecutionService;
     }
 
     @Transactional(readOnly = true)
@@ -291,6 +297,12 @@ public class BulkIpAdmissionService {
             chosenBed.setStatus("OCCUPIED");
             chosenBed.setCurrentIpid(saved.getIpid());
             wardBedRepository.save(chosenBed);
+
+            if (modelCaseSheetExecutionService != null) {
+                modelCaseSheetExecutionService
+                    .findMatchingCaseSheet(dept, gender, patient.getAge())
+                    .ifPresent(sheet -> modelCaseSheetExecutionService.applyOnAdmission(saved, sheet));
+            }
 
             usedPatientIds.add(patient.getId());
             usedBedIds.add(chosenBed.getId());

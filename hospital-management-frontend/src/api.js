@@ -343,15 +343,20 @@ export const fetchOpBillingReport = (params = {}) => api.get('/reports/billing/o
 export const fetchIpBillingReport = (params = {}) => api.get('/reports/billing/ip', { params });
 
 // OP & IP Laboratory Operations
+export const getLabDashboard = (params = {}) => api.get('/lab/dashboard', { params });
 export const getLabOrders = (params = {}) => api.get('/lab/orders', { params });
 export const getLabOrderById = id => api.get(`/lab/orders/${id}`);
 export const createLabOrder = data => api.post('/lab/orders', data);
 export const collectLabSample = orderTestId =>
   api.post(`/lab/orders/tests/${orderTestId}/collect`);
+export const rejectLabSample = (orderTestId, data) =>
+  api.post(`/lab/orders/tests/${orderTestId}/reject`, data);
 export const enterLabResults = (orderTestId, data) =>
   api.post(`/lab/orders/tests/${orderTestId}/results`, data);
 export const verifyLabTest = (orderTestId, data) =>
   api.post(`/lab/orders/tests/${orderTestId}/verify`, data);
+export const recordLabCriticalNotify = (orderTestId, data) =>
+  api.post(`/lab/orders/tests/${orderTestId}/critical-notify`, data);
 export const fetchLabReport = (params = {}) => api.get('/reports/lab', { params });
 
 // Central Pharmacy Module
@@ -450,4 +455,41 @@ export const completeRadiologyScan = (itemId, data) => api.post(`/radiology/orde
 export const saveRadiologyReport = (itemId, data) => api.post(`/radiology/orders/items/${itemId}/report`, data);
 export const verifyRadiologyReport = (itemId, data) => api.post(`/radiology/orders/items/${itemId}/verify`, data);
 export const fetchRadiologyReportSummary = (params = {}) => api.get('/radiology/reports/summary', { params });
+
+// Clinical Model Case Sheets (SYSTEM IP patients only)
+export const getModelCaseSheets = (params = {}) => api.get('/ip/model-case-sheets', { params });
+export const getModelCaseSheetOptions = () => api.get('/ip/model-case-sheets/options');
+export const getModelCaseLabTestTemplate = testId => api.get(`/ip/model-case-sheets/lab-tests/${testId}/template`);
+export const previewModelCaseSheetMatch = (params = {}) => api.get('/ip/model-case-sheets/match-preview', { params });
+export const createModelCaseSheet = data => api.post('/ip/model-case-sheets', data);
+export const updateModelCaseSheet = (id, data) => api.put(`/ip/model-case-sheets/${id}`, data);
+export const toggleModelCaseSheet = id => api.patch(`/ip/model-case-sheets/${id}/toggle`);
+export const deleteModelCaseSheet = id => api.delete(`/ip/model-case-sheets/${id}`);
+
+// IP Auto-Schedule Agent (Occupancy & Auto-Discharge)
+export const getIpAutoSchedules = () => api.get('/ip/auto-schedules');
+export const getIpAutoOccupancySummary = () => api.get('/ip/auto-schedules/occupancy-summary');
+export const createIpAutoSchedule = data => api.post('/ip/auto-schedules', data);
+export const updateIpAutoSchedule = (id, data) => api.put(`/ip/auto-schedules/${id}`, data);
+export const toggleIpAutoSchedule = id => api.patch(`/ip/auto-schedules/${id}/toggle`);
+export const deleteIpAutoSchedule = id => api.delete(`/ip/auto-schedules/${id}`);
+export const runIpAutoScheduleNow = id => api.post(`/ip/auto-schedules/${id}/run-now`);
+export const getIpAutoScheduleLogs = (params = {}) => api.get('/ip/auto-schedules/logs', { params });
+
+// Bulk Radiology (OP & IP)
+export const getBulkRadiologySummary = (params = {}) => api.get('/bulk-radiology/summary', { params });
+export const generateBulkRadiology = data => api.post('/bulk-radiology/generate', data);
+export const getRecentBulkRadiology = (params = {}) => api.get('/bulk-radiology/recent', { params });
+
+// Lab & Radiology Auto-Schedule Agent (OP & IP)
+export const getDiagnosticAutoSchedules = (params = {}) => api.get('/diagnostic-auto-schedules', { params });
+export const createDiagnosticAutoSchedule = data => api.post('/diagnostic-auto-schedules', data);
+export const updateDiagnosticAutoSchedule = (id, data) => api.put(`/diagnostic-auto-schedules/${id}`, data);
+export const toggleDiagnosticAutoSchedule = id => api.patch(`/diagnostic-auto-schedules/${id}/toggle`);
+export const deleteDiagnosticAutoSchedule = id => api.delete(`/diagnostic-auto-schedules/${id}`);
+export const runDiagnosticAutoScheduleNow = id => api.post(`/diagnostic-auto-schedules/${id}/run-now`);
+export const getDiagnosticAutoScheduleProgress = id => api.get(`/diagnostic-auto-schedules/${id}/progress`);
+export const getDiagnosticAutoScheduleLogs = (params = {}) => api.get('/diagnostic-auto-schedules/logs', { params });
+
+
 

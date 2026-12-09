@@ -14,6 +14,7 @@ import {
   updateIpServiceOrderStatus
 } from './api';
 import IpPatientPicker from './IpPatientPicker';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage } from './opUtils';
 
 const DIET_TYPES = [
@@ -47,6 +48,10 @@ export default function IpDietServicesScreen() {
   const [notice, setNotice] = useState('');
   const [isError, setIsError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const activeDietOrders = dietOrders.filter(d => d.status === 'ACTIVE');
+  const mealsPag = usePagination(meals, 10);
+  const activeDietsPag = usePagination(activeDietOrders, 10);
+  const serviceOrdersPag = usePagination(serviceOrders, 10);
 
   const [dietForm, setDietForm] = useState({
     ipid: '',
@@ -358,7 +363,7 @@ export default function IpDietServicesScreen() {
                       </td>
                     </tr>
                   ) : (
-                    meals.map(m => (
+                    mealsPag.pagedItems.map(m => (
                       <tr key={m.id}>
                         <td>
                           <b>{m.bedNumber}</b>
@@ -420,10 +425,11 @@ export default function IpDietServicesScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...mealsPag.paginationProps} />
 
-            {dietOrders.length > 0 && (
+            {activeDietOrders.length > 0 && (
               <div style={{ marginTop: 16 }}>
-                <strong style={{ fontSize: 13 }}>Active Diet Prescriptions</strong>
+                <strong style={{ fontSize: 13 }}>Active Diet Prescriptions ({activeDietOrders.length})</strong>
                 <div className="table-wrap" style={{ marginTop: 6 }}>
                   <table className="data-table">
                     <thead>
@@ -436,9 +442,7 @@ export default function IpDietServicesScreen() {
                       </tr>
                     </thead>
                     <tbody>
-                      {dietOrders
-                        .filter(d => d.status === 'ACTIVE')
-                        .map(d => (
+                      {activeDietsPag.pagedItems.map(d => (
                           <tr key={d.id}>
                             <td>{d.dietCode}</td>
                             <td>
@@ -466,6 +470,7 @@ export default function IpDietServicesScreen() {
                     </tbody>
                   </table>
                 </div>
+                <PaginationBar {...activeDietsPag.paginationProps} />
               </div>
             )}
           </div>
@@ -605,7 +610,7 @@ export default function IpDietServicesScreen() {
                       </td>
                     </tr>
                   ) : (
-                    serviceOrders.map(s => (
+                    serviceOrdersPag.pagedItems.map(s => (
                       <tr key={s.id}>
                         <td>
                           <b>{s.orderCode}</b>
@@ -667,6 +672,7 @@ export default function IpDietServicesScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...serviceOrdersPag.paginationProps} />
           </div>
         </>
       )}

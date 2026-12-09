@@ -1,7 +1,9 @@
 package com.hospital.management.service;
 
+import com.hospital.management.dto.LabCriticalNotifyRequest;
 import com.hospital.management.dto.LabOrderCreateRequest;
 import com.hospital.management.dto.LabOrderResponse;
+import com.hospital.management.dto.LabRejectSampleRequest;
 import com.hospital.management.dto.LabResultEntryRequest;
 import com.hospital.management.dto.LabVerifyTestRequest;
 import com.hospital.management.entity.IpAdmission;
@@ -261,5 +263,62 @@ class LabOperationsTest {
         labOrderService.verifyTest(300L, new LabVerifyTestRequest("Dr. Pathologist", "Confirmed"));
         assertEquals("VERIFIED", ot.getStatus());
         assertEquals("VERIFIED", order.getStatus());
+    }
+
+    @Test
+    void rejectsSampleForRedrawAndLogsCriticalCallbackNotification() {
+        Patient patient = new Patient();
+        patient.setId(2L);
+        patient.setPmrn("PMRN-2");
+        patient.setFirstName("Meera");
+
+        LabOrder order = new LabOrder();
+        order.setId(11L);
+        order.setLabOrderNo("IPL-202612090001");
+        order.setEncounterType("IP");
+        order.setPatient(patient);
+        order.setPmrn("PMRN-2");
+        order.setStatus("SAMPLE_COLLECTED");
+
+        LabTest test = new LabTest();
+        test.setId(8L);
+        test.setTatHours(2);
+
+        LabOrderTest ot = new LabOrderTest();
+        ot.setId(301L);
+        ot.setLabOrder(order);
+        ot.setLabTest(test);
+        ot.setTestCodeSnapshot("BIO001");
+        ot.setTestNameSnapshot("Serum Electrolytes");
+        ot.setTestTypeSnapshot("MULTI_PARAMETER");
+        ot.setSampleBarcode("SMP-000301");
+        ot.setStatus("COLLECTED");
+
+        when(orderTestRepository.findDetailedById(301L)).thenReturn(Optional.of(ot));
+        when(orderTestRepository.findByLabOrderIdOrdered(11L)).thenReturn(List.of(ot));
+        when(resultValueRepository.findByLabOrderTestIdOrderByDisplayOrderAscIdAsc(301L)).thenReturn(List.of());
+
+        LabOrderResponse afterReject = labOrderService.rejectSample(
+            301L,
+            new LabRejectSampleRequest("Hemolyzed specimen", "Tech A")
+        );
+        assertEquals("ORDERED", afterReject.status());
+        assertEquals("PENDING", ot.getStatus());
+        assertTrue(Boolean.TRUE.equals(ot.getSampleRejected()));
+        assertEquals(1, ot.getRedrawCount());
+        assertEquals("SMP-000301-R1", ot.getSampleBarcode());
+        assertNull(ot.getCollectedAt());
+
+        labOrderService.collectSample(301L);
+        assertEquals("COLLECTED", ot.getStatus());
+        assertFalse(Boolean.TRUE.equals(ot.getSampleRejected()));
+        assertEquals(1, ot.getRedrawCount());
+
+        LabOrderResponse afterNotify = labOrderService.recordCriticalNotification(
+            301L,
+            new LabCriticalNotifyRequest("Dr. Rao", "Read-back confirmed", "Tech A")
+        );
+        assertEquals("Dr. Rao", afterNotify.tests().get(0).criticalNotifiedTo());
+        assertNotNull(ot.getCriticalNotifiedAt());
     }
 }

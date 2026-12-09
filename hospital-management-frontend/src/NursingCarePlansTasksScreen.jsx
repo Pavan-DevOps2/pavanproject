@@ -11,6 +11,7 @@ import {
   updateNursingTaskStatus
 } from './api';
 import IpPatientPicker from './IpPatientPicker';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage } from './opUtils';
 
 const TASK_CATEGORIES = [
@@ -176,6 +177,9 @@ export default function NursingCarePlansTasksScreen({
     p => (!taskForm.ipid || p.ipid === taskForm.ipid) && p.status === 'ACTIVE'
   );
 
+  const tasksPag = usePagination(tasks, 10);
+  const plansPag = usePagination(plans, 10);
+
   return (
     <div className="old-reg-stack">
       <div className="tabs" style={{ marginBottom: 12 }}>
@@ -199,7 +203,7 @@ export default function NursingCarePlansTasksScreen({
             patients={admitted}
             selectedIpid={filterIpid}
             onSelect={p => setFilterIpid(p ? p.ipid : '')}
-            placeholder="Enter min 3 characters to filter by Name, IPID, or Bed..."
+            placeholder="Click to browse or filter by Name, IPID, or Bed..."
           />
         </div>
       </div>
@@ -358,7 +362,7 @@ export default function NursingCarePlansTasksScreen({
                       </td>
                     </tr>
                   ) : (
-                    tasks.map(t => (
+                    tasksPag.pagedItems.map(t => (
                       <tr key={t.id}>
                         <td>
                           <b>{t.bedNumber}</b>
@@ -427,6 +431,7 @@ export default function NursingCarePlansTasksScreen({
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...tasksPag.paginationProps} />
           </div>
         </>
       )}
@@ -536,7 +541,7 @@ export default function NursingCarePlansTasksScreen({
                       </td>
                     </tr>
                   ) : (
-                    plans.map(p => (
+                    plansPag.pagedItems.map(p => (
                       <tr key={p.id}>
                         <td>
                           <b>{p.planCode}</b>
@@ -577,6 +582,7 @@ export default function NursingCarePlansTasksScreen({
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...plansPag.paginationProps} />
           </div>
         </>
       )}

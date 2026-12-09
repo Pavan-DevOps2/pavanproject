@@ -24,6 +24,7 @@ import {
   updateLabTestParameter
 } from './api';
 import DateInput from './DateInput';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage, scrollElementIntoView } from './opUtils';
 
 const DATA_TYPES = ['NUMERIC', 'TEXT', 'BOOLEAN', 'DROPDOWN'];
@@ -68,6 +69,8 @@ export default function LabTestParameterMaster() {
   const [selectedParamForRange, setSelectedParamForRange] = useState(null);
   const rangesCardRef = useRef(null);
   const [ranges, setRanges] = useState([]);
+  const paramsPag = usePagination(params, 10);
+  const rangesPag = usePagination(ranges, 10);
 
   useEffect(() => {
     if (selectedParamForRange && rangesCardRef.current) {
@@ -404,6 +407,7 @@ export default function LabTestParameterMaster() {
       <div className="card search-card">
         <h2>Configured Parameters ({params.length})</h2>
         {params.length > 0 ? (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -419,7 +423,9 @@ export default function LabTestParameterMaster() {
                 </tr>
               </thead>
               <tbody>
-                {params.map((p, idx) => (
+                {paramsPag.pagedItems.map((p, idx) => {
+                  const globalIdx = (paramsPag.page - 1) * paramsPag.pageSize + idx;
+                  return (
                   <tr
                     key={p.id}
                     className={selectedParamForRange?.id === p.id ? 'highlight-row' : ''}
@@ -430,8 +436,8 @@ export default function LabTestParameterMaster() {
                         <button
                           type="button"
                           className="icon-btn"
-                          disabled={idx === 0 || busy}
-                          onClick={() => moveParam(idx, -1)}
+                          disabled={globalIdx === 0 || busy}
+                          onClick={() => moveParam(globalIdx, -1)}
                           title="Move Up"
                         >
                           <ArrowUp size={13} />
@@ -439,8 +445,8 @@ export default function LabTestParameterMaster() {
                         <button
                           type="button"
                           className="icon-btn"
-                          disabled={idx === params.length - 1 || busy}
-                          onClick={() => moveParam(idx, 1)}
+                          disabled={globalIdx === params.length - 1 || busy}
+                          onClick={() => moveParam(globalIdx, 1)}
                           title="Move Down"
                         >
                           <ArrowDown size={13} />
@@ -510,10 +516,13 @@ export default function LabTestParameterMaster() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
+          <PaginationBar {...paramsPag.paginationProps} />
+          </>
         ) : (
           <div className="empty">No parameters defined for this test yet.</div>
         )}
@@ -684,6 +693,7 @@ export default function LabTestParameterMaster() {
           </form>
 
           {ranges.length > 0 ? (
+            <>
             <div className="table-wrap" style={{ marginTop: 18 }}>
               <table>
                 <thead>
@@ -698,7 +708,7 @@ export default function LabTestParameterMaster() {
                   </tr>
                 </thead>
                 <tbody>
-                  {ranges.map(rg => (
+                  {rangesPag.pagedItems.map(rg => (
                     <tr key={rg.id}>
                       <td><b>{rg.gender}</b></td>
                       <td>{rg.minAgeDays ?? 0} – {rg.maxAgeDays ?? '∞'}</td>
@@ -776,6 +786,8 @@ export default function LabTestParameterMaster() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...rangesPag.paginationProps} />
+            </>
           ) : (
             <div className="empty" style={{ marginTop: 16 }}>
               No reference ranges configured for this parameter yet.

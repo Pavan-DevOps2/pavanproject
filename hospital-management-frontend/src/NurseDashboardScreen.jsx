@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertTriangle, ClipboardList, Pill, RefreshCw, UserCheck, Users, X } from 'lucide-react';
 import { getMarSchedule, getNursingDashboard, searchIpAdmissions } from './api';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage, getTodayIso, scrollElementIntoView } from './opUtils';
 
 export default function NurseDashboardScreen({
@@ -137,6 +138,12 @@ export default function NurseDashboardScreen({
       .toLowerCase()
       .includes(q);
   });
+
+  const boardPag = usePagination(filteredPatients, 10);
+  const kpiAdmittedPag = usePagination(allPatients, 10);
+  const kpiDischargedPag = usePagination(dischargedToday, 10);
+  const kpiDueMedsPag = usePagination(dueMedsList, 10);
+  const kpiAlertsPag = usePagination(criticalAndNpoPatients, 10);
 
   return (
     <div className="old-reg-stack">
@@ -289,6 +296,7 @@ export default function NurseDashboardScreen({
                 (allPatients.length === 0 ? (
                   <div className="empty">No active admitted patients in this ward.</div>
                 ) : (
+                  <>
                   <div className="table-wrap">
                     <table>
                       <thead>
@@ -302,7 +310,7 @@ export default function NurseDashboardScreen({
                         </tr>
                       </thead>
                       <tbody>
-                        {allPatients.map(p => (
+                        {kpiAdmittedPag.pagedItems.map(p => (
                           <tr key={p.admissionId}>
                             <td>
                               <b>{p.bedNumber}</b>
@@ -341,12 +349,15 @@ export default function NurseDashboardScreen({
                       </tbody>
                     </table>
                   </div>
+                  <PaginationBar {...kpiAdmittedPag.paginationProps} />
+                  </>
                 ))}
 
               {activeKpi === 'dischargedToday' &&
                 (dischargedToday.length === 0 ? (
                   <div className="empty">No patients discharged today in this ward scope.</div>
                 ) : (
+                  <>
                   <div className="table-wrap">
                     <table>
                       <thead>
@@ -359,7 +370,7 @@ export default function NurseDashboardScreen({
                         </tr>
                       </thead>
                       <tbody>
-                        {dischargedToday.map(a => (
+                        {kpiDischargedPag.pagedItems.map(a => (
                           <tr key={a.id || a.ipid}>
                             <td>
                               <b>{a.ipid}</b>
@@ -380,12 +391,15 @@ export default function NurseDashboardScreen({
                       </tbody>
                     </table>
                   </div>
+                  <PaginationBar {...kpiDischargedPag.paginationProps} />
+                  </>
                 ))}
 
               {activeKpi === 'dueMeds' &&
                 (dueMedsList.length === 0 ? (
                   <div className="empty">No due medication doses remaining for today.</div>
                 ) : (
+                  <>
                   <div className="table-wrap">
                     <table>
                       <thead>
@@ -399,7 +413,7 @@ export default function NurseDashboardScreen({
                         </tr>
                       </thead>
                       <tbody>
-                        {dueMedsList.map(s => (
+                        {kpiDueMedsPag.pagedItems.map(s => (
                           <tr key={s.id}>
                             <td>
                               <b>{s.scheduledTimeLabel}</b>
@@ -426,6 +440,8 @@ export default function NurseDashboardScreen({
                       </tbody>
                     </table>
                   </div>
+                  <PaginationBar {...kpiDueMedsPag.paginationProps} />
+                  </>
                 ))}
 
               {activeKpi === 'criticalVitalsNpo' && (
@@ -457,6 +473,7 @@ export default function NurseDashboardScreen({
                   {criticalAndNpoPatients.length === 0 ? (
                     <div className="empty">No patients match this alert filter.</div>
                   ) : (
+                    <>
                     <div className="table-wrap">
                       <table>
                         <thead>
@@ -469,7 +486,7 @@ export default function NurseDashboardScreen({
                           </tr>
                         </thead>
                         <tbody>
-                          {criticalAndNpoPatients.map(p => (
+                          {kpiAlertsPag.pagedItems.map(p => (
                             <tr key={p.admissionId}>
                               <td>
                                 <b>{p.bedNumber}</b>
@@ -500,6 +517,8 @@ export default function NurseDashboardScreen({
                         </tbody>
                       </table>
                     </div>
+                    <PaginationBar {...kpiAlertsPag.paginationProps} />
+                    </>
                   )}
                 </>
               )}
@@ -544,16 +563,16 @@ export default function NurseDashboardScreen({
           </div>
         </div>
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table nursing-board-table" style={{ width: '100%', tableLayout: 'fixed' }}>
             <thead>
               <tr>
-                <th>Ward / Bed</th>
-                <th>Patient / IPID</th>
-                <th>Consultant</th>
-                <th>Diet / NPO</th>
-                <th>Latest Vitals</th>
-                <th>Tasks / Meds</th>
-                <th>Quick Actions</th>
+                <th style={{ width: '12%' }}>Ward / Bed</th>
+                <th style={{ width: '16%' }}>Patient / IPID</th>
+                <th style={{ width: '14%' }}>Consultant</th>
+                <th style={{ width: '10%' }}>Diet / NPO</th>
+                <th style={{ width: '23%' }}>Latest Vitals</th>
+                <th style={{ width: '10%' }}>Tasks / Meds</th>
+                <th style={{ width: '15%' }}>Quick Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -564,7 +583,7 @@ export default function NurseDashboardScreen({
                   </td>
                 </tr>
               ) : (
-                filteredPatients.map(p => (
+                boardPag.pagedItems.map(p => (
                   <tr key={p.admissionId}>
                     <td>
                       <b>{p.bedNumber}</b>
@@ -593,15 +612,15 @@ export default function NurseDashboardScreen({
                         <small style={{ color: '#94a3b8' }}>Not ordered</small>
                       )}
                     </td>
-                    <td style={{ maxWidth: 230 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                         {p.latestAlertFlag === 'CRITICAL' && (
                           <span className="pill red">CRITICAL</span>
                         )}
                         {p.latestAlertFlag === 'WARNING' && (
                           <span className="pill amber">WARNING</span>
                         )}
-                        <small>{p.latestVitalsSummary}</small>
+                        <small style={{ marginTop: 0 }}>{p.latestVitalsSummary}</small>
                       </div>
                     </td>
                     <td>
@@ -610,27 +629,30 @@ export default function NurseDashboardScreen({
                       </span>
                     </td>
                     <td>
-                      <div className="row-actions" style={{ flexWrap: 'wrap', gap: 5 }}>
+                      <div className="row-actions" style={{ flexWrap: 'wrap', gap: 4 }}>
                         <button
                           type="button"
                           className="btn outline btn-sm"
+                          style={{ padding: '4px 7px', fontSize: 11 }}
                           onClick={() => onJumpToPatientTab('vitals', p.ipid)}
                         >
-                          <Activity size={13} /> Vitals
+                          <Activity size={12} /> Vitals
                         </button>
                         <button
                           type="button"
                           className="btn outline btn-sm"
+                          style={{ padding: '4px 7px', fontSize: 11 }}
                           onClick={() => onJumpToPatientTab('mar', p.ipid)}
                         >
-                          <Pill size={13} /> MAR
+                          <Pill size={12} /> MAR
                         </button>
                         <button
                           type="button"
                           className="btn outline btn-sm"
+                          style={{ padding: '4px 7px', fontSize: 11 }}
                           onClick={() => onJumpToPatientTab('tasks', p.ipid)}
                         >
-                          <ClipboardList size={13} /> Care
+                          <ClipboardList size={12} /> Care
                         </button>
                       </div>
                     </td>
@@ -640,6 +662,7 @@ export default function NurseDashboardScreen({
             </tbody>
           </table>
         </div>
+        <PaginationBar {...boardPag.paginationProps} />
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import { ClipboardList, PlusCircle, Stethoscope } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { createIpRound, getIpRounds, searchIpAdmissions } from './api';
 import IpPatientPicker from './IpPatientPicker';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage } from './opUtils';
 
 const ROUND_TYPES = ['MORNING', 'EVENING', 'NIGHT', 'SPECIALIST', 'EMERGENCY'];
@@ -24,6 +25,7 @@ export default function IpDailyRoundsScreen() {
   const [notice, setNotice] = useState('');
   const [isError, setIsError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const roundsPag = usePagination(rounds, 10);
 
   const [form, setForm] = useState({
     ipid: '',
@@ -272,7 +274,7 @@ export default function IpDailyRoundsScreen() {
                   </td>
                 </tr>
               ) : (
-                rounds.map(r => (
+                roundsPag.pagedItems.map(r => (
                   <tr key={r.id}>
                     <td>
                       <b>{r.roundCode}</b>
@@ -318,6 +320,7 @@ export default function IpDailyRoundsScreen() {
             </tbody>
           </table>
         </div>
+        <PaginationBar {...roundsPag.paginationProps} />
       </div>
     </div>
   );
