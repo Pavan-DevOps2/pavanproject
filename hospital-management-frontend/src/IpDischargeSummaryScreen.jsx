@@ -73,7 +73,7 @@ function printSummaryPdf(summary) {
   exportDischargeSummaryPdf({ summary, action: 'download' });
 }
 
-export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDischarged }) {
+export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDischarged, onOpenCaseSheet }) {
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [admissionStatus, setAdmissionStatus] = useState('ADMITTED');
@@ -555,6 +555,15 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
               >
                 <Printer size={14} /> Print PDF
               </button>
+              {onOpenCaseSheet && (
+                <button
+                  type="button"
+                  className="btn outline btn-sm"
+                  onClick={() => onOpenCaseSheet(selectedRecord.ipid)}
+                >
+                  <Printer size={14} /> Complete Case Sheet Print
+                </button>
+              )}
             </div>
           </div>
 

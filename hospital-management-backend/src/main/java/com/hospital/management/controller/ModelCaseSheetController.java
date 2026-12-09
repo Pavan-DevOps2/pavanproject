@@ -1,8 +1,10 @@
 package com.hospital.management.controller;
 
 import com.hospital.management.dto.ModelCaseDtos.*;
+import com.hospital.management.service.ModelCaseSheetExecutionService;
 import com.hospital.management.service.ModelCaseSheetService;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -15,9 +17,15 @@ import java.util.List;
 public class ModelCaseSheetController {
 
     private final ModelCaseSheetService service;
+    private ModelCaseSheetExecutionService executionService;
 
     public ModelCaseSheetController(ModelCaseSheetService service) {
         this.service = service;
+    }
+
+    @Autowired(required = false)
+    public void setExecutionService(ModelCaseSheetExecutionService executionService) {
+        this.executionService = executionService;
     }
 
     @GetMapping
@@ -72,5 +80,27 @@ public class ModelCaseSheetController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
         service.delete(id);
+    }
+
+    @GetMapping("/{id}/system-patients")
+    public List<SystemPatientCandidateResponse> listSystemPatients(@PathVariable Long id) {
+        return executionService.listSystemPatientsForCaseSheet(id);
+    }
+
+    @PostMapping("/{id}/assign-system-patients")
+    public AssignSystemPatientsResponse assignToSystemPatients(
+        @PathVariable Long id,
+        @Valid @RequestBody AssignSystemPatientsRequest request
+    ) {
+        return executionService.assignCaseSheetToSystemPatients(
+            id,
+            request.ipids(),
+            Boolean.TRUE.equals(request.runTillDischargeNow())
+        );
+    }
+
+    @PostMapping("/admissions/{ipid}/run-till-discharge")
+    public AssignSystemPatientsResponse runPatientTillDischarge(@PathVariable String ipid) {
+        return executionService.runPatientTillDischargeNow(ipid);
     }
 }

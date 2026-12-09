@@ -351,4 +351,42 @@ public final class ModelCaseDtos {
         String testType,
         List<LabTestParamTemplateItem> parameters
     ) {}
+
+    public record SystemPatientCandidateResponse(
+        Long admissionId,
+        String ipid,
+        String pmrn,
+        String patientName,
+        Integer age,
+        String gender,
+        String specialization,
+        String wardName,
+        String bedNumber,
+        String doctor,
+        LocalDateTime admitDateTime,
+        Long currentCaseSheetId,
+        String currentCaseSheetCode,
+        String currentDiagnosis,
+        Integer plannedStayDays,
+        Integer lastCaseDayApplied,
+        LocalDateTime expectedDischargeAt,
+        boolean eligible,
+        String eligibilityReason
+    ) {}
+
+    public record AssignSystemPatientsRequest(
+        @jakarta.validation.constraints.NotEmpty(message = "Select at least one SYSTEM IP patient")
+        List<String> ipids,
+        Boolean runTillDischargeNow
+    ) {}
+
+    public record AssignSystemPatientsResponse(
+        Long caseSheetId,
+        String caseSheetCode,
+        String diagnosisName,
+        int assignedCount,
+        int dischargedCount,
+        List<String> assignedIpids,
+        List<String> dischargedIpids
+    ) {}
 }

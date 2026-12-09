@@ -14,15 +14,19 @@ import {
   Search,
   Sparkles,
   Stethoscope,
-  Trash2
+  Trash2,
+  UserCheck
 } from 'lucide-react';
 import {
+  assignModelCaseToSystemPatients,
   createModelCaseSheet,
   deleteModelCaseSheet,
   getModelCaseLabTestTemplate,
   getModelCaseSheetOptions,
   getModelCaseSheets,
+  getModelCaseSystemPatients,
   previewModelCaseSheetMatch,
+  runModelCaseTillDischargeNow,
   toggleModelCaseSheet,
   updateModelCaseSheet
 } from './api';
@@ -241,6 +245,13 @@ export default function ModelCaseSheetsScreen({ opDepartments = [] }) {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState({ type: '', text: '' });
 
+  const [systemPatients, setSystemPatients] = useState([]);
+  const [loadingSystemPatients, setLoadingSystemPatients] = useState(false);
+  const [patientSearch, setPatientSearch] = useState('');
+  const [onlyEligiblePatients, setOnlyEligiblePatients] = useState(true);
+  const [selectedIpids, setSelectedIpids] = useState([]);
+  const [assigningPatients, setAssigningPatients] = useState(false);
+
   const departments = useMemo(() => {
     if (options.departments.length > 0) return options.departments;
     return opDepartments.map(d => d.name);
@@ -284,6 +295,103 @@ export default function ModelCaseSheetsScreen({ opDepartments = [] }) {
 
   const sheetsPag = usePagination(filteredSheets, 10);
 
+  const loadSystemPatients = async caseSheetId => {
+    if (!caseSheetId) {
+      setSystemPatients([]);
+      setSelectedIpids([]);
+      return;
+    }
+    setLoadingSystemPatients(true);
+    try {
+      const { data } = await getModelCaseSystemPatients(caseSheetId);
+      setSystemPatients(data || []);
+      setSelectedIpids([]);
+    } catch (err) {
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load SYSTEM IP patients.') });
+    } finally {
+      setLoadingSystemPatients(false);
+    }
+  };
+
+  useEffect(() => {
+    if (editorTab === 'assign' && editingId) {
+      loadSystemPatients(editingId);
+    }
+  }, [editorTab, editingId]);
+
+  const filteredSystemPatients = useMemo(() => {
+    const q = patientSearch.trim().toLowerCase();
+    return systemPatients.filter(p => {
+      if (onlyEligiblePatients && !p.eligible) return false;
+      if (!q) return true;
+      return (
+        String(p.ipid || '').toLowerCase().includes(q) ||
+        String(p.pmrn || '').toLowerCase().includes(q) ||
+        String(p.patientName || '').toLowerCase().includes(q) ||
+        String(p.wardName || '').toLowerCase().includes(q) ||
+        String(p.specialization || '').toLowerCase().includes(q)
+      );
+    });
+  }, [systemPatients, patientSearch, onlyEligiblePatients]);
+
+  const togglePatientSelection = ipid => {
+    setSelectedIpids(prev => (prev.includes(ipid) ? prev.filter(x => x !== ipid) : [...prev, ipid]));
+  };
+
+  const selectAllFilteredPatients = () => {
+    const next = filteredSystemPatients.map(p => p.ipid);
+    setSelectedIpids(next);
+  };
+
+  const handleAssignToSystemPatients = async (runTillDischargeNow = false) => {
+    if (!editingId) {
+      setNotice({ type: 'error', text: 'Save or select a Model Case Sheet first.' });
+      return;
+    }
+    if (selectedIpids.length === 0) {
+      setNotice({ type: 'error', text: 'Select at least one SYSTEM IP patient to apply this case sheet.' });
+      return;
+    }
+    setAssigningPatients(true);
+    setNotice({ type: '', text: '' });
+    try {
+      const { data } = await assignModelCaseToSystemPatients(editingId, {
+        ipids: selectedIpids,
+        runTillDischargeNow
+      });
+      setNotice({
+        type: 'success',
+        text: runTillDischargeNow
+          ? `Applied "${data.diagnosisName}" (${data.caseSheetCode}) and completed full treatment till discharge for ${data.dischargedCount} SYSTEM patient(s): ${data.dischargedIpids.join(', ')}.`
+          : `Applied "${data.diagnosisName}" (${data.caseSheetCode}) to ${data.assignedCount} SYSTEM patient(s). Treatment will run day-by-day automatically till discharge${data.dischargedCount > 0 ? ` (${data.dischargedCount} already due & discharged)` : ''}.`
+      });
+      await loadSystemPatients(editingId);
+    } catch (err) {
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to apply case sheet to SYSTEM patients.') });
+    } finally {
+      setAssigningPatients(false);
+    }
+  };
+
+  const handleRunSingleTillDischarge = async ipid => {
+    setAssigningPatients(true);
+    setNotice({ type: '', text: '' });
+    try {
+      const { data } = await runModelCaseTillDischargeNow(ipid);
+      setNotice({
+        type: 'success',
+        text: `Completed all remaining hospital days and finalized discharge for ${ipid} (${data.caseSheetCode}).`
+      });
+      if (editingId) {
+        await loadSystemPatients(editingId);
+      }
+    } catch (err) {
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to run case sheet till discharge.') });
+    } finally {
+      setAssigningPatients(false);
+    }
+  };
+
   const selectForEdit = sheet => {
     setActiveLabResultIdx(null);
     setEditingId(sheet.id);
@@ -302,6 +410,8 @@ export default function ModelCaseSheetsScreen({ opDepartments = [] }) {
   const resetForm = () => {
     setActiveLabResultIdx(null);
     setEditingId(null);
+    setSystemPatients([]);
+    setSelectedIpids([]);
     setForm(emptyCaseSheet(departments[0] || 'General Medicine'));
     setEditorTab('rules');
     setNotice({ type: '', text: '' });
@@ -334,6 +444,39 @@ export default function ModelCaseSheetsScreen({ opDepartments = [] }) {
           nursingTaskCategory: 'CARE',
           nursingTaskInstructions: 'Routine shift monitoring and MAR charting.'
         }
+      ]
+    }));
+  };
+
+  const addThreeShiftDayNotes = () => {
+    const nextDay = form.dayNotes.length > 0
+      ? Math.max(...form.dayNotes.map(d => Number(d.dayNumber || 1))) + 1
+      : 1;
+    const dx = form.diagnosisName ? `${form.diagnosisName} - ` : '';
+    const shifts = [
+      { key: 'MORNING', label: 'Morning', time: '08:00' },
+      { key: 'EVENING', label: 'Afternoon', time: '14:00' },
+      { key: 'NIGHT', label: 'Night', time: '20:00' }
+    ];
+    setForm(prev => ({
+      ...prev,
+      dayNotes: [
+        ...prev.dayNotes,
+        ...shifts.map(sh => ({
+          dayNumber: nextDay,
+          roundType: sh.key,
+          severityFlag: 'STABLE',
+          doctorSubjective: `${sh.label} Round (Day ${nextDay}): patient comfortable, symptoms monitored.`,
+          doctorObjective: `${sh.label} Exam: vitals stable, systemic examination satisfactory.`,
+          doctorAssessment: `${dx}Day ${nextDay} ${sh.label.toLowerCase()} clinical evaluation.`,
+          doctorPlanAndAdvice: `Continue inpatient therapy and ${sh.label.toLowerCase()} monitoring.`,
+          doctorMedicationsSummary: '',
+          nursingShift: sh.key,
+          nursingShiftNote: `Day ${nextDay} ${sh.label.toLowerCase()} shift: vitals recorded, ${sh.time} MAR doses administered.`,
+          nursingTaskTitle: `Day ${nextDay} ${sh.label} - Nursing Monitoring & MAR`,
+          nursingTaskCategory: 'CARE',
+          nursingTaskInstructions: `Record ${sh.label.toLowerCase()} vitals and administer ${sh.time} medications.`
+        }))
       ]
     }));
   };
@@ -809,6 +952,15 @@ export default function ModelCaseSheetsScreen({ opDepartments = [] }) {
               <button type="button" className={editorTab === 'treatments' ? 'selected' : ''} onClick={() => setEditorTab('treatments')}>
                 <Pill size={14} /> 4. Treatments &amp; Discharge ({form.treatments.length})
               </button>
+              <button
+                type="button"
+                className={editorTab === 'assign' ? 'selected' : ''}
+                disabled={!editingId}
+                title={editingId ? 'Apply this case sheet to active SYSTEM IP patients' : 'Save or select a case sheet first'}
+                onClick={() => setEditorTab('assign')}
+              >
+                <UserCheck size={14} /> 5. Apply to SYSTEM IP Patients
+              </button>
             </div>
 
             {editorTab === 'rules' && (
@@ -946,13 +1098,18 @@ export default function ModelCaseSheetsScreen({ opDepartments = [] }) {
 
             {editorTab === 'notes' && (
               <div style={{ display: 'grid', gap: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                   <p className="muted" style={{ margin: 0 }}>
-                    Define day-by-day Doctor SOAP Round Notes and Nursing Shift Notes &amp; Tasks.
+                    Define day-by-day Morning, Afternoon (Evening), and Night Doctor SOAP Notes and Nursing Shift Notes &amp; Tasks.
                   </p>
-                  <button type="button" className="btn outline btn-sm" onClick={addDayNote}>
-                    <Plus size={14} /> Add Hospital Day Note
-                  </button>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button type="button" className="btn outline btn-sm" onClick={addThreeShiftDayNotes}>
+                      <Plus size={14} /> Add Morning + Afternoon + Night Day
+                    </button>
+                    <button type="button" className="btn outline btn-sm" onClick={addDayNote}>
+                      <Plus size={14} /> Add Single Shift Note
+                    </button>
+                  </div>
                 </div>
 
                 {form.dayNotes.map((dn, idx) => (
@@ -969,7 +1126,9 @@ export default function ModelCaseSheetsScreen({ opDepartments = [] }) {
                           onChange={e => updateDayNote(idx, 'dayNumber', e.target.value)}
                         />
                         <select value={dn.roundType} onChange={e => updateDayNote(idx, 'roundType', e.target.value)}>
-                          {ROUND_TYPES.map(rt => <option key={rt} value={rt}>{rt}</option>)}
+                          {ROUND_TYPES.map(rt => (
+                            <option key={rt} value={rt}>{rt === 'EVENING' ? 'EVENING (Afternoon)' : rt}</option>
+                          ))}
                         </select>
                         <select value={dn.severityFlag} onChange={e => updateDayNote(idx, 'severityFlag', e.target.value)}>
                           {SEVERITIES.map(sv => <option key={sv} value={sv}>{sv}</option>)}
@@ -1003,7 +1162,9 @@ export default function ModelCaseSheetsScreen({ opDepartments = [] }) {
                       <div className="field">
                         <label>Nursing Shift</label>
                         <select value={dn.nursingShift || 'MORNING'} onChange={e => updateDayNote(idx, 'nursingShift', e.target.value)}>
-                          {SHIFTS.map(sh => <option key={sh} value={sh}>{sh}</option>)}
+                          {SHIFTS.map(sh => (
+                            <option key={sh} value={sh}>{sh === 'EVENING' ? 'EVENING (Afternoon)' : sh}</option>
+                          ))}
                         </select>
                       </div>
                       <div className="field">
@@ -1508,6 +1669,154 @@ export default function ModelCaseSheetsScreen({ opDepartments = [] }) {
                     </div>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {editorTab === 'assign' && (
+              <div style={{ display: 'grid', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <h4 style={{ margin: 0 }}>Apply &ldquo;{form.diagnosisName}&rdquo; ({form.caseSheetCode}) to SYSTEM IP Patients</h4>
+                    <p className="muted" style={{ margin: '4px 0 0', fontSize: 12 }}>
+                      Once assigned, this protocol runs automatically day-by-day (notes, vitals, investigations, MAR) until expected discharge,
+                      or you can complete the full course till discharge immediately.
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn outline btn-sm"
+                      disabled={assigningPatients || selectedIpids.length === 0}
+                      onClick={() => handleAssignToSystemPatients(false)}
+                    >
+                      <PlayCircle size={14} /> Assign (Run Auto Till Discharge) ({selectedIpids.length})
+                    </button>
+                    <button
+                      type="button"
+                      className="btn primary btn-sm"
+                      disabled={assigningPatients || selectedIpids.length === 0}
+                      onClick={() => handleAssignToSystemPatients(true)}
+                    >
+                      <CheckCircle2 size={14} /> Assign &amp; Complete Till Discharge Now ({selectedIpids.length})
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input
+                    type="text"
+                    placeholder="Search SYSTEM IPID, UHID, name, ward..."
+                    value={patientSearch}
+                    onChange={e => setPatientSearch(e.target.value)}
+                    style={{ maxWidth: 280 }}
+                  />
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+                    <input
+                      type="checkbox"
+                      checked={onlyEligiblePatients}
+                      onChange={e => setOnlyEligiblePatients(e.target.checked)}
+                    />
+                    Show only eligible ({form.specialization})
+                  </label>
+                  <button type="button" className="btn light btn-sm" onClick={selectAllFilteredPatients}>
+                    Select All ({filteredSystemPatients.length})
+                  </button>
+                  <button type="button" className="btn light btn-sm" onClick={() => setSelectedIpids([])}>
+                    Clear Selection
+                  </button>
+                  <button type="button" className="btn light btn-sm" onClick={() => editingId && loadSystemPatients(editingId)}>
+                    <RotateCcw size={13} /> Refresh
+                  </button>
+                </div>
+
+                {loadingSystemPatients ? (
+                  <div className="muted">Loading active SYSTEM IP admissions...</div>
+                ) : filteredSystemPatients.length === 0 ? (
+                  <div className="empty">
+                    No active SYSTEM IP patients match this filter. Uncheck &ldquo;Show only eligible&rdquo; or admit Bulk/System IP patients first.
+                  </div>
+                ) : (
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: 34 }} />
+                        <th>IPID / UHID</th>
+                        <th>Patient</th>
+                        <th>Department / Ward</th>
+                        <th>Admitted</th>
+                        <th>Current Case Sheet &amp; Progress</th>
+                        <th>Eligibility</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredSystemPatients.map(p => {
+                        const checked = selectedIpids.includes(p.ipid);
+                        const isThisSheet = Number(p.currentCaseSheetId) === Number(editingId);
+                        return (
+                          <tr key={p.ipid}>
+                            <td>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => togglePatientSelection(p.ipid)}
+                              />
+                            </td>
+                            <td>
+                              <b>{p.ipid}</b>
+                              <div className="muted"><small>{p.pmrn}</small></div>
+                            </td>
+                            <td>
+                              {p.patientName}
+                              <div className="muted"><small>{p.age ?? '-'}y / {p.gender || '-'}</small></div>
+                            </td>
+                            <td>
+                              {p.specialization}
+                              <div className="muted"><small>{p.wardName} / {p.bedNumber}</small></div>
+                            </td>
+                            <td><small>{p.admitDateTime ? String(p.admitDateTime).replace('T', ' ').slice(0, 16) : '-'}</small></td>
+                            <td>
+                              {p.currentCaseSheetId ? (
+                                <div>
+                                  <span className={`pill ${isThisSheet ? 'ok' : ''}`} style={{ fontSize: 10.5 }}>
+                                    {p.currentCaseSheetCode || 'ASSIGNED'}
+                                  </span>{' '}
+                                  <small>{p.currentDiagnosis || ''}</small>
+                                  <div className="muted">
+                                    <small>
+                                      Day {p.lastCaseDayApplied ?? 0}/{p.plannedStayDays ?? '-'}
+                                      {p.expectedDischargeAt ? ` · Due ${String(p.expectedDischargeAt).replace('T', ' ').slice(0, 10)}` : ''}
+                                    </small>
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="muted"><small>Not Assigned</small></span>
+                              )}
+                            </td>
+                            <td>
+                              <span className={`pill ${p.eligible ? 'ok' : 'warn'}`} style={{ fontSize: 10 }}>
+                                {p.eligibilityReason}
+                              </span>
+                            </td>
+                            <td>
+                              {p.currentCaseSheetId && (
+                                <button
+                                  type="button"
+                                  className="badge-btn"
+                                  disabled={assigningPatients}
+                                  onClick={() => handleRunSingleTillDischarge(p.ipid)}
+                                  title="Execute all remaining days and discharge this patient now"
+                                >
+                                  Run Till Discharge
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
               </div>
             )}
           </form>

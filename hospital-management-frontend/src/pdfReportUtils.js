@@ -1603,3 +1603,667 @@ export function exportDischargeSummaryPdf({ summary, action = 'download', onPopu
     printPdfDoc(doc, onPopupBlocked);
   }
 }
+
+function fmtDossierDt(dt) {
+  if (!dt) return '-';
+  const s = String(dt).replace('T', ' ');
+  return s.length >= 16 ? s.slice(0, 16) : s;
+}
+
+function fmtDossierDate(d) {
+  if (!d) return '-';
+  return String(d).slice(0, 10);
+}
+
+function shiftDisplay(val) {
+  const up = String(val || '').toUpperCase();
+  if (up === 'EVENING') return 'AFTERNOON / EVENING';
+  return up || '-';
+}
+
+function drawCaseSheetSubHeader(doc, cfg, adm, sectionTitle) {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const marginX = 12;
+  const font = getFont(cfg);
+  let y = drawTemplatedHeader(doc, cfg, {
+    title: sectionTitle,
+    departmentLabel: 'INPATIENT CLINICAL CASE SHEET'
+  });
+  doc.setFillColor(240, 253, 250);
+  doc.setDrawColor(153, 246, 228);
+  doc.rect(marginX, y - 3, pageWidth - marginX * 2, 11, 'FD');
+  doc.setFont(font, 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 118, 110);
+  doc.text(
+    `IPID: ${adm?.ipid || '-'}   |   UHID: ${adm?.pmrn || '-'}   |   Patient: ${String(adm?.patientName || '-').toUpperCase()} (${adm?.age ?? '-'} / ${adm?.gender || '-'})`,
+    marginX + 3,
+    y + 1.5
+  );
+  doc.setFont(font, 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(51, 65, 85);
+  doc.text(
+    `Dept: ${adm?.specialization || '-'}   |   Consultant: ${adm?.doctor || '-'}   |   Ward/Bed: ${adm?.wardName || '-'} / ${adm?.bedNumber || '-'}`,
+    marginX + 3,
+    y + 6
+  );
+  return y + 12;
+}
+
+/**
+ * Builds the complete page-by-page Inpatient Case Sheet PDF (A4 Portrait):
+ * - Page 1: Admission Card
+ * - Next Page(s): Date-wise Doctor Notes (Admission -> Discharge)
+ * - Next Page(s): Date-wise Nursing Notes (Care Plan, Vitals, Tasks, MAR, Diet)
+ * - Next Page(s): Investigations Ordered + Lab, Radiology & Blood Bank Reports
+ * - Last Page(s): Complete Discharge Summary
+ */
+export function buildCompleteCaseSheetPdfDoc({ dossier, overrides = null }) {
+  const cfg = getPrintConfig({ paperSize: 'A4', ...overrides });
+  const { doc, pageWidth, pageHeight, marginX, font } = createTemplatedDoc(cfg, 'portrait');
+  const maxWidth = pageWidth - marginX * 2;
+  const adm = dossier?.admission || {};
+  const ds = dossier?.dischargeSummary || {};
+
+  const ensureSpace = (currentY, needed = 24, sectionTitle = 'INPATIENT CASE SHEET') => {
+    if (currentY + needed > pageHeight - 16) {
+      doc.addPage();
+      return drawCaseSheetSubHeader(doc, cfg, adm, sectionTitle);
+    }
+    return currentY;
+  };
+
+  const addTextBlock = (currentY, label, value, sectionTitle) => {
+    const text = String(value || '').trim();
+    if (!text) return currentY;
+    let y = ensureSpace(currentY, 16, sectionTitle);
+    doc.setFont(font, 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(13, 148, 136);
+    doc.text(label, marginX, y);
+    y += 4.2;
+    doc.setFont(font, 'normal');
+    doc.setFontSize(8.8);
+    doc.setTextColor(23, 43, 77);
+    const lines = doc.splitTextToSize(text, maxWidth);
+    for (const line of lines) {
+      y = ensureSpace(y, 6, sectionTitle);
+      doc.text(line, marginX, y);
+      y += 4;
+    }
+    return y + 2;
+  };
+
+  // =========================================================================
+  // PAGE 1: ADMISSION CARD
+  // =========================================================================
+  let y = drawTemplatedHeader(doc, cfg, {
+    title: 'INPATIENT CASE SHEET — ADMISSION CARD',
+    departmentLabel: 'HEALTH MANAGEMENT INFORMATION SYSTEM (HMIS)'
+  });
+
+  y = drawTwoColumnMetadata(
+    doc,
+    cfg,
+    [
+      ['IPID', adm.ipid || '-', true, true],
+      ['UHID (PMRN)', adm.pmrn || '-', true],
+      ['OPID', adm.opid || '-', false],
+      ['Patient Name', String(adm.patientName || '-').toUpperCase(), true],
+      ['Age / Gender', `${adm.age ?? '-'} / ${adm.gender || '-'}`, false],
+      ['Marital Status', adm.maritalStatus || '-', false],
+      ['Father / Husband', adm.fatherName || adm.husbandName || '-', false],
+      ['Next of Kin', adm.nextOfKin || '-', false],
+      ['Mobile / Emergency', `${adm.mobileNumber || '-'} / ${adm.emergencyContact || '-'}`, false],
+      ['Aadhaar / ABHA', `${adm.aadharNumber || '-'} / ${adm.abhaId || '-'}`, false],
+      ['Address', [adm.address, adm.area, adm.city, adm.state, adm.country].filter(Boolean).join(', ') || '-', false]
+    ],
+    [
+      ['Admission Date', fmtDossierDt(adm.admitDateTime), true],
+      ['Discharge Date', adm.dischargeDateTime ? fmtDossierDt(adm.dischargeDateTime) : 'Active Inpatient', false],
+      ['Admission Status', adm.status || '-', true],
+      ['Admission Type', adm.admissionType || '-', false],
+      ['Patient / Fee Type', `${adm.patientType || '-'} / ${adm.feeType || '-'}`, false],
+      ['Department', `${adm.specialization || '-'}${adm.subDepartment ? ` (${adm.subDepartment})` : ''}`, true],
+      ['Unit', adm.unitName || '-', false],
+      ['Consultant Doctor', adm.doctor || '-', true],
+      ['Ward / Bed', `${adm.wardName || '-'} / ${adm.bedNumber || '-'} (${adm.bedType || '-'})`, false],
+      ['Height / Weight', `${adm.heightCm || '-'} cm / ${adm.weightKg || '-'} kg`, false],
+      ['MLC Case', adm.mlc ? `YES (${adm.mlcNumber || '-'})` : 'NO', false]
+    ],
+    y
+  );
+
+  y = addTextBlock(
+    y + 2,
+    'Provisional / Admission Diagnosis',
+    dossier?.provisionalDiagnosis || ds?.admissionDiagnosis || adm.remarks || 'Recorded on inpatient clinical evaluation.',
+    'INPATIENT CASE SHEET — ADMISSION CARD'
+  );
+  if (dossier?.plannedStayDays) {
+    y = addTextBlock(
+      y,
+      'Planned Hospital Stay',
+      `${dossier.plannedStayDays} Day(s)${dossier.expectedDischargeAt ? ` (Expected Discharge: ${fmtDossierDt(dossier.expectedDischargeAt)})` : ''}`,
+      'INPATIENT CASE SHEET — ADMISSION CARD'
+    );
+  }
+  if (adm.remarks) {
+    y = addTextBlock(y, 'Admission Remarks', adm.remarks, 'INPATIENT CASE SHEET — ADMISSION CARD');
+  }
+
+  const transfers = Array.isArray(dossier?.bedTransfers) ? dossier.bedTransfers : [];
+  if (transfers.length > 0) {
+    y = ensureSpace(y + 2, 25, 'INPATIENT CASE SHEET — ADMISSION CARD');
+    doc.setFont(font, 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(13, 148, 136);
+    doc.text('Ward & Bed Transfer History', marginX, y);
+    autoTable(doc, {
+      startY: y + 2,
+      margin: { left: marginX, right: marginX, bottom: 18 },
+      head: [['Date & Time', 'From Ward / Bed', 'To Ward / Bed', 'Allotted Type']],
+      body: transfers.map(t => [
+        fmtDossierDt(t.transferredAt),
+        `${t.fromWardName || '-'} / ${t.fromBedNumber || '-'} (${t.fromBedType || '-'})`,
+        `${t.toWardName || '-'} / ${t.toBedNumber || '-'}`,
+        t.allottedBedType || t.requestedBedType || '-'
+      ]),
+      theme: 'grid',
+      headStyles: { font, fillColor: [13, 148, 136], textColor: 255, fontSize: 8 },
+      styles: { font, fontSize: 8, cellPadding: 2 }
+    });
+    y = doc.lastAutoTable.finalY + 6;
+  }
+
+  drawSignatureBlock(doc, { ...cfg, leftSignatureLabel: 'Admitting Officer / Nurse', rightSignatureLabel: 'Consultant Doctor' }, Math.max(y + 12, pageHeight - 36));
+
+  // =========================================================================
+  // SECTION 2 (NEW PAGE): DOCTOR PROGRESS NOTES (DATE-WISE)
+  // =========================================================================
+  doc.addPage();
+  y = drawCaseSheetSubHeader(doc, cfg, adm, 'DOCTOR PROGRESS NOTES (DATE-WISE)');
+
+  const doctorDays = Array.isArray(dossier?.doctorNotesByDate) ? dossier.doctorNotesByDate : [];
+  if (doctorDays.length === 0) {
+    doc.setFont(font, 'italic');
+    doc.setFontSize(9.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('No doctor daily round notes recorded for this admission.', marginX, y + 6);
+  } else {
+    for (const dayGroup of doctorDays) {
+      y = ensureSpace(y, 28, 'DOCTOR PROGRESS NOTES (DATE-WISE)');
+      doc.setFillColor(241, 245, 249);
+      doc.rect(marginX, y, maxWidth, 6.5, 'F');
+      doc.setFont(font, 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Date: ${fmtDossierDate(dayGroup.date)}`, marginX + 2.5, y + 4.5);
+      y += 8;
+
+      autoTable(doc, {
+        startY: y,
+        margin: { left: marginX, right: marginX, bottom: 18 },
+        head: [['Time / Round', 'Doctor / Flag', 'Subjective & Objective', 'Assessment, Plan & Medications']],
+        body: (dayGroup.notes || []).map(n => [
+          `${fmtDossierDt(n.roundDateTime).slice(11, 16)}\n${shiftDisplay(n.roundType)}\n(${n.roundCode || '-'})`,
+          `${n.doctorName || '-'}\n[${n.severityFlag || 'STABLE'}]`,
+          `S: ${n.subjectiveFindings || '-'}\nO: ${n.objectiveFindings || '-'}`,
+          `A: ${n.assessment || '-'}\nP: ${n.planAndAdvice || '-'}${n.medications ? `\nRx: ${n.medications}` : ''}`
+        ]),
+        theme: 'grid',
+        headStyles: { font, fillColor: [13, 148, 136], textColor: 255, fontSize: 8 },
+        styles: { font, fontSize: 7.8, cellPadding: 2, overflow: 'linebreak', valign: 'top' },
+        columnStyles: {
+          0: { cellWidth: 28 },
+          1: { cellWidth: 28 },
+          2: { cellWidth: 62 },
+          3: { cellWidth: maxWidth - 118 }
+        }
+      });
+      y = doc.lastAutoTable.finalY + 5;
+    }
+  }
+
+  // =========================================================================
+  // SECTION 3 (NEW PAGE): NURSING NOTES (DATE-WISE)
+  // =========================================================================
+  doc.addPage();
+  y = drawCaseSheetSubHeader(doc, cfg, adm, 'NURSING NOTES, VITALS & MAR (DATE-WISE)');
+
+  const carePlans = Array.isArray(dossier?.nursingCarePlans) ? dossier.nursingCarePlans : [];
+  if (carePlans.length > 0) {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: marginX, right: marginX, bottom: 18 },
+      head: [['Care Plan', 'Nursing Diagnosis', 'Expected Goal', 'Interventions', 'Status']],
+      body: carePlans.map(cp => [
+        cp.planCode || '-',
+        cp.nursingDiagnosis || '-',
+        cp.expectedGoal || '-',
+        cp.interventions || '-',
+        cp.status || '-'
+      ]),
+      theme: 'grid',
+      headStyles: { font, fillColor: [15, 118, 110], textColor: 255, fontSize: 8 },
+      styles: { font, fontSize: 7.8, cellPadding: 2, overflow: 'linebreak', valign: 'top' }
+    });
+    y = doc.lastAutoTable.finalY + 5;
+  }
+
+  const dietOrders = Array.isArray(dossier?.dietOrders) ? dossier.dietOrders : [];
+  if (dietOrders.length > 0) {
+    y = ensureSpace(y, 20, 'NURSING NOTES, VITALS & MAR (DATE-WISE)');
+    autoTable(doc, {
+      startY: y,
+      margin: { left: marginX, right: marginX, bottom: 18 },
+      head: [['Diet Code', 'Diet Type', 'NPO', 'Start / End', 'Instructions', 'Status']],
+      body: dietOrders.map(d => [
+        d.dietCode || '-',
+        d.dietType || '-',
+        d.npo ? 'YES' : 'NO',
+        `${fmtDossierDt(d.startDateTime)} -> ${d.endDateTime ? fmtDossierDt(d.endDateTime) : 'Active'}`,
+        d.instructions || '-',
+        d.status || '-'
+      ]),
+      theme: 'grid',
+      headStyles: { font, fillColor: [51, 65, 85], textColor: 255, fontSize: 7.8 },
+      styles: { font, fontSize: 7.6, cellPadding: 1.8 }
+    });
+    y = doc.lastAutoTable.finalY + 5;
+  }
+
+  const nursingDays = Array.isArray(dossier?.nursingNotesByDate) ? dossier.nursingNotesByDate : [];
+  if (nursingDays.length === 0) {
+    doc.setFont(font, 'italic');
+    doc.setFontSize(9.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('No nursing vitals, tasks, or MAR records found for this admission.', marginX, y + 6);
+  } else {
+    for (const dayGroup of nursingDays) {
+      y = ensureSpace(y, 28, 'NURSING NOTES, VITALS & MAR (DATE-WISE)');
+      doc.setFillColor(241, 245, 249);
+      doc.rect(marginX, y, maxWidth, 6.5, 'F');
+      doc.setFont(font, 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Nursing Record Date: ${fmtDossierDate(dayGroup.date)}`, marginX + 2.5, y + 4.5);
+      y += 8;
+
+      const vitals = dayGroup.vitalsAndShiftNotes || [];
+      if (vitals.length > 0) {
+        autoTable(doc, {
+          startY: y,
+          margin: { left: marginX, right: marginX, bottom: 18 },
+          head: [['Shift / Time', 'Temp', 'Pulse', 'BP', 'RR', 'SpO2', 'Nurse', 'Nursing Shift Note']],
+          body: vitals.map(v => [
+            `${shiftDisplay(v.shift)}\n${fmtDossierDt(v.recordedAt).slice(11, 16)}`,
+            v.tempF != null ? `${v.tempF} F` : '-',
+            v.pulseBpm ?? '-',
+            v.bpSystolic != null ? `${v.bpSystolic}/${v.bpDiastolic ?? '-'}` : '-',
+            v.respRate ?? '-',
+            v.spo2Pct != null ? `${v.spo2Pct}%` : '-',
+            v.recordedByNurse || '-',
+            v.notes || '-'
+          ]),
+          theme: 'grid',
+          headStyles: { font, fillColor: [13, 148, 136], textColor: 255, fontSize: 7.6 },
+          styles: { font, fontSize: 7.5, cellPadding: 1.8, overflow: 'linebreak', valign: 'top' },
+          columnStyles: { 0: { cellWidth: 28 }, 7: { cellWidth: 66 } }
+        });
+        y = doc.lastAutoTable.finalY + 3.5;
+      }
+
+      const tasks = dayGroup.careTasks || [];
+      if (tasks.length > 0) {
+        y = ensureSpace(y, 20, 'NURSING NOTES, VITALS & MAR (DATE-WISE)');
+        autoTable(doc, {
+          startY: y,
+          margin: { left: marginX, right: marginX, bottom: 18 },
+          head: [['Category', 'Nursing Care Task', 'Status', 'Nurse / Notes']],
+          body: tasks.map(t => [
+            t.taskCategory || '-',
+            `${t.title || '-'}${t.instructions ? `\n(${t.instructions})` : ''}`,
+            t.status || '-',
+            `${t.completedBy || t.assignedNurse || '-'}${t.completionNotes ? `\n${t.completionNotes}` : ''}`
+          ]),
+          theme: 'grid',
+          headStyles: { font, fillColor: [71, 85, 105], textColor: 255, fontSize: 7.6 },
+          styles: { font, fontSize: 7.5, cellPadding: 1.8, overflow: 'linebreak', valign: 'top' }
+        });
+        y = doc.lastAutoTable.finalY + 3.5;
+      }
+
+      const mars = dayGroup.marLogs || [];
+      if (mars.length > 0) {
+        y = ensureSpace(y, 20, 'NURSING NOTES, VITALS & MAR (DATE-WISE)');
+        autoTable(doc, {
+          startY: y,
+          margin: { left: marginX, right: marginX, bottom: 18 },
+          head: [['Slot', 'Medication / Dose / Route', 'Status', 'Administered By / Time', 'Remarks']],
+          body: mars.map(m => [
+            m.scheduledTimeLabel || '-',
+            `${m.drugName || '-'} · ${m.doseGiven || m.dose || '-'} (${m.route || '-'}, ${m.frequency || '-'})`,
+            m.actionStatus || '-',
+            `${m.administeredBy || '-'}\n${fmtDossierDt(m.administeredAt)}`,
+            m.notes || '-'
+          ]),
+          theme: 'grid',
+          headStyles: { font, fillColor: [30, 64, 175], textColor: 255, fontSize: 7.5 },
+          styles: { font, fontSize: 7.4, cellPadding: 1.8, overflow: 'linebreak', valign: 'top' }
+        });
+        y = doc.lastAutoTable.finalY + 5;
+      }
+    }
+  }
+
+  // =========================================================================
+  // SECTION 4 (NEW PAGE): INVESTIGATIONS ORDERED & LAB / RADIOLOGY / BLOOD BANK REPORTS
+  // =========================================================================
+  doc.addPage();
+  y = drawCaseSheetSubHeader(doc, cfg, adm, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+
+  const ordered = Array.isArray(dossier?.investigationsOrdered) ? dossier.investigationsOrdered : [];
+  doc.setFont(font, 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(13, 148, 136);
+  doc.text(`1. Investigations & Procedures Ordered (${ordered.length})`, marginX, y);
+  y += 2;
+  if (ordered.length === 0) {
+    doc.setFont(font, 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('No investigations or procedures ordered.', marginX, y + 4);
+    y += 10;
+  } else {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: marginX, right: marginX, bottom: 18 },
+      head: [['Date & Time', 'Category', 'Order #', 'Investigation / Service', 'Priority', 'Status']],
+      body: ordered.map(o => [
+        fmtDossierDt(o.orderedAt),
+        o.category || '-',
+        o.orderCode || '-',
+        `${o.itemName || '-'}${o.clinicalIndication ? `\n(${o.clinicalIndication})` : ''}`,
+        o.priority || '-',
+        o.status || '-'
+      ]),
+      theme: 'grid',
+      headStyles: { font, fillColor: [13, 148, 136], textColor: 255, fontSize: 7.8 },
+      styles: { font, fontSize: 7.6, cellPadding: 1.8, overflow: 'linebreak' }
+    });
+    y = doc.lastAutoTable.finalY + 6;
+  }
+
+  // 4.2 Lab Reports
+  const labReports = Array.isArray(dossier?.labReports) ? dossier.labReports : [];
+  y = ensureSpace(y, 24, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+  doc.setFont(font, 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(13, 148, 136);
+  doc.text(`2. Laboratory Reports (${labReports.length} Order(s))`, marginX, y);
+  y += 4;
+  if (labReports.length === 0) {
+    doc.setFont(font, 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('No laboratory reports available.', marginX, y + 2);
+    y += 8;
+  } else {
+    for (const lo of labReports) {
+      for (const t of (lo.tests || [])) {
+        y = ensureSpace(y, 26, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+        doc.setFont(font, 'bold');
+        doc.setFontSize(8.8);
+        doc.setTextColor(15, 23, 42);
+        doc.text(
+          `${lo.labOrderNo} · ${t.testName || '-'} (${t.testCode || '-'}) — Status: ${t.status || '-'} | Verified: ${t.verifiedBy || '-'} (${fmtDossierDt(t.verifiedAt)})`,
+          marginX,
+          y
+        );
+        y += 2;
+        if (Array.isArray(t.values) && t.values.length > 0) {
+          autoTable(doc, {
+            startY: y,
+            margin: { left: marginX, right: marginX, bottom: 18 },
+            head: [['Parameter', 'Result', 'Unit', 'Reference Range', 'Flag']],
+            body: t.values.map(v => [
+              v.parameterName || '-',
+              v.resultValue || '-',
+              v.unit || '-',
+              v.referenceRange || '-',
+              v.abnormalFlag || 'NORMAL'
+            ]),
+            theme: 'grid',
+            headStyles: { font, fillColor: [51, 65, 85], textColor: 255, fontSize: 7.5 },
+            styles: { font, fontSize: 7.5, cellPadding: 1.6 }
+          });
+          y = doc.lastAutoTable.finalY + 2;
+        } else {
+          y += 3;
+        }
+        if (t.cultureOrganism || t.cultureColonyCount) {
+          y = addTextBlock(y, 'Culture Report', `Organism: ${t.cultureOrganism || '-'} | Colony Count: ${t.cultureColonyCount || '-'}`, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+        }
+        if (t.descriptiveFindings || t.descriptiveImpression) {
+          y = addTextBlock(y, 'Findings & Impression', `Findings: ${t.descriptiveFindings || '-'}\nImpression: ${t.descriptiveImpression || '-'}`, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+        }
+        if (t.pathologistNote) {
+          y = addTextBlock(y, 'Pathologist Note', t.pathologistNote, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+        }
+        y += 2;
+      }
+    }
+  }
+
+  // 4.3 Radiology Reports
+  const radReports = Array.isArray(dossier?.radiologyReports) ? dossier.radiologyReports : [];
+  y = ensureSpace(y, 24, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+  doc.setFont(font, 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(13, 148, 136);
+  doc.text(`3. Radiology & Imaging Reports (${radReports.length} Order(s))`, marginX, y);
+  y += 4;
+  if (radReports.length === 0) {
+    doc.setFont(font, 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('No radiology reports available.', marginX, y + 2);
+    y += 8;
+  } else {
+    for (const ro of radReports) {
+      for (const item of (ro.items || [])) {
+        y = ensureSpace(y, 26, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+        doc.setFont(font, 'bold');
+        doc.setFontSize(8.8);
+        doc.setTextColor(15, 23, 42);
+        doc.text(
+          `${ro.radOrderNo} · ${item.studyName || '-'} (${item.modalityName || item.modalityType || '-'}) — ${item.itemStatus || '-'} | Verified: ${item.verifiedBy || item.reportedBy || '-'}`,
+          marginX,
+          y
+        );
+        y += 4;
+        if (item.technique) y = addTextBlock(y, 'Technique', item.technique, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+        if (item.findings) y = addTextBlock(y, 'Findings', item.findings, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+        if (item.impression) y = addTextBlock(y, 'Impression', item.impression, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+        if (item.recommendation) y = addTextBlock(y, 'Recommendation', item.recommendation, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+      }
+    }
+  }
+
+  // 4.4 Blood Bank Reports
+  const bb = dossier?.bloodBankReports || {};
+  const bbReqs = Array.isArray(bb.requests) ? bb.requests : [];
+  const bbXms = Array.isArray(bb.crossmatches) ? bb.crossmatches : [];
+  const bbIssues = Array.isArray(bb.issues) ? bb.issues : [];
+  const bbTransfusions = Array.isArray(bb.transfusions) ? bb.transfusions : [];
+
+  y = ensureSpace(y, 24, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+  doc.setFont(font, 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(13, 148, 136);
+  doc.text(`4. Blood Bank Reports (${bbReqs.length} Request(s), ${bbIssues.length} Issue(s))`, marginX, y);
+  y += 3;
+  if (bbReqs.length === 0 && bbXms.length === 0 && bbIssues.length === 0 && bbTransfusions.length === 0) {
+    doc.setFont(font, 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('No blood bank requests or transfusion records for this admission.', marginX, y + 3);
+    y += 8;
+  } else {
+    if (bbReqs.length > 0) {
+      autoTable(doc, {
+        startY: y,
+        margin: { left: marginX, right: marginX, bottom: 18 },
+        head: [['Request #', 'Date', 'Blood Group', 'Component', 'Units (Req/Iss)', 'Sample', 'Status']],
+        body: bbReqs.map(r => [
+          r.requestCode || '-',
+          fmtDossierDt(r.requestDateTime),
+          r.patientBloodGroup || '-',
+          r.componentRequired || '-',
+          `${r.unitsRequested ?? 0} / ${r.unitsIssued ?? 0}`,
+          r.sampleDecision || r.sampleCondition || '-',
+          r.status || '-'
+        ]),
+        theme: 'grid',
+        headStyles: { font, fillColor: [185, 28, 28], textColor: 255, fontSize: 7.6 },
+        styles: { font, fontSize: 7.5, cellPadding: 1.8 }
+      });
+      y = doc.lastAutoTable.finalY + 3;
+    }
+    if (bbXms.length > 0) {
+      y = ensureSpace(y, 20, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+      autoTable(doc, {
+        startY: y,
+        margin: { left: marginX, right: marginX, bottom: 18 },
+        head: [['Crossmatch #', 'Bag #', 'Patient / Donor Group', 'Method', 'Result', 'Verified By', 'Valid Until']],
+        body: bbXms.map(x => [
+          x.crossmatchCode || '-',
+          x.componentBagNumber || '-',
+          `${x.patientBloodGroup || '-'} / ${x.donorBloodGroup || '-'}`,
+          x.compatibilityMethod || '-',
+          x.crossmatchResult || '-',
+          x.verifiedBy || '-',
+          fmtDossierDt(x.validUntil)
+        ]),
+        theme: 'grid',
+        headStyles: { font, fillColor: [153, 27, 27], textColor: 255, fontSize: 7.5 },
+        styles: { font, fontSize: 7.4, cellPadding: 1.6 }
+      });
+      y = doc.lastAutoTable.finalY + 3;
+    }
+    if (bbIssues.length > 0) {
+      y = ensureSpace(y, 20, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+      autoTable(doc, {
+        startY: y,
+        margin: { left: marginX, right: marginX, bottom: 18 },
+        head: [['Issue #', 'Bag #', 'Component / Group', 'Issued At', 'Issued By', 'Received By', 'Status']],
+        body: bbIssues.map(i => [
+          i.issueCode || '-',
+          i.componentBagNumber || '-',
+          `${i.componentType || '-'} (${i.bloodGroup || '-'})`,
+          fmtDossierDt(i.issueDateTime),
+          i.issuedBy || '-',
+          i.receivedBy || '-',
+          i.issueStatus || '-'
+        ]),
+        theme: 'grid',
+        headStyles: { font, fillColor: [127, 29, 29], textColor: 255, fontSize: 7.5 },
+        styles: { font, fontSize: 7.4, cellPadding: 1.6 }
+      });
+      y = doc.lastAutoTable.finalY + 3;
+    }
+    if (bbTransfusions.length > 0) {
+      y = ensureSpace(y, 20, 'INVESTIGATIONS ORDERED & DIAGNOSTIC REPORTS');
+      autoTable(doc, {
+        startY: y,
+        margin: { left: marginX, right: marginX, bottom: 18 },
+        head: [['Transfusion #', 'Bag #', 'Start -> End', 'Nurse / Doctor', 'Reaction', 'Status']],
+        body: bbTransfusions.map(t => [
+          t.transfusionCode || '-',
+          t.componentBagNumber || '-',
+          `${fmtDossierDt(t.transfusionStartTime)} -> ${fmtDossierDt(t.transfusionEndTime)}`,
+          `${t.nurseName || '-'} / ${t.doctorName || '-'}`,
+          t.reactionOccurred ? `YES (${t.reactionSeverity || '-'}): ${t.reactionNotes || ''}` : 'None',
+          t.status || '-'
+        ]),
+        theme: 'grid',
+        headStyles: { font, fillColor: [100, 116, 139], textColor: 255, fontSize: 7.5 },
+        styles: { font, fontSize: 7.4, cellPadding: 1.6 }
+      });
+      y = doc.lastAutoTable.finalY + 4;
+    }
+  }
+
+  // =========================================================================
+  // LAST PAGE(S) (NEW PAGE): COMPLETE DISCHARGE SUMMARY
+  // =========================================================================
+  doc.addPage();
+  const dsTitle = cfg.dischargeTitle || 'INPATIENT DISCHARGE SUMMARY';
+  y = drawTemplatedHeader(doc, cfg, { title: dsTitle, departmentLabel: 'HEALTH MANAGEMENT INFORMATION SYSTEM (HMIS)' });
+  y = drawTwoColumnMetadata(
+    doc,
+    cfg,
+    [
+      ['Patient Name', String(ds.patientName || adm.patientName || '-').toUpperCase(), true],
+      ['UHID', ds.pmrn || adm.pmrn || '-', false],
+      ['IPID', ds.ipid || adm.ipid || '-', true],
+      ['Ward / Bed', `${ds.wardName || adm.wardName || '-'} / ${ds.bedNumber || adm.bedNumber || '-'} (${ds.bedType || adm.bedType || '-'})`, false]
+    ],
+    [
+      ['Summary No', ds.summaryCode || 'PENDING', true],
+      ['Summary Status', ds.status || 'NOT_STARTED', false],
+      ['Consultant', `${ds.doctor || adm.doctor || '-'} (${ds.specialization || adm.specialization || '-'})`, false],
+      ['Admitted -> Discharged', `${fmtDossierDt(ds.admitDateTime || adm.admitDateTime)} -> ${ds.dischargeDateTime ? fmtDossierDt(ds.dischargeDateTime) : 'Active'}`, false]
+    ],
+    y - 1
+  );
+
+  y = addTextBlock(y, 'Admission Diagnosis', ds.admissionDiagnosis || dossier?.provisionalDiagnosis || '-', dsTitle);
+  y = addTextBlock(y, 'Final Diagnosis', ds.finalDiagnosis || '-', dsTitle);
+  y = addTextBlock(y, 'Hospital Course & Clinical Findings', ds.hospitalCourse || 'Discharge summary not finalized yet.', dsTitle);
+  y = addTextBlock(y, 'Procedures Performed', ds.proceduresPerformed, dsTitle);
+  y = addTextBlock(y, 'Condition on Discharge', `${ds.conditionOnDischarge || '-'} (${ds.dischargeType || '-'})`, dsTitle);
+  y = addTextBlock(y, 'Discharge Medications', ds.dischargeMedications, dsTitle);
+  y = addTextBlock(y, 'Diet & Activity Advice', ds.dietAndActivityAdvice, dsTitle);
+  y = addTextBlock(
+    y,
+    'Follow-Up Instructions',
+    `${ds.followUpDate ? `Next Visit: ${ds.followUpDate}\n` : ''}${ds.followUpInstructions || ''}`.trim(),
+    dsTitle
+  );
+  y = addTextBlock(
+    y,
+    'Departmental Clearances',
+    `Nursing: ${ds.nursingCleared ? `Cleared (${ds.nursingClearedBy || '-'})` : 'Pending'}   |   Billing: ${ds.billingCleared ? `Cleared (${ds.billingClearedBy || '-'})` : 'Pending'}   |   Pharmacy: ${ds.pharmacyCleared ? 'Cleared' : 'Pending'}`,
+    dsTitle
+  );
+  if (ds.remarks) {
+    y = addTextBlock(y, 'Remarks', ds.remarks, dsTitle);
+  }
+
+  drawSignatureBlock(
+    doc,
+    { ...cfg, leftSignatureLabel: 'Medical Officer / Resident', rightSignatureLabel: `Consultant: ${ds.doctor || adm.doctor || ''}` },
+    y + 12
+  );
+
+  applyPageFooters(doc, cfg, `Complete Case Sheet - ${adm.ipid || ''}`, {
+    alwaysShowPageNumber: true,
+    leftText: `Complete Case Sheet · IPID: ${adm.ipid || '-'} · ${String(adm.patientName || '').toUpperCase()}`
+  });
+
+  return doc;
+}
+
+export function exportCompleteCaseSheetPdf({ dossier, action = 'print', onPopupBlocked = null }) {
+  if (!dossier) return;
+  const doc = buildCompleteCaseSheetPdfDoc({ dossier });
+  if (action === 'download') {
+    const ipid = dossier?.admission?.ipid || 'patient';
+    doc.save(`${ipid}_Complete_Case_Sheet.pdf`);
+    return;
+  }
+  printPdfDoc(doc, onPopupBlocked);
+}

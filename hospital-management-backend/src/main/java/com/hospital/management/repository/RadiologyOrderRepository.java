@@ -33,6 +33,16 @@ public interface RadiologyOrderRepository extends JpaRepository<RadiologyOrder, 
         join fetch o.patient p
         left join fetch o.consultation c
         left join fetch o.ipAdmission a
+        where upper(o.ipid) = upper(:ipid)
+        order by o.orderDateTime asc, o.id asc
+        """)
+    List<RadiologyOrder> findByIpidWithDetails(@Param("ipid") String ipid);
+
+    @Query("""
+        select o from RadiologyOrder o
+        join fetch o.patient p
+        left join fetch o.consultation c
+        left join fetch o.ipAdmission a
         where o.id = :id
         """)
     Optional<RadiologyOrder> findDetailedById(@Param("id") Long id);

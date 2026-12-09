@@ -19,6 +19,16 @@ public interface BbTransfusionMonitorRepository extends JpaRepository<BbTransfus
         join fetch t.bloodIssue i
         join fetch i.bloodRequest r
         join fetch i.componentUnit u
+        where upper(r.ipid) = upper(:ipid)
+        order by t.transfusionStartTime asc, t.id asc
+        """)
+    List<BbTransfusionMonitor> findByIpidOrderByIdAsc(@Param("ipid") String ipid);
+
+    @Query("""
+        select t from BbTransfusionMonitor t
+        join fetch t.bloodIssue i
+        join fetch i.bloodRequest r
+        join fetch i.componentUnit u
         where (:query is null or trim(:query) = ''
                or lower(t.transfusionCode) like lower(concat('%', :query, '%'))
                or lower(i.issueCode) like lower(concat('%', :query, '%'))

@@ -4,6 +4,7 @@ import {
   BarChart3,
   BedDouble,
   ClipboardCheck,
+  FileText,
   Stethoscope,
   UserPlus,
   Utensils
@@ -12,6 +13,7 @@ import { useAuth } from './AuthContext';
 import { usePersistedTab } from './usePersistedTab';
 import IpAdmissionScreen from './IpAdmissionScreen';
 import IpBedStatusScreen from './IpBedStatusScreen';
+import IpCaseSheetPrintScreen from './IpCaseSheetPrintScreen';
 import IpDailyRoundsScreen from './IpDailyRoundsScreen';
 import IpDietServicesScreen from './IpDietServicesScreen';
 import IpDischargeSummaryScreen from './IpDischargeSummaryScreen';
@@ -25,6 +27,7 @@ export default function IpModule() {
   const canRounds = hasAnyPermission('IP_ROUNDS', 'IP_ADMIT', 'IP_VIEW');
   const canDietServices = hasAnyPermission('IP_DIET_SERVICES', 'IP_ADMIT', 'IP_VIEW');
   const canDischargeSummary = hasPermission('IP_DISCHARGE_SUMMARY');
+  const canCaseSheetPrint = hasAnyPermission('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS');
   const canReports = hasPermission('IP_REPORTS');
 
   const firstAllowed = () => {
@@ -33,6 +36,7 @@ export default function IpModule() {
     if (canRounds) return 'rounds';
     if (canDietServices) return 'diet';
     if (canDischargeSummary) return 'discharge';
+    if (canCaseSheetPrint) return 'case-sheet';
     if (canReports) return 'reports';
     return '';
   };
@@ -40,11 +44,12 @@ export default function IpModule() {
   const [ipTab, setIpTab] = usePersistedTab(
     'hms_ip_tab',
     firstAllowed,
-    ['admit', 'transfer', 'beds', 'rounds', 'diet', 'discharge', 'reports']
+    ['admit', 'transfer', 'beds', 'rounds', 'diet', 'discharge', 'case-sheet', 'reports']
   );
   const [preselectedBed, setPreselectedBed] = useState(null);
   const [preselectedIpid, setPreselectedIpid] = useState('');
   const [preselectedDischargeIpid, setPreselectedDischargeIpid] = useState('');
+  const [preselectedCaseSheetIpid, setPreselectedCaseSheetIpid] = useState('');
 
   useEffect(() => {
     const allowedMap = {
@@ -54,12 +59,13 @@ export default function IpModule() {
       rounds: canRounds,
       diet: canDietServices,
       discharge: canDischargeSummary,
+      'case-sheet': canCaseSheetPrint,
       reports: canReports
     };
     if (!allowedMap[ipTab]) {
       setIpTab(firstAllowed());
     }
-  }, [canAdmit, canBeds, canRounds, canDietServices, canDischargeSummary, canReports]);
+  }, [canAdmit, canBeds, canRounds, canDietServices, canDischargeSummary, canCaseSheetPrint, canReports]);
 
   return (
     <div>
@@ -103,6 +109,14 @@ export default function IpModule() {
             <ClipboardCheck size={16} /> Discharge Summary
           </button>
         )}
+        {canCaseSheetPrint && (
+          <button
+            className={ipTab === 'case-sheet' ? 'selected' : ''}
+            onClick={() => setIpTab('case-sheet')}
+          >
+            <FileText size={16} /> Case Sheet Print
+          </button>
+        )}
         {canReports && (
           <button
             className={ipTab === 'reports' ? 'selected' : ''}
@@ -140,7 +154,16 @@ export default function IpModule() {
       {canRounds && ipTab === 'rounds' && <IpDailyRoundsScreen />}
       {canDietServices && ipTab === 'diet' && <IpDietServicesScreen />}
       {canDischargeSummary && ipTab === 'discharge' && (
-        <IpDischargeSummaryScreen preselectedIpid={preselectedDischargeIpid} />
+        <IpDischargeSummaryScreen
+          preselectedIpid={preselectedDischargeIpid}
+          onOpenCaseSheet={ipid => {
+            setPreselectedCaseSheetIpid(ipid);
+            setIpTab('case-sheet');
+          }}
+        />
+      )}
+      {canCaseSheetPrint && ipTab === 'case-sheet' && (
+        <IpCaseSheetPrintScreen preselectedIpid={preselectedCaseSheetIpid} />
       )}
       {canReports && ipTab === 'reports' && <IpReportsScreen />}
     </div>

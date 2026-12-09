@@ -4,6 +4,7 @@ import com.hospital.management.dto.BulkIpGenerationRequest;
 import com.hospital.management.dto.BulkIpGenerationResponse;
 import com.hospital.management.dto.BulkIpSummaryResponse;
 import com.hospital.management.dto.IpAdmissionResponse;
+import com.hospital.management.entity.ClinicalModelCaseSheet;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpDepartment;
 import com.hospital.management.entity.IpWard;
@@ -11,6 +12,7 @@ import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.Patient;
 import com.hospital.management.entity.WardBed;
+import com.hospital.management.repository.ClinicalModelCaseSheetRepository;
 import com.hospital.management.repository.IpAdmissionRepository;
 import com.hospital.management.repository.IpDepartmentRepository;
 import com.hospital.management.repository.IpWardRepository;
@@ -46,7 +48,7 @@ public class BulkIpAdmissionService {
         "Pediatrics", List.of("Dr. Lakshmi", "Dr. Arun")
     );
 
-    private record AdmissionSlot(String department, String gender) {}
+    private record AdmissionSlot(String department, String gender, Long modelCaseSheetId) {}
 
     private final OpConsultationRepository consultationRepository;
     private final IpAdmissionRepository admissionRepository;
@@ -56,6 +58,7 @@ public class BulkIpAdmissionService {
     private final IpAdmissionService ipAdmissionService;
     private OpDepartmentRepository opDepartmentRepository;
     private ModelCaseSheetExecutionService modelCaseSheetExecutionService;
+    private ClinicalModelCaseSheetRepository modelCaseSheetRepository;
 
     public BulkIpAdmissionService(
         OpConsultationRepository consultationRepository,
@@ -81,6 +84,11 @@ public class BulkIpAdmissionService {
     @Autowired(required = false)
     public void setModelCaseSheetExecutionService(ModelCaseSheetExecutionService modelCaseSheetExecutionService) {
         this.modelCaseSheetExecutionService = modelCaseSheetExecutionService;
+    }
+
+    @Autowired(required = false)
+    public void setModelCaseSheetRepository(ClinicalModelCaseSheetRepository modelCaseSheetRepository) {
+        this.modelCaseSheetRepository = modelCaseSheetRepository;
     }
 
     @Transactional(readOnly = true)
@@ -217,10 +225,10 @@ public class BulkIpAdmissionService {
                 }
             }
             for (int i = 0; i < item.maleCount(); i++) {
-                slots.add(new AdmissionSlot(dept, "Male"));
+                slots.add(new AdmissionSlot(dept, "Male", item.modelCaseSheetId()));
             }
             for (int i = 0; i < item.femaleCount(); i++) {
-                slots.add(new AdmissionSlot(dept, "Female"));
+                slots.add(new AdmissionSlot(dept, "Female", item.modelCaseSheetId()));
             }
         }
         Collections.shuffle(slots, rng);
@@ -299,9 +307,17 @@ public class BulkIpAdmissionService {
             wardBedRepository.save(chosenBed);
 
             if (modelCaseSheetExecutionService != null) {
-                modelCaseSheetExecutionService
-                    .findMatchingCaseSheet(dept, gender, patient.getAge())
-                    .ifPresent(sheet -> modelCaseSheetExecutionService.applyOnAdmission(saved, sheet));
+                if (slot.modelCaseSheetId() != null && modelCaseSheetRepository != null) {
+                    ClinicalModelCaseSheet explicitSheet = modelCaseSheetRepository.findById(slot.modelCaseSheetId())
+                        .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND, "Model case sheet not found: " + slot.modelCaseSheetId()
+                        ));
+                    modelCaseSheetExecutionService.applyOnAdmission(saved, explicitSheet);
+                } else {
+                    modelCaseSheetExecutionService
+                        .findMatchingCaseSheet(dept, gender, patient.getAge())
+                        .ifPresent(sheet -> modelCaseSheetExecutionService.applyOnAdmission(saved, sheet));
+                }
             }
 
             usedPatientIds.add(patient.getId());

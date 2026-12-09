@@ -160,6 +160,8 @@ export const getIpDischargeWorklist = (params = {}) =>
   api.get('/ip/discharge-summary/worklist', { params });
 export const getIpDischargeSummary = ipid =>
   api.get(`/ip/discharge-summary/${encodeURIComponent(ipid)}`);
+export const getIpCaseSheetDossier = ipid =>
+  api.get(`/ip/admissions/${encodeURIComponent(ipid)}/case-sheet-dossier`);
 export const saveIpDischargeSummary = data => api.post('/ip/discharge-summary', data);
 export const finalizeIpDischargeSummary = (
   ipid,
@@ -465,6 +467,12 @@ export const createModelCaseSheet = data => api.post('/ip/model-case-sheets', da
 export const updateModelCaseSheet = (id, data) => api.put(`/ip/model-case-sheets/${id}`, data);
 export const toggleModelCaseSheet = id => api.patch(`/ip/model-case-sheets/${id}/toggle`);
 export const deleteModelCaseSheet = id => api.delete(`/ip/model-case-sheets/${id}`);
+export const getModelCaseSystemPatients = id =>
+  api.get(`/ip/model-case-sheets/${id}/system-patients`);
+export const assignModelCaseToSystemPatients = (id, data) =>
+  api.post(`/ip/model-case-sheets/${id}/assign-system-patients`, data);
+export const runModelCaseTillDischargeNow = ipid =>
+  api.post(`/ip/model-case-sheets/admissions/${encodeURIComponent(ipid)}/run-till-discharge`);
 
 // IP Auto-Schedule Agent (Occupancy & Auto-Discharge)
 export const getIpAutoSchedules = () => api.get('/ip/auto-schedules');

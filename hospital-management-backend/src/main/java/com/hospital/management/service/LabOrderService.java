@@ -963,9 +963,20 @@ public class LabOrderService {
     private String nextOrderNo(String encounter, LocalDate date) {
         String prefix = ("IP".equals(encounter) ? "IPL-" : "OPL-") + date.format(DATE_FMT);
         int nextSeq = orderRepository.findMaxOrderNoByPrefix(prefix)
-            .map(max -> Integer.parseInt(max.substring(prefix.length())) + 1)
+            .map(max -> {
+                try {
+                    return Integer.parseInt(max.substring(prefix.length())) + 1;
+                } catch (NumberFormatException ignored) {
+                    return 1;
+                }
+            })
             .orElse(1);
-        return prefix + String.format("%04d", nextSeq);
+        String candidate = prefix + String.format("%04d", nextSeq);
+        while (orderRepository.existsByLabOrderNo(candidate)) {
+            nextSeq++;
+            candidate = prefix + String.format("%04d", nextSeq);
+        }
+        return candidate;
     }
 
     private String trimToNull(String value) {

@@ -22,6 +22,7 @@ import com.hospital.management.entity.ServiceMaster;
 import com.hospital.management.repository.BbBloodRequestRepository;
 import com.hospital.management.repository.ClinicalModelCaseSheetRepository;
 import com.hospital.management.repository.IpAdmissionRepository;
+import com.hospital.management.repository.IpAutoScheduleRepository;
 import com.hospital.management.repository.IpChargeRepository;
 import com.hospital.management.repository.IpDailyRoundNoteRepository;
 import com.hospital.management.repository.IpDietOrderRepository;
@@ -34,6 +35,7 @@ import com.hospital.management.repository.NursingCareTaskRepository;
 import com.hospital.management.repository.NursingVitalsRecordRepository;
 import com.hospital.management.repository.ServiceMasterRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -42,10 +44,15 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -80,6 +87,8 @@ public class ModelCaseSheetExecutionService {
     private final LabOrderService labOrderService;
     private final RadiologyOrderService radiologyOrderService;
     private BbBloodRequestRepository bloodRequestRepository;
+    private IpAdmissionService ipAdmissionService;
+    private IpAutoScheduleRepository autoScheduleRepository;
 
     public ModelCaseSheetExecutionService(
         ClinicalModelCaseSheetRepository caseSheetRepository,
@@ -122,6 +131,16 @@ public class ModelCaseSheetExecutionService {
         this.bloodRequestRepository = bloodRequestRepository;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setIpAdmissionService(IpAdmissionService ipAdmissionService) {
+        this.ipAdmissionService = ipAdmissionService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAutoScheduleRepository(IpAutoScheduleRepository autoScheduleRepository) {
+        this.autoScheduleRepository = autoScheduleRepository;
+    }
+
     @Transactional(readOnly = true)
     public Optional<ClinicalModelCaseSheet> findMatchingCaseSheet(String specialization, String gender, Integer age) {
         if (specialization == null || specialization.isBlank()) {
@@ -139,10 +158,204 @@ public class ModelCaseSheetExecutionService {
         return Optional.of(candidates.get(idx));
     }
 
+    @Transactional(readOnly = true)
+    public List<ModelCaseDtos.SystemPatientCandidateResponse> listSystemPatientsForCaseSheet(Long caseSheetId) {
+        ClinicalModelCaseSheet sheet = caseSheetRepository.findById(caseSheetId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Model case sheet not found"));
+
+        Map<Long, ClinicalModelCaseSheet> sheetsById = new HashMap<>();
+        for (ClinicalModelCaseSheet cs : caseSheetRepository.findAll()) {
+            sheetsById.put(cs.getId(), cs);
+        }
+
+        return admissionRepository.findByStatus("ADMITTED").stream()
+            .filter(a -> "SYSTEM".equalsIgnoreCase(a.getDataSource()))
+            .sorted(Comparator.comparing(IpAdmission::getAdmitDateTime, Comparator.nullsLast(Comparator.reverseOrder())))
+            .map(a -> {
+                Patient p = a.getPatient();
+                String gender = p != null ? p.getGender() : null;
+                Integer age = p != null ? p.getAge() : null;
+                String pName = p != null
+                    ? (p.getFirstName() + " " + (p.getLastName() != null ? p.getLastName() : "")).trim()
+                    : a.getPmrn();
+
+                boolean deptMatch = sheet.getSpecialization() != null
+                    && sheet.getSpecialization().equalsIgnoreCase(a.getSpecialization() != null ? a.getSpecialization().trim() : "");
+                boolean demoMatch = caseSheetService.isEligibleFor(sheet, gender, age);
+                boolean eligible = deptMatch && demoMatch;
+                String reason = !deptMatch
+                    ? "Department differs (" + (a.getSpecialization() != null ? a.getSpecialization() : "-") + ")"
+                    : (!demoMatch ? "Age/Gender outside case sheet rule" : "Eligible match");
+
+                ClinicalModelCaseSheet currentSheet = a.getModelCaseSheetId() != null
+                    ? sheetsById.get(a.getModelCaseSheetId())
+                    : null;
+
+                return new ModelCaseDtos.SystemPatientCandidateResponse(
+                    a.getId(),
+                    a.getIpid(),
+                    a.getPmrn(),
+                    pName,
+                    age,
+                    gender,
+                    a.getSpecialization(),
+                    a.getWardName(),
+                    a.getBedNumber(),
+                    a.getDoctor(),
+                    a.getAdmitDateTime(),
+                    a.getModelCaseSheetId(),
+                    currentSheet != null ? currentSheet.getCaseSheetCode() : null,
+                    currentSheet != null ? currentSheet.getDiagnosisName() : a.getProvisionalDiagnosis(),
+                    a.getPlannedStayDays(),
+                    a.getLastCaseDayApplied(),
+                    a.getExpectedDischargeAt(),
+                    eligible,
+                    reason
+                );
+            })
+            .sorted(Comparator.comparing(ModelCaseDtos.SystemPatientCandidateResponse::eligible).reversed())
+            .toList();
+    }
+
+    @Transactional
+    public synchronized ModelCaseDtos.AssignSystemPatientsResponse assignCaseSheetToSystemPatients(
+        Long caseSheetId,
+        List<String> ipids,
+        boolean runTillDischargeNow
+    ) {
+        ClinicalModelCaseSheet sheet = caseSheetRepository.findById(caseSheetId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Model case sheet not found"));
+        if (!sheet.isActive()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enable this Model Case Sheet before assigning to patients");
+        }
+
+        Set<String> cleanIpids = new LinkedHashSet<>();
+        if (ipids != null) {
+            for (String raw : ipids) {
+                String t = trimToNull(raw);
+                if (t != null) cleanIpids.add(t);
+            }
+        }
+        if (cleanIpids.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one SYSTEM IP patient");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        List<String> assigned = new ArrayList<>();
+        List<String> discharged = new ArrayList<>();
+
+        for (String ipid : cleanIpids) {
+            IpAdmission adm = admissionRepository.findByIpidWithPatient(ipid)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found: " + ipid));
+            requireSystemAdmission(adm);
+            if (!"ADMITTED".equalsIgnoreCase(adm.getStatus())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "IP admission " + ipid + " is already " + adm.getStatus());
+            }
+
+            applyOnAdmission(adm, sheet);
+            syncElapsedDays(adm, now);
+            assigned.add(adm.getIpid());
+
+            boolean dueNow = adm.getExpectedDischargeAt() != null && !now.isBefore(adm.getExpectedDischargeAt());
+            if (runTillDischargeNow || dueNow) {
+                finalizeDischargeFromCaseSheet(adm);
+                if (ipAdmissionService != null) {
+                    ipAdmissionService.discharge(adm.getIpid(), "AVAILABLE");
+                }
+                discharged.add(adm.getIpid());
+            }
+        }
+
+        return new ModelCaseDtos.AssignSystemPatientsResponse(
+            sheet.getId(),
+            sheet.getCaseSheetCode(),
+            sheet.getDiagnosisName(),
+            assigned.size(),
+            discharged.size(),
+            assigned,
+            discharged
+        );
+    }
+
+    @Transactional
+    public synchronized ModelCaseDtos.AssignSystemPatientsResponse runPatientTillDischargeNow(String ipid) {
+        String clean = trimToNull(ipid);
+        if (clean == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "IPID is required");
+        }
+        IpAdmission adm = admissionRepository.findByIpidWithPatient(clean)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found: " + clean));
+        requireSystemAdmission(adm);
+        if (!"ADMITTED".equalsIgnoreCase(adm.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "IP admission " + clean + " is already " + adm.getStatus());
+        }
+        if (adm.getModelCaseSheetId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No Model Case Sheet assigned to " + clean);
+        }
+        ClinicalModelCaseSheet sheet = caseSheetRepository.findById(adm.getModelCaseSheetId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Assigned Model Case Sheet not found"));
+
+        finalizeDischargeFromCaseSheet(adm);
+        if (ipAdmissionService != null) {
+            ipAdmissionService.discharge(adm.getIpid(), "AVAILABLE");
+        }
+        return new ModelCaseDtos.AssignSystemPatientsResponse(
+            sheet.getId(),
+            sheet.getCaseSheetCode(),
+            sheet.getDiagnosisName(),
+            1,
+            1,
+            List.of(adm.getIpid()),
+            List.of(adm.getIpid())
+        );
+    }
+
+    @Scheduled(fixedDelay = 60000L)
+    @Transactional
+    public synchronized void progressActiveSystemCaseSheetsScheduled() {
+        LocalDateTime now = LocalDateTime.now();
+        List<IpAdmission> activeSystem = admissionRepository.findByStatus("ADMITTED").stream()
+            .filter(a -> "SYSTEM".equalsIgnoreCase(a.getDataSource()))
+            .filter(a -> a.getModelCaseSheetId() != null)
+            .toList();
+        if (activeSystem.isEmpty()) return;
+
+        boolean hasActiveAutoSchedule = autoScheduleRepository != null
+            && !autoScheduleRepository.findByEnabledTrueOrderByIdAsc().isEmpty();
+
+        for (IpAdmission adm : activeSystem) {
+            syncElapsedDays(adm, now);
+            if (!hasActiveAutoSchedule
+                && adm.getExpectedDischargeAt() != null
+                && !now.isBefore(adm.getExpectedDischargeAt())) {
+                finalizeDischargeFromCaseSheet(adm);
+                if (ipAdmissionService != null) {
+                    ipAdmissionService.discharge(adm.getIpid(), "AVAILABLE");
+                }
+            }
+        }
+    }
+
     @Transactional
     public synchronized void applyOnAdmission(IpAdmission admission, ClinicalModelCaseSheet sheet) {
         requireSystemAdmission(admission);
         if (sheet == null) return;
+
+        if (admission.getModelCaseSheetId() != null) {
+            for (NursingCarePlan oldPlan : carePlanRepository.search(admission.getIpid(), null, "ACTIVE")) {
+                oldPlan.setStatus("REPLACED");
+                carePlanRepository.save(oldPlan);
+            }
+            for (IpDietOrder oldDiet : dietRepository.findByIpAdmissionIdAndStatusIgnoreCase(admission.getId(), "ACTIVE")) {
+                oldDiet.setStatus("STOPPED");
+                oldDiet.setEndDateTime(LocalDateTime.now());
+                dietRepository.save(oldDiet);
+            }
+            for (MedicationOrder oldMed : medicationOrderRepository.search(admission.getIpid(), null, "ACTIVE")) {
+                oldMed.setStatus("STOPPED");
+                medicationOrderRepository.save(oldMed);
+            }
+        }
 
         Random rng = ThreadLocalRandom.current();
         int minDays = Math.max(1, sheet.getMinStayDays() != null ? sheet.getMinStayDays() : 2);
@@ -251,78 +464,97 @@ public class ModelCaseSheetExecutionService {
         LocalDateTime eventTime = rawEventTime.isAfter(now) ? now : rawEventTime;
         LocalDate eventDate = eventTime.toLocalDate();
 
-        ModelCaseDayNote dayTemplate = sheet.getDayNotes().stream()
+        List<ModelCaseDayNote> dayTemplates = sheet.getDayNotes().stream()
             .filter(d -> d.getDayNumber() == dayNumber)
-            .findFirst()
-            .orElse(null);
+            .toList();
+        if (dayTemplates.isEmpty()) {
+            dayTemplates = Collections.singletonList(null);
+        }
 
-        // 1. Doctor Daily Round Note
-        IpDailyRoundNote round = new IpDailyRoundNote();
-        round.setRoundCode(nextCode("RND-", roundRepository.findMaxRoundCodeByPrefix("RND-" + eventDate.format(DATE)), roundRepository::existsByRoundCode, eventDate));
-        round.setIpAdmission(admission);
-        round.setIpid(admission.getIpid());
-        round.setPmrn(admission.getPmrn());
-        round.setRoundDateTime(eventTime);
-        round.setRoundType(dayTemplate != null && trimToNull(dayTemplate.getRoundType()) != null ? dayTemplate.getRoundType() : "MORNING");
-        round.setDoctorName(admission.getDoctor());
-        round.setSeverityFlag(dayTemplate != null && trimToNull(dayTemplate.getSeverityFlag()) != null ? dayTemplate.getSeverityFlag() : "STABLE");
-        round.setSubjectiveFindings(
-            dayTemplate != null && trimToNull(dayTemplate.getDoctorSubjective()) != null
-                ? dayTemplate.getDoctorSubjective()
-                : "Day " + dayNumber + " review: patient comfortable, symptoms improving."
-        );
-        round.setObjectiveFindings(
-            dayTemplate != null && trimToNull(dayTemplate.getDoctorObjective()) != null
-                ? dayTemplate.getDoctorObjective()
-                : "Vitals stable. Systemic examination satisfactory."
-        );
-        round.setAssessment(
-            dayTemplate != null && trimToNull(dayTemplate.getDoctorAssessment()) != null
-                ? dayTemplate.getDoctorAssessment()
-                : sheet.getDiagnosisName() + " - responding well to inpatient therapy (Day " + dayNumber + ")."
-        );
-        round.setPlanAndAdvice(
-            dayTemplate != null && trimToNull(dayTemplate.getDoctorPlanAndAdvice()) != null
-                ? dayTemplate.getDoctorPlanAndAdvice()
-                : "Continue current treatment plan, supportive care, and monitoring."
-        );
-        round.setMedications(dayTemplate != null ? dayTemplate.getDoctorMedicationsSummary() : null);
-        round.setCreatedAt(eventTime);
-        roundRepository.save(round);
-
-        // 2. Nursing Vitals & Shift Note
-        NursingVitalsRecord vitals = buildVitalsRecord(admission, sheet, dayTemplate, dayNumber, eventTime);
-        vitalsRepository.save(vitals);
-
-        // 3. Nursing Care Task
         NursingCarePlan activePlan = carePlanRepository.search(admission.getIpid(), null, "ACTIVE").stream()
             .findFirst()
             .orElse(null);
-        NursingCareTask task = new NursingCareTask();
-        task.setCarePlan(activePlan);
-        task.setIpAdmission(admission);
-        task.setIpid(admission.getIpid());
-        task.setTaskCategory(dayTemplate != null && trimToNull(dayTemplate.getNursingTaskCategory()) != null ? dayTemplate.getNursingTaskCategory() : "CARE");
-        task.setTitle(
-            dayTemplate != null && trimToNull(dayTemplate.getNursingTaskTitle()) != null
-                ? dayTemplate.getNursingTaskTitle()
-                : "Day " + dayNumber + " Ward Care & Medication Charting"
-        );
-        task.setInstructions(dayTemplate != null ? dayTemplate.getNursingTaskInstructions() : "Routine inpatient nursing protocol");
-        task.setPriority("ROUTINE");
-        task.setFrequency("ONCE");
-        task.setDueAt(eventTime);
-        task.setStatus("COMPLETED");
-        task.setAssignedNurse("Staff Nurse");
-        task.setCompletedBy("Staff Nurse");
-        task.setCompletedAt(eventTime);
-        task.setCompletionNotes(
-            dayTemplate != null && trimToNull(dayTemplate.getNursingShiftNote()) != null
-                ? dayTemplate.getNursingShiftNote()
-                : "Day " + dayNumber + " nursing care completed as per protocol."
-        );
-        task.setCreatedAt(eventTime);
-        careTaskRepository.save(task);
+        Set<String> usedRoundCodes = new HashSet<>();
+
+        for (ModelCaseDayNote dayTemplate : dayTemplates) {
+            String resolvedRoundType = normalizeRoundType(dayTemplate != null ? dayTemplate.getRoundType() : null);
+            String resolvedShift = normalizeShift(dayTemplate != null ? dayTemplate.getNursingShift() : null, resolvedRoundType);
+            LocalDateTime shiftTime = dayTemplates.size() == 1 && dayTemplate == null
+                ? eventTime
+                : resolveShiftTime(eventDate, dayTemplate != null ? dayTemplate.getRoundType() : resolvedRoundType, admitDt, eventTime, now);
+
+            // 1. Doctor Daily Round Note
+            IpDailyRoundNote round = new IpDailyRoundNote();
+            String roundCode = nextCode(
+                "RND-",
+                roundRepository.findMaxRoundCodeByPrefix("RND-" + eventDate.format(DATE)),
+                code -> usedRoundCodes.contains(code) || roundRepository.existsByRoundCode(code),
+                eventDate
+            );
+            usedRoundCodes.add(roundCode);
+            round.setRoundCode(roundCode);
+            round.setIpAdmission(admission);
+            round.setIpid(admission.getIpid());
+            round.setPmrn(admission.getPmrn());
+            round.setRoundDateTime(shiftTime);
+            round.setRoundType(resolvedRoundType);
+            round.setDoctorName(admission.getDoctor());
+            round.setSeverityFlag(dayTemplate != null && trimToNull(dayTemplate.getSeverityFlag()) != null ? dayTemplate.getSeverityFlag() : "STABLE");
+            round.setSubjectiveFindings(
+                dayTemplate != null && trimToNull(dayTemplate.getDoctorSubjective()) != null
+                    ? dayTemplate.getDoctorSubjective()
+                    : "Day " + dayNumber + " review: patient comfortable, symptoms improving."
+            );
+            round.setObjectiveFindings(
+                dayTemplate != null && trimToNull(dayTemplate.getDoctorObjective()) != null
+                    ? dayTemplate.getDoctorObjective()
+                    : "Vitals stable. Systemic examination satisfactory."
+            );
+            round.setAssessment(
+                dayTemplate != null && trimToNull(dayTemplate.getDoctorAssessment()) != null
+                    ? dayTemplate.getDoctorAssessment()
+                    : sheet.getDiagnosisName() + " - responding well to inpatient therapy (Day " + dayNumber + ")."
+            );
+            round.setPlanAndAdvice(
+                dayTemplate != null && trimToNull(dayTemplate.getDoctorPlanAndAdvice()) != null
+                    ? dayTemplate.getDoctorPlanAndAdvice()
+                    : "Continue current treatment plan, supportive care, and monitoring."
+            );
+            round.setMedications(dayTemplate != null ? dayTemplate.getDoctorMedicationsSummary() : null);
+            round.setCreatedAt(shiftTime);
+            roundRepository.save(round);
+
+            // 2. Nursing Vitals & Shift Note
+            NursingVitalsRecord vitals = buildVitalsRecord(admission, sheet, dayTemplate, resolvedShift, dayNumber, shiftTime);
+            vitalsRepository.save(vitals);
+
+            // 3. Nursing Care Task
+            NursingCareTask task = new NursingCareTask();
+            task.setCarePlan(activePlan);
+            task.setIpAdmission(admission);
+            task.setIpid(admission.getIpid());
+            task.setTaskCategory(dayTemplate != null && trimToNull(dayTemplate.getNursingTaskCategory()) != null ? dayTemplate.getNursingTaskCategory() : "CARE");
+            task.setTitle(
+                dayTemplate != null && trimToNull(dayTemplate.getNursingTaskTitle()) != null
+                    ? dayTemplate.getNursingTaskTitle()
+                    : "Day " + dayNumber + " Ward Care & Medication Charting"
+            );
+            task.setInstructions(dayTemplate != null ? dayTemplate.getNursingTaskInstructions() : "Routine inpatient nursing protocol");
+            task.setPriority("ROUTINE");
+            task.setFrequency("ONCE");
+            task.setDueAt(shiftTime);
+            task.setStatus("COMPLETED");
+            task.setAssignedNurse("Staff Nurse");
+            task.setCompletedBy("Staff Nurse");
+            task.setCompletedAt(shiftTime);
+            task.setCompletionNotes(
+                dayTemplate != null && trimToNull(dayTemplate.getNursingShiftNote()) != null
+                    ? dayTemplate.getNursingShiftNote()
+                    : "Day " + dayNumber + " nursing care completed as per protocol."
+            );
+            task.setCreatedAt(shiftTime);
+            careTaskRepository.save(task);
+        }
 
         // 4. Medication MAR Logs (GIVEN) for active orders covering eventDate
         List<MedicationOrder> medOrders = medicationOrderRepository.search(admission.getIpid(), null, "ACTIVE");
@@ -665,6 +897,7 @@ public class ModelCaseSheetExecutionService {
         IpAdmission admission,
         ClinicalModelCaseSheet sheet,
         ModelCaseDayNote dayTemplate,
+        String resolvedShift,
         int dayNumber,
         LocalDateTime eventTime
     ) {
@@ -673,7 +906,7 @@ public class ModelCaseSheetExecutionService {
         rec.setIpAdmission(admission);
         rec.setIpid(admission.getIpid());
         rec.setRecordedAt(eventTime);
-        rec.setShift(dayTemplate != null && trimToNull(dayTemplate.getNursingShift()) != null ? dayTemplate.getNursingShift() : "MORNING");
+        rec.setShift(resolvedShift);
 
         double tMin = sheet.getTempMinF() != null ? sheet.getTempMinF().doubleValue() : 97.6;
         double tMax = sheet.getTempMaxF() != null ? Math.max(tMin, sheet.getTempMaxF().doubleValue()) : 99.4;
@@ -757,6 +990,51 @@ public class ModelCaseSheetExecutionService {
         while (existsCheck.test(candidate)) {
             serial++;
             candidate = fullPrefix + String.format("%04d", serial);
+        }
+        return candidate;
+    }
+
+    private String normalizeRoundType(String rawRoundType) {
+        String rt = trimToNull(rawRoundType);
+        if (rt == null) return "MORNING";
+        String up = rt.toUpperCase(Locale.ROOT);
+        return "AFTERNOON".equals(up) ? "EVENING" : up;
+    }
+
+    private String normalizeShift(String rawShift, String fallbackRoundType) {
+        String s = trimToNull(rawShift);
+        if (s != null) {
+            String up = s.toUpperCase(Locale.ROOT);
+            if ("AFTERNOON".equals(up)) return "EVENING";
+            if ("MORNING".equals(up) || "EVENING".equals(up) || "NIGHT".equals(up)) return up;
+        }
+        return switch (fallbackRoundType) {
+            case "EVENING", "NIGHT" -> fallbackRoundType;
+            default -> "MORNING";
+        };
+    }
+
+    private LocalDateTime resolveShiftTime(
+        LocalDate eventDate,
+        String rawRoundType,
+        LocalDateTime admitDt,
+        LocalDateTime fallbackEventTime,
+        LocalDateTime now
+    ) {
+        String up = rawRoundType != null ? rawRoundType.trim().toUpperCase(Locale.ROOT) : "MORNING";
+        LocalTime slotTime = switch (up) {
+            case "AFTERNOON", "EVENING" -> LocalTime.of(14, 30);
+            case "NIGHT" -> LocalTime.of(21, 30);
+            case "SPECIALIST" -> LocalTime.of(11, 30);
+            case "EMERGENCY" -> fallbackEventTime != null ? fallbackEventTime.toLocalTime() : LocalTime.of(10, 0);
+            default -> LocalTime.of(9, 0);
+        };
+        LocalDateTime candidate = LocalDateTime.of(eventDate, slotTime);
+        if (admitDt != null && eventDate.equals(admitDt.toLocalDate()) && candidate.isBefore(admitDt)) {
+            candidate = admitDt;
+        }
+        if (now != null && candidate.isAfter(now)) {
+            candidate = now;
         }
         return candidate;
     }

@@ -18,6 +18,15 @@ public interface BbBloodRequestRepository extends JpaRepository<BbBloodRequest, 
         select r from BbBloodRequest r
         left join fetch r.patient p
         left join fetch r.ipAdmission a
+        where upper(r.ipid) = upper(:ipid)
+        order by r.requestDateTime asc, r.id asc
+        """)
+    List<BbBloodRequest> findByIpidOrderByRequestDateTimeAsc(@Param("ipid") String ipid);
+
+    @Query("""
+        select r from BbBloodRequest r
+        left join fetch r.patient p
+        left join fetch r.ipAdmission a
         where r.id = :id
         """)
     Optional<BbBloodRequest> findDetailedById(@Param("id") Long id);

@@ -1,6 +1,7 @@
 package com.hospital.management.service;
 
 import com.hospital.management.dto.LabOrderResponse;
+import com.hospital.management.dto.ModelCaseDtos;
 import com.hospital.management.dto.RadiologyDtos;
 import com.hospital.management.entity.BbBloodRequest;
 import com.hospital.management.entity.ClinicalModelCaseSheet;
@@ -22,6 +23,7 @@ import com.hospital.management.entity.Patient;
 import com.hospital.management.repository.BbBloodRequestRepository;
 import com.hospital.management.repository.ClinicalModelCaseSheetRepository;
 import com.hospital.management.repository.IpAdmissionRepository;
+import com.hospital.management.repository.IpAutoScheduleRepository;
 import com.hospital.management.repository.IpChargeRepository;
 import com.hospital.management.repository.IpDailyRoundNoteRepository;
 import com.hospital.management.repository.IpDietOrderRepository;
@@ -71,6 +73,8 @@ class ModelCaseSheetExecutionServiceTest {
     @Mock private LabOrderService labOrderService;
     @Mock private RadiologyOrderService radiologyOrderService;
     @Mock private BbBloodRequestRepository bloodRequestRepository;
+    @Mock private IpAdmissionService ipAdmissionService;
+    @Mock private IpAutoScheduleRepository autoScheduleRepository;
 
     private ModelCaseSheetExecutionService service;
 
@@ -95,6 +99,8 @@ class ModelCaseSheetExecutionServiceTest {
             radiologyOrderService
         );
         service.setBloodRequestRepository(bloodRequestRepository);
+        service.setIpAdmissionService(ipAdmissionService);
+        service.setAutoScheduleRepository(autoScheduleRepository);
     }
 
     private ClinicalModelCaseSheet sampleCaseSheet() {
@@ -275,5 +281,152 @@ class ModelCaseSheetExecutionServiceTest {
                 && ds.isBillingCleared()
                 && ds.isPharmacyCleared()
         ));
+    }
+
+    @Test
+    void listsEligibleSystemPatientsAndAssignsCaseSheetRunningTillDischarge() {
+        ClinicalModelCaseSheet sheet = sampleCaseSheet();
+        sheet.setActive(true);
+        IpAdmission sysAdm = sampleSystemAdmission();
+        sysAdm.setAdmitDateTime(LocalDateTime.now().minusDays(3));
+        IpAdmission actualAdm = sampleSystemAdmission();
+        actualAdm.setIpid("IP-ACTUAL-1");
+        actualAdm.setDataSource("ACTUAL");
+
+        when(caseSheetRepository.findById(10L)).thenReturn(Optional.of(sheet));
+        when(caseSheetRepository.findAll()).thenReturn(List.of(sheet));
+        when(admissionRepository.findByStatus("ADMITTED")).thenReturn(List.of(sysAdm, actualAdm));
+        when(caseSheetService.isEligibleFor(sheet, "Male", 34)).thenReturn(true);
+
+        List<ModelCaseDtos.SystemPatientCandidateResponse> candidates = service.listSystemPatientsForCaseSheet(10L);
+        assertEquals(1, candidates.size());
+        assertEquals(sysAdm.getIpid(), candidates.get(0).ipid());
+        assertTrue(candidates.get(0).eligible());
+
+        when(admissionRepository.findByIpidWithPatient(sysAdm.getIpid())).thenReturn(Optional.of(sysAdm));
+        when(admissionRepository.save(any(IpAdmission.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(carePlanRepository.save(any(NursingCarePlan.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(dietRepository.save(any(IpDietOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(medicationOrderRepository.save(any(MedicationOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(roundRepository.save(any(IpDailyRoundNote.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(vitalsRepository.save(any(NursingVitalsRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(careTaskRepository.save(any(NursingCareTask.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(serviceOrderRepository.save(any(IpServiceOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(chargeRepository.save(any(IpCharge.class))).thenAnswer(inv -> {
+            IpCharge c = inv.getArgument(0);
+            c.setId(55L);
+            return c;
+        });
+        when(labOrderService.createAutoVerifiedFreeOrderWithOverrides(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+            .thenReturn(mock(LabOrderResponse.class));
+        when(radiologyOrderService.createAutoVerifiedFreeOrder(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+            .thenReturn(mock(RadiologyDtos.OrderResponse.class));
+        when(bloodRequestRepository.save(any(BbBloodRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(dischargeSummaryRepository.findByIpidWithAdmission(sysAdm.getIpid())).thenReturn(Optional.empty());
+        when(dischargeSummaryRepository.save(any(IpDischargeSummary.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ModelCaseDtos.AssignSystemPatientsResponse res = service.assignCaseSheetToSystemPatients(
+            10L, List.of(sysAdm.getIpid()), true
+        );
+
+        assertEquals(1, res.assignedCount());
+        assertEquals(1, res.dischargedCount());
+        assertEquals(10L, sysAdm.getModelCaseSheetId());
+        assertEquals(2, sysAdm.getLastCaseDayApplied());
+        verify(ipAdmissionService).discharge(sysAdm.getIpid(), "AVAILABLE");
+    }
+
+    @Test
+    void scheduledProgressAutoDischargesExpiredCaseSheetWhenNoAutoScheduleIsActive() {
+        ClinicalModelCaseSheet sheet = sampleCaseSheet();
+        IpAdmission expired = sampleSystemAdmission();
+        expired.setModelCaseSheetId(10L);
+        expired.setPlannedStayDays(2);
+        expired.setLastCaseDayApplied(1);
+        expired.setAdmitDateTime(LocalDateTime.now().minusDays(3));
+        expired.setExpectedDischargeAt(LocalDateTime.now().minusHours(1));
+
+        when(admissionRepository.findByStatus("ADMITTED")).thenReturn(List.of(expired));
+        when(autoScheduleRepository.findByEnabledTrueOrderByIdAsc()).thenReturn(List.of());
+        when(caseSheetRepository.findById(10L)).thenReturn(Optional.of(sheet));
+        when(admissionRepository.save(any(IpAdmission.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(roundRepository.save(any(IpDailyRoundNote.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(vitalsRepository.save(any(NursingVitalsRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(careTaskRepository.save(any(NursingCareTask.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(serviceOrderRepository.save(any(IpServiceOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(chargeRepository.save(any(IpCharge.class))).thenAnswer(inv -> {
+            IpCharge c = inv.getArgument(0);
+            c.setId(56L);
+            return c;
+        });
+        when(dischargeSummaryRepository.findByIpidWithAdmission(expired.getIpid())).thenReturn(Optional.empty());
+        when(dischargeSummaryRepository.save(any(IpDischargeSummary.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.progressActiveSystemCaseSheetsScheduled();
+
+        assertEquals(2, expired.getLastCaseDayApplied());
+        verify(ipAdmissionService).discharge(expired.getIpid(), "AVAILABLE");
+        verify(dischargeSummaryRepository).save(argThat(ds -> "FINALIZED".equals(ds.getStatus())));
+    }
+
+    @Test
+    void recordsMorningAfternoonAndNightNotesForSameHospitalDay() {
+        ClinicalModelCaseSheet sheet = sampleCaseSheet();
+        ModelCaseDayNote morning = new ModelCaseDayNote();
+        morning.setDayNumber(1);
+        morning.setRoundType("MORNING");
+        morning.setNursingShift("MORNING");
+        morning.setDoctorSubjective("Morning fever check");
+        morning.setNursingShiftNote("Morning vitals");
+        morning.setNursingTaskTitle("Day 1 Morning Task");
+
+        ModelCaseDayNote afternoon = new ModelCaseDayNote();
+        afternoon.setDayNumber(1);
+        afternoon.setRoundType("AFTERNOON");
+        afternoon.setNursingShift("AFTERNOON");
+        afternoon.setDoctorSubjective("Afternoon review");
+        afternoon.setNursingShiftNote("Afternoon vitals");
+        afternoon.setNursingTaskTitle("Day 1 Afternoon Task");
+
+        ModelCaseDayNote night = new ModelCaseDayNote();
+        night.setDayNumber(1);
+        night.setRoundType("NIGHT");
+        night.setNursingShift("NIGHT");
+        night.setDoctorSubjective("Night check");
+        night.setNursingShiftNote("Night vitals");
+        night.setNursingTaskTitle("Day 1 Night Task");
+
+        sheet.setDayNotes(List.of(morning, afternoon, night));
+        IpAdmission adm = sampleSystemAdmission();
+
+        when(caseSheetRepository.findById(10L)).thenReturn(Optional.of(sheet));
+        when(admissionRepository.save(any(IpAdmission.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(carePlanRepository.save(any(NursingCarePlan.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(dietRepository.save(any(IpDietOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(medicationOrderRepository.save(any(MedicationOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(roundRepository.save(any(IpDailyRoundNote.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(vitalsRepository.save(any(NursingVitalsRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(careTaskRepository.save(any(NursingCareTask.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(serviceOrderRepository.save(any(IpServiceOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(chargeRepository.save(any(IpCharge.class))).thenAnswer(inv -> {
+            IpCharge c = inv.getArgument(0);
+            c.setId(99L);
+            return c;
+        });
+        when(medicationOrderRepository.search(adm.getIpid(), null, "ACTIVE")).thenReturn(List.of());
+        when(labOrderService.createAutoVerifiedFreeOrderWithOverrides(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+            .thenReturn(mock(LabOrderResponse.class));
+        when(radiologyOrderService.createAutoVerifiedFreeOrder(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+            .thenReturn(mock(RadiologyDtos.OrderResponse.class));
+        when(bloodRequestRepository.save(any(BbBloodRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.applyOnAdmission(adm, sheet);
+
+        verify(roundRepository, times(3)).save(any(IpDailyRoundNote.class));
+        verify(roundRepository).save(argThat(r -> "MORNING".equals(r.getRoundType())));
+        verify(roundRepository).save(argThat(r -> "EVENING".equals(r.getRoundType())));
+        verify(roundRepository).save(argThat(r -> "NIGHT".equals(r.getRoundType())));
+        verify(vitalsRepository, times(3)).save(any(NursingVitalsRecord.class));
+        verify(careTaskRepository, times(3)).save(any(NursingCareTask.class));
     }
 }

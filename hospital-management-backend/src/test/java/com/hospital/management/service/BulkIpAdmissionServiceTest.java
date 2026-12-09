@@ -2,6 +2,7 @@ package com.hospital.management.service;
 
 import com.hospital.management.dto.BulkIpGenerationRequest;
 import com.hospital.management.dto.BulkIpGenerationResponse;
+import com.hospital.management.entity.ClinicalModelCaseSheet;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpDepartment;
 import com.hospital.management.entity.IpWard;
@@ -9,6 +10,7 @@ import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.OpDepartment;
 import com.hospital.management.entity.Patient;
 import com.hospital.management.entity.WardBed;
+import com.hospital.management.repository.ClinicalModelCaseSheetRepository;
 import com.hospital.management.repository.IpAdmissionRepository;
 import com.hospital.management.repository.IpDepartmentRepository;
 import com.hospital.management.repository.IpWardRepository;
@@ -281,5 +283,44 @@ class BulkIpAdmissionServiceTest {
             LocalDateTime.now().plusHours(2)
         );
         assertThrows(ResponseStatusException.class, () -> service.generate(req));
+    }
+
+    @Test
+    void appliesExplicitModelCaseSheetWhenSelectedInBulkIpRequest() {
+        ModelCaseSheetExecutionService execService = mock(ModelCaseSheetExecutionService.class);
+        ClinicalModelCaseSheetRepository sheetRepo = mock(ClinicalModelCaseSheetRepository.class);
+        service.setModelCaseSheetExecutionService(execService);
+        service.setModelCaseSheetRepository(sheetRepo);
+
+        ClinicalModelCaseSheet chosenSheet = new ClinicalModelCaseSheet();
+        chosenSheet.setId(42L);
+        chosenSheet.setCaseSheetCode("CS-GMED-001");
+        chosenSheet.setDiagnosisName("Dengue Fever");
+        chosenSheet.setSpecialization("General Medicine");
+
+        OpConsultation bulkOp = bulkOp(41L, "Male", 30, "General Medicine");
+        IpWard maleWard = new IpWard();
+        maleWard.setWardName("MEDICINE MALE-U-1");
+        maleWard.setDepartmentName("General Medicine");
+        maleWard.setActive(true);
+        WardBed mb1 = availableBed(201L, "MEDICINE MALE-U-1", "MM1-01");
+
+        when(admissionRepository.findByStatus("ADMITTED")).thenReturn(List.of());
+        when(consultationRepository.findByDataSourceWithPatient("SYSTEM")).thenReturn(List.of(bulkOp));
+        when(wardRepository.findAllByOrderByWardNameAsc()).thenReturn(List.of(maleWard));
+        when(wardBedRepository.findAllByOrderByWardNameAscBedNumberAsc()).thenReturn(List.of(mb1));
+        when(ipAdmissionService.generateNextIpid(any())).thenReturn("IP-202612090042");
+        when(admissionRepository.save(any(IpAdmission.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(sheetRepo.findById(42L)).thenReturn(java.util.Optional.of(chosenSheet));
+
+        BulkIpGenerationRequest req = new BulkIpGenerationRequest(
+            List.of(new BulkIpGenerationRequest.DepartmentGenderCount("General Medicine", 1, 0, 42L)),
+            null
+        );
+        BulkIpGenerationResponse res = service.generate(req);
+
+        assertEquals(1, res.totalAdmitted());
+        verify(execService).applyOnAdmission(any(IpAdmission.class), eq(chosenSheet));
+        verify(execService, never()).findMatchingCaseSheet(anyString(), anyString(), any());
     }
 }

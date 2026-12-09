@@ -19,6 +19,18 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
     @Query("select max(o.labOrderNo) from LabOrder o where o.labOrderNo like concat(:prefix, '%')")
     Optional<String> findMaxOrderNoByPrefix(@Param("prefix") String prefix);
 
+    boolean existsByLabOrderNo(String labOrderNo);
+
+    @Query("""
+        select o from LabOrder o
+        join fetch o.patient
+        left join fetch o.consultation
+        left join fetch o.ipAdmission
+        where upper(o.ipid) = upper(:ipid)
+        order by o.orderDateTime asc, o.id asc
+        """)
+    List<LabOrder> findByIpidWithDetails(@Param("ipid") String ipid);
+
     @Query("""
         select o from LabOrder o
         join fetch o.patient
