@@ -19,5 +19,20 @@ public record IpFinalizeBillRequest(
 
     String paymentMode,
     String referenceNo,
-    String remarks
-) {}
+    String remarks,
+
+    @DecimalMin(value = "0.0", inclusive = true, message = "Sponsor/insurance amount cannot be negative")
+    BigDecimal sponsorAmount
+) {
+    public IpFinalizeBillRequest(
+        Long ipAdmissionId,
+        BigDecimal discountAmount,
+        BigDecimal charityAmount,
+        BigDecimal balancePaid,
+        String paymentMode,
+        String referenceNo,
+        String remarks
+    ) {
+        this(ipAdmissionId, discountAmount, charityAmount, balancePaid, paymentMode, referenceNo, remarks, null);
+    }
+}

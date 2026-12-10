@@ -52,6 +52,9 @@ public class IpFinalBill extends LabAuditEntity {
     private BigDecimal netAmount = BigDecimal.ZERO;
 
     @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal sponsorAmount = BigDecimal.ZERO;
+
+    @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal advanceAdjusted = BigDecimal.ZERO;
 
     @Column(nullable = false, precision = 10, scale = 2)
@@ -65,6 +68,12 @@ public class IpFinalBill extends LabAuditEntity {
 
     @Column(nullable = false, length = 24)
     private String status = "FINALIZED";
+
+    @Column(length = 24)
+    private String paymentMode;
+
+    @Column(length = 24)
+    private String feeType;
 
     @Column(length = 400)
     private String remarks;
@@ -99,6 +108,9 @@ public class IpFinalBill extends LabAuditEntity {
     public BigDecimal getNetAmount() { return netAmount; }
     public void setNetAmount(BigDecimal netAmount) { this.netAmount = netAmount; }
 
+    public BigDecimal getSponsorAmount() { return sponsorAmount; }
+    public void setSponsorAmount(BigDecimal sponsorAmount) { this.sponsorAmount = sponsorAmount; }
+
     public BigDecimal getAdvanceAdjusted() { return advanceAdjusted; }
     public void setAdvanceAdjusted(BigDecimal advanceAdjusted) { this.advanceAdjusted = advanceAdjusted; }
 
@@ -113,6 +125,12 @@ public class IpFinalBill extends LabAuditEntity {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+
+    public String getPaymentMode() { return paymentMode; }
+    public void setPaymentMode(String paymentMode) { this.paymentMode = paymentMode; }
+
+    public String getFeeType() { return feeType; }
+    public void setFeeType(String feeType) { this.feeType = feeType; }
 
     public String getRemarks() { return remarks; }
     public void setRemarks(String remarks) { this.remarks = remarks; }

@@ -342,7 +342,12 @@ export const postIpDailyBedRent = admissionId =>
   api.post(`/billing/ip/admissions/${admissionId}/bed-rent`);
 export const cancelIpCharge = chargeId => api.post(`/billing/ip/charges/${chargeId}/cancel`);
 export const recordIpAdvance = data => api.post('/billing/ip/advances', data);
+export const cancelIpAdvance = advanceId => api.post(`/billing/ip/advances/${advanceId}/cancel`);
 export const finalizeIpBill = data => api.post('/billing/ip/finalize', data);
+export const collectIpFinalBillPayment = (finalBillId, data) =>
+  api.post(`/billing/ip/final-bills/${finalBillId}/payments`, data);
+export const cancelIpFinalBill = finalBillId =>
+  api.post(`/billing/ip/final-bills/${finalBillId}/cancel`);
 export const getIpFinalBills = (params = {}) => api.get('/billing/ip/final-bills', { params });
 export const fetchOpBillingReport = (params = {}) => api.get('/reports/billing/op', { params });
 export const fetchIpBillingReport = (params = {}) => api.get('/reports/billing/ip', { params });

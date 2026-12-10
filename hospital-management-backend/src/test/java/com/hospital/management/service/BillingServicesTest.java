@@ -3,6 +3,7 @@ package com.hospital.management.service;
 import com.hospital.management.dto.IpAdvanceRequest;
 import com.hospital.management.dto.IpBillingLedgerResponse;
 import com.hospital.management.dto.IpChargeRequest;
+import com.hospital.management.dto.IpFinalBillPaymentRequest;
 import com.hospital.management.dto.IpFinalizeBillRequest;
 import com.hospital.management.dto.LabOrderCreateRequest;
 import com.hospital.management.dto.OpBillPaymentRequest;
@@ -244,8 +245,116 @@ class BillingServicesTest {
                 && b.getAdvanceAdjusted().compareTo(new BigDecimal("2500.00")) == 0
                 && b.getBalancePaid().compareTo(new BigDecimal("1000.00")) == 0
                 && b.getDueAmount().compareTo(BigDecimal.ZERO) == 0
+                && "SETTLED".equals(b.getStatus())
+                && "CASH".equals(b.getPaymentMode())
         ));
         assertNotNull(ledger);
+    }
+
+    @Test
+    void ipBillingCollectsDueSupportsInsuranceSplitAndVoidsFinalBill() {
+        Patient p = new Patient();
+        p.setId(1L);
+        p.setPmrn("PMRN-1");
+        p.setTitle("Mr");
+        p.setFirstName("Kiran");
+        p.setLastName("Kumar");
+
+        IpAdmission adm = new IpAdmission();
+        adm.setId(21L);
+        adm.setIpid("IP-21");
+        adm.setPmrn("PMRN-1");
+        adm.setPatient(p);
+        adm.setStatus("ADMITTED");
+        adm.setFeeType("INSURANCE");
+
+        IpCharge c1 = new IpCharge();
+        c1.setId(102L);
+        c1.setIpAdmission(adm);
+        c1.setIpid("IP-21");
+        c1.setPatient(p);
+        c1.setDescription("ICU Surgery Package");
+        c1.setQuantity(1);
+        c1.setUnitPrice(new BigDecimal("5000.00"));
+        c1.setNetAmount(new BigDecimal("5000.00"));
+        c1.setFinalBillId(302L);
+        c1.setChargeDate(LocalDateTime.now());
+
+        IpAdvance adv = new IpAdvance();
+        adv.setId(202L);
+        adv.setReceiptNo("IPA-202612100001");
+        adv.setIpAdmission(adm);
+        adv.setIpid("IP-21");
+        adv.setPatient(p);
+        adv.setAmount(new BigDecimal("1000.00"));
+        adv.setEntryType("ADVANCE");
+        adv.setReceivedAt(LocalDateTime.now());
+
+        IpFinalBill bill = new IpFinalBill();
+        bill.setId(302L);
+        bill.setBillNo("IPB-202612100001");
+        bill.setIpAdmission(adm);
+        bill.setIpid("IP-21");
+        bill.setPatient(p);
+        bill.setGrossAmount(new BigDecimal("5000.00"));
+        bill.setDiscountAmount(new BigDecimal("200.00"));
+        bill.setCharityAmount(BigDecimal.ZERO);
+        bill.setNetAmount(new BigDecimal("4800.00"));
+        bill.setSponsorAmount(new BigDecimal("3000.00"));
+        bill.setAdvanceAdjusted(new BigDecimal("1000.00"));
+        bill.setBalancePaid(BigDecimal.ZERO);
+        bill.setDueAmount(new BigDecimal("800.00"));
+        bill.setFeeType("INSURANCE");
+        bill.setStatus("PARTIAL");
+
+        when(admissionRepository.findById(21L)).thenReturn(Optional.of(adm));
+        when(ipAdvanceRepository.findByIpAdmissionIdOrderByReceivedAtDescIdDesc(21L)).thenReturn(List.of(adv));
+        when(ipFinalBillRepository.findByIpAdmissionIdOrderByIdDesc(21L)).thenReturn(List.of(bill));
+
+        ResponseStatusException refundEx = assertThrows(ResponseStatusException.class, () ->
+            ipBillingService.recordAdvance(
+                new IpAdvanceRequest(21L, new BigDecimal("100.00"), "CASH", "REFUND", null, "Invalid refund")
+            )
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, refundEx.getStatusCode());
+
+        when(ipFinalBillRepository.findDetailedById(302L)).thenReturn(Optional.of(bill));
+        when(ipAdvanceRepository.findMaxReceiptNoByPrefix(any())).thenReturn(Optional.empty());
+        when(ipChargeRepository.findByAdmissionIdOrdered(21L)).thenReturn(List.of(c1));
+
+        IpAdvance settlement = new IpAdvance();
+        settlement.setId(203L);
+        settlement.setReceiptNo("IPA-202612100002");
+        settlement.setIpAdmission(adm);
+        settlement.setIpid("IP-21");
+        settlement.setPatient(p);
+        settlement.setFinalBillId(302L);
+        settlement.setAmount(new BigDecimal("800.00"));
+        settlement.setEntryType("SETTLEMENT");
+        settlement.setPaymentMode("UPI");
+        settlement.setReceivedAt(LocalDateTime.now());
+
+        when(ipAdvanceRepository.findByIpAdmissionIdOrderByReceivedAtDescIdDesc(21L))
+            .thenReturn(List.of(adv, settlement));
+
+        IpBillingLedgerResponse updated = ipBillingService.collectFinalBillPayment(
+            302L, new IpFinalBillPaymentRequest(new BigDecimal("800.00"), "UPI", "UTR99", "Settled")
+        );
+
+        assertEquals("SETTLED", bill.getStatus());
+        assertEquals("UPI", bill.getPaymentMode());
+        assertEquals(0, bill.getDueAmount().compareTo(BigDecimal.ZERO));
+        assertEquals(0, updated.totalBillDiscounts().compareTo(new BigDecimal("200.00")));
+        assertEquals(0, updated.totalBillSponsor().compareTo(new BigDecimal("3000.00")));
+        assertEquals(0, updated.availableAdvance().compareTo(BigDecimal.ZERO));
+        assertEquals(0, updated.estimatedNetDue().compareTo(BigDecimal.ZERO));
+        assertEquals(0, updated.totalFinalBillDue().compareTo(BigDecimal.ZERO));
+
+        when(ipChargeRepository.findByFinalBillIdOrdered(302L)).thenReturn(List.of(c1));
+        ipBillingService.cancelFinalBill(302L);
+        assertEquals("CANCELLED", bill.getStatus());
+        assertNull(c1.getFinalBillId());
+        assertTrue(settlement.isCancelled());
     }
 
     @Test

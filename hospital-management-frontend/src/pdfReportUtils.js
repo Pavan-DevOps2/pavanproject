@@ -736,6 +736,7 @@ export function exportBillingReceiptPdf({
   patient = {},
   lineHead = [['#', 'Service / Description', 'Category', 'Qty', 'Rate', 'Disc', 'Net Amt']],
   lineRows = [],
+  categorySummaryRows = [],
   summaryRows = [],
   footerNote = '',
   onPopupBlocked = null
@@ -766,6 +767,25 @@ export function exportBillingReceiptPdf({
   ];
 
   y = drawTwoColumnMetadata(doc, cfg, leftPairs, rightPairs, y - 1);
+
+  if (Array.isArray(categorySummaryRows) && categorySummaryRows.length > 0) {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: marginX, right: marginX, bottom: 26 },
+      head: [['Category / Department Summary', 'Items', 'Gross', 'Discount', 'Net Amt']],
+      body: categorySummaryRows,
+      theme: 'grid',
+      styles: { font, fontSize: 8.5, cellPadding: 1.8, textColor: [23, 43, 77] },
+      headStyles: { font, fontStyle: 'bold', fontSize: 8.5, fillColor: [241, 245, 249], textColor: [15, 23, 42] },
+      columnStyles: {
+        1: { halign: 'right', cellWidth: 16 },
+        2: { halign: 'right', cellWidth: 26 },
+        3: { halign: 'right', cellWidth: 24 },
+        4: { halign: 'right', cellWidth: 28 }
+      }
+    });
+    y = (doc.lastAutoTable?.finalY || y + 12) + 4;
+  }
 
   const ratePrefix = cfg.showRatePrefixAt ? '@ ' : '';
   const classicHead = [['Sl. No', lineHead?.[0]?.[1] || 'Lab Investigations / Services', 'Qty', 'Rate', 'Amount']];
@@ -838,6 +858,59 @@ export function exportBillingReceiptPdf({
     return;
   }
   printPdfDoc(doc, onPopupBlocked);
+}
+
+// ---- IP Billing Advance / Settlement / Refund Receipt PDF ----
+
+export function exportIpAdvanceReceiptPdf({ advance, ledger, action = 'print', onPopupBlocked = null }) {
+  if (!advance || !ledger) return;
+  const cfg = getPrintConfig();
+  const { doc, marginX, font } = createTemplatedDoc(cfg, 'portrait');
+  const entryType = String(advance.entryType || 'ADVANCE').toUpperCase();
+  const title =
+    entryType === 'REFUND'
+      ? 'INPATIENT REFUND VOUCHER'
+      : entryType === 'SETTLEMENT'
+        ? 'INPATIENT FINAL SETTLEMENT RECEIPT'
+        : 'INPATIENT ADVANCE RECEIPT';
+
+  const y = drawTemplatedHeader(doc, cfg, {
+    title,
+    departmentLabel: `${ledger.wardName || 'INPATIENT'} / ${ledger.bedNumber || '-'}`
+  });
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: marginX, right: marginX },
+    head: [['Field', 'Details']],
+    body: [
+      ['Receipt No', advance.receiptNo || '-'],
+      ['Receipt Date', advance.receivedAt ? String(advance.receivedAt).replace('T', ' ').slice(0, 16) : '-'],
+      ['Status', advance.cancelled ? 'CANCELLED' : 'ACTIVE'],
+      ['Patient Name', String(ledger.patientName || '-').toUpperCase()],
+      ['UHID / IPID', `${ledger.pmrn || '-'} / ${ledger.ipid || '-'}`],
+      ['Ward / Bed', `${ledger.wardName || '-'} / ${ledger.bedNumber || '-'}`],
+      ['Entry Type', entryType],
+      ['Payment Mode', advance.paymentMode || 'CASH'],
+      ['Reference No', advance.referenceNo || '-'],
+      ['Amount', `Rs. ${Number(advance.amount || 0).toFixed(2)}`],
+      ['Remarks', advance.remarks || '-']
+    ],
+    theme: 'grid',
+    headStyles: { font, fillColor: [15, 118, 110], textColor: [255, 255, 255], fontSize: 8.5 },
+    styles: { font, fontSize: 9, cellPadding: 2.5, textColor: [23, 43, 77] },
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 48 } }
+  });
+
+  const endY = (doc.lastAutoTable?.finalY || y + 30) + 6;
+  drawSignatureBlock(doc, cfg, endY, { amountInWords: numberToIndianRupeesWords(advance.amount || 0) });
+  applyPageFooters(doc, cfg, title);
+
+  if (action === 'download') {
+    doc.save(`${String(advance.receiptNo || 'ip-advance').toLowerCase()}.pdf`);
+  } else {
+    printPdfDoc(doc, onPopupBlocked);
+  }
 }
 
 // ---- Lab Report PDF ----

@@ -3,6 +3,7 @@ package com.hospital.management.controller;
 import com.hospital.management.dto.IpAdvanceRequest;
 import com.hospital.management.dto.IpBillingLedgerResponse;
 import com.hospital.management.dto.IpChargeRequest;
+import com.hospital.management.dto.IpFinalBillPaymentRequest;
 import com.hospital.management.dto.IpFinalizeBillRequest;
 import com.hospital.management.dto.LabPageResponse;
 import com.hospital.management.dto.PendingDiagnosticBillingItem;
@@ -67,10 +68,31 @@ public class IpBillingController {
         return service.recordAdvance(request);
     }
 
+    @PostMapping("/advances/{advanceId}/cancel")
+    @PreAuthorize("hasAuthority('BILLING_CANCEL')")
+    public IpBillingLedgerResponse cancelAdvance(@PathVariable Long advanceId) {
+        return service.cancelAdvance(advanceId);
+    }
+
     @PostMapping("/finalize")
     @PreAuthorize("hasAuthority('BILLING_IP')")
     public IpBillingLedgerResponse finalizeBill(@Valid @RequestBody IpFinalizeBillRequest request) {
         return service.finalizeBill(request);
+    }
+
+    @PostMapping("/final-bills/{finalBillId}/payments")
+    @PreAuthorize("hasAuthority('BILLING_IP')")
+    public IpBillingLedgerResponse collectFinalBillPayment(
+        @PathVariable Long finalBillId,
+        @Valid @RequestBody IpFinalBillPaymentRequest request
+    ) {
+        return service.collectFinalBillPayment(finalBillId, request);
+    }
+
+    @PostMapping("/final-bills/{finalBillId}/cancel")
+    @PreAuthorize("hasAuthority('BILLING_CANCEL')")
+    public IpBillingLedgerResponse cancelFinalBill(@PathVariable Long finalBillId) {
+        return service.cancelFinalBill(finalBillId);
     }
 
     @PostMapping("/admissions/{admissionId}/discharge-clearance")

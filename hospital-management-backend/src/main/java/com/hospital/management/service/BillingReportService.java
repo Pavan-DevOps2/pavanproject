@@ -328,7 +328,7 @@ public class BillingReportService {
         }
         BigDecimal netAdvanceHeld = totalAdvanceCollected.subtract(totalAdvanceRefunded);
 
-        long finalBillCount = finalBillRows.size();
+        long finalBillCount = 0L;
         BigDecimal finalBillGross = BigDecimal.ZERO;
         BigDecimal finalBillDiscount = BigDecimal.ZERO;
         BigDecimal finalBillCharity = BigDecimal.ZERO;
@@ -338,6 +338,8 @@ public class BillingReportService {
         BigDecimal finalBillRefund = BigDecimal.ZERO;
         BigDecimal finalBillDue = BigDecimal.ZERO;
         for (IpBillingReportResponse.IpFinalBillReportRow fb : finalBillRows) {
+            if ("CANCELLED".equalsIgnoreCase(fb.status())) continue;
+            finalBillCount++;
             finalBillGross = finalBillGross.add(safe(fb.grossAmount()));
             finalBillDiscount = finalBillDiscount.add(safe(fb.discountAmount()));
             finalBillCharity = finalBillCharity.add(safe(fb.charityAmount()));
@@ -611,8 +613,20 @@ public class BillingReportService {
     }
 
     private boolean matchesFinalBillFilters(IpFinalBill fb, String search, String finalBillStatus, boolean dueOnly) {
-        if (!matchesOptionalExact(finalBillStatus, fb.getStatus())) return false;
-        if (dueOnly && safe(fb.getDueAmount()).compareTo(BigDecimal.ZERO) <= 0) return false;
+        if (finalBillStatus != null && !finalBillStatus.isBlank()) {
+            String filter = finalBillStatus.trim().toUpperCase();
+            String status = fb.getStatus() != null ? fb.getStatus().trim().toUpperCase() : "";
+            BigDecimal due = safe(fb.getDueAmount());
+            boolean matched = switch (filter) {
+                case "SETTLED" -> "SETTLED".equals(status) || ("FINALIZED".equals(status) && due.compareTo(BigDecimal.ZERO) <= 0);
+                case "DUE" -> !"CANCELLED".equals(status) && ("DUE".equals(status) || "PARTIAL".equals(status) || due.compareTo(BigDecimal.ZERO) > 0);
+                default -> filter.equals(status);
+            };
+            if (!matched) return false;
+        }
+        if (dueOnly && ("CANCELLED".equalsIgnoreCase(fb.getStatus()) || safe(fb.getDueAmount()).compareTo(BigDecimal.ZERO) <= 0)) {
+            return false;
+        }
         if (search != null) {
             IpAdmission a = fb.getIpAdmission();
             Patient p = fb.getPatient();
@@ -946,6 +960,7 @@ public class BillingReportService {
     ) {
         Map<String, IpGroupAcc> groups = new LinkedHashMap<>();
         for (IpBillingReportResponse.IpFinalBillReportRow r : rows) {
+            if ("CANCELLED".equalsIgnoreCase(r.status()) && !"status".equals(groupBy)) continue;
             String key = switch (groupBy) {
                 case "doctor" -> defaultLabel(r.doctor(), "Unspecified");
                 case "wardName" -> defaultLabel(r.wardName(), "Unspecified");

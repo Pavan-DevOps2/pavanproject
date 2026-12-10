@@ -3,6 +3,7 @@ package com.hospital.management.service;
 import com.hospital.management.dto.IpAdvanceRequest;
 import com.hospital.management.dto.IpBillingLedgerResponse;
 import com.hospital.management.dto.IpChargeRequest;
+import com.hospital.management.dto.IpFinalBillPaymentRequest;
 import com.hospital.management.dto.IpFinalizeBillRequest;
 import com.hospital.management.dto.LabOrderCreateRequest;
 import com.hospital.management.dto.LabPageResponse;
@@ -52,7 +53,7 @@ import java.util.Set;
 @Service
 public class IpBillingService {
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
-    private static final Set<String> VALID_ENTRY_TYPES = Set.of("ADVANCE", "SETTLEMENT", "REFUND");
+    private static final Set<String> VALID_ADVANCE_ENTRY_TYPES = Set.of("ADVANCE", "REFUND");
 
     private final IpAdmissionRepository admissionRepository;
     private final IpChargeRepository chargeRepository;
@@ -244,9 +245,13 @@ public class IpBillingService {
         IpAdmission admission = admissionRepository.findById(request.ipAdmissionId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found"));
 
-        if ("CANCELLED".equals(admission.getStatus())) {
+        if ("CANCELLED".equalsIgnoreCase(admission.getStatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot post charges to a cancelled admission");
         }
+        if ("DISCHARGED".equalsIgnoreCase(admission.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot post charges to a discharged admission");
+        }
+        ensureBillingOpen(admission);
 
         ServiceMaster service = null;
         if (request.serviceId() != null) {
@@ -381,6 +386,7 @@ public class IpBillingService {
     public IpBillingLedgerResponse cancelCharge(Long chargeId) {
         IpCharge charge = chargeRepository.findById(chargeId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP charge not found"));
+        ensureBillingOpen(charge.getIpAdmission());
         if (charge.getFinalBillId() != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot cancel a charge already finalized into an IP bill");
         }
@@ -393,11 +399,34 @@ public class IpBillingService {
     public IpBillingLedgerResponse recordAdvance(IpAdvanceRequest request) {
         IpAdmission admission = admissionRepository.findById(request.ipAdmissionId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found"));
+        if ("CANCELLED".equalsIgnoreCase(admission.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot record advance or refund for a cancelled admission");
+        }
+        ensureBillingOpen(admission);
+
         String entryType = request.entryType() != null && !request.entryType().isBlank()
             ? request.entryType().trim().toUpperCase()
             : "ADVANCE";
-        if (!VALID_ENTRY_TYPES.contains(entryType)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid entryType: " + entryType);
+        if (!VALID_ADVANCE_ENTRY_TYPES.contains(entryType)) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Invalid entryType: " + entryType + " (use ADVANCE or REFUND)"
+            );
+        }
+        if ("ADVANCE".equals(entryType) && "DISCHARGED".equalsIgnoreCase(admission.getStatus())) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Cannot collect new IP advance after discharge; settle pending dues against a Final Bill."
+            );
+        }
+        if ("REFUND".equals(entryType)) {
+            BigDecimal availableAdvance = computeAvailableAdvance(admission.getId());
+            if (request.amount().compareTo(availableAdvance) > 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Refund amount exceeds available unadjusted advance (₹" + availableAdvance + ")"
+                );
+            }
         }
 
         IpAdvance adv = new IpAdvance();
@@ -417,9 +446,44 @@ public class IpBillingService {
     }
 
     @Transactional
+    public IpBillingLedgerResponse cancelAdvance(Long advanceId) {
+        IpAdvance adv = advanceRepository.findById(advanceId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP advance entry not found"));
+        if (adv.isCancelled()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Advance entry is already cancelled");
+        }
+        ensureBillingOpen(adv.getIpAdmission());
+
+        if ("SETTLEMENT".equalsIgnoreCase(adv.getEntryType())) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Settlement payments linked to a Final Bill cannot be cancelled directly"
+            );
+        }
+        if ("ADVANCE".equalsIgnoreCase(adv.getEntryType())) {
+            BigDecimal availableAdvance = computeAvailableAdvance(adv.getIpAdmission().getId());
+            if (availableAdvance.compareTo(adv.getAmount()) < 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Cannot cancel an advance that has already been adjusted against a Final Bill or refunded"
+                );
+            }
+        }
+
+        adv.setCancelled(true);
+        advanceRepository.save(adv);
+        return buildLedger(adv.getIpAdmission());
+    }
+
+    @Transactional
     public IpBillingLedgerResponse finalizeBill(IpFinalizeBillRequest request) {
         IpAdmission admission = admissionRepository.findById(request.ipAdmissionId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found"));
+        if ("CANCELLED".equalsIgnoreCase(admission.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot finalize bill for a cancelled admission");
+        }
+        ensureBillingOpen(admission);
+
         List<IpCharge> unbilledCharges = chargeRepository.findActiveUnbilledByAdmissionId(admission.getId());
         if (unbilledCharges.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No unbilled active charges to finalize");
@@ -433,31 +497,29 @@ public class IpBillingService {
         BigDecimal charity = request.charityAmount() != null ? request.charityAmount() : BigDecimal.ZERO;
         BigDecimal net = gross.subtract(discount).subtract(charity).max(BigDecimal.ZERO);
 
-        List<IpAdvance> advances = advanceRepository.findByIpAdmissionIdOrderByReceivedAtDescIdDesc(admission.getId());
-        List<IpFinalBill> priorBills = finalBillRepository.findByIpAdmissionIdOrderByIdDesc(admission.getId());
+        BigDecimal requestedSponsor = request.sponsorAmount() != null ? request.sponsorAmount() : BigDecimal.ZERO;
+        if (requestedSponsor.compareTo(net) > 0) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Insurance/Sponsor amount cannot exceed net bill amount (₹" + net + ")"
+            );
+        }
+        BigDecimal patientPayable = net.subtract(requestedSponsor).max(BigDecimal.ZERO);
 
-        BigDecimal totalAdv = advances.stream()
-            .filter(a -> !a.isCancelled() && ("ADVANCE".equals(a.getEntryType()) || "SETTLEMENT".equals(a.getEntryType())))
-            .map(IpAdvance::getAmount)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalRefund = advances.stream()
-            .filter(a -> !a.isCancelled() && "REFUND".equals(a.getEntryType()))
-            .map(IpAdvance::getAmount)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal alreadyAdjusted = priorBills.stream()
-            .filter(b -> !"CANCELLED".equals(b.getStatus()))
-            .map(IpFinalBill::getAdvanceAdjusted)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        BigDecimal availableAdvance = totalAdv.subtract(totalRefund).subtract(alreadyAdjusted).max(BigDecimal.ZERO);
-        BigDecimal advanceAdjusted = availableAdvance.min(net);
-        BigDecimal remainingAfterAdvance = net.subtract(advanceAdjusted);
+        BigDecimal availableAdvance = computeAvailableAdvance(admission.getId());
+        BigDecimal advanceAdjusted = availableAdvance.min(patientPayable);
+        BigDecimal remainingAfterAdvance = patientPayable.subtract(advanceAdjusted);
         BigDecimal balancePaid = request.balancePaid() != null ? request.balancePaid() : BigDecimal.ZERO;
         if (balancePaid.compareTo(remainingAfterAdvance) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Settlement payment exceeds remaining balance");
         }
         BigDecimal dueAmount = remainingAfterAdvance.subtract(balancePaid);
-        BigDecimal refundAmount = availableAdvance.compareTo(net) > 0 ? availableAdvance.subtract(net) : BigDecimal.ZERO;
+        BigDecimal refundAmount = availableAdvance.compareTo(patientPayable) > 0
+            ? availableAdvance.subtract(patientPayable)
+            : BigDecimal.ZERO;
+        String resolvedMode = request.paymentMode() != null && !request.paymentMode().isBlank()
+            ? request.paymentMode().trim().toUpperCase()
+            : "CASH";
 
         LocalDate today = LocalDate.now();
         IpFinalBill bill = new IpFinalBill();
@@ -470,11 +532,20 @@ public class IpBillingService {
         bill.setDiscountAmount(discount);
         bill.setCharityAmount(charity);
         bill.setNetAmount(net);
+        bill.setSponsorAmount(requestedSponsor);
         bill.setAdvanceAdjusted(advanceAdjusted);
         bill.setBalancePaid(balancePaid);
         bill.setRefundAmount(refundAmount);
         bill.setDueAmount(dueAmount);
-        bill.setStatus("FINALIZED");
+        bill.setFeeType(trimToNull(admission.getFeeType()));
+        bill.setStatus(resolveFinalBillStatus(dueAmount, requestedSponsor.add(advanceAdjusted).add(balancePaid)));
+        bill.setPaymentMode(
+            balancePaid.compareTo(BigDecimal.ZERO) > 0
+                ? resolvedMode
+                : (advanceAdjusted.compareTo(BigDecimal.ZERO) > 0
+                    ? "ADVANCE"
+                    : (requestedSponsor.compareTo(BigDecimal.ZERO) > 0 ? "INSURANCE" : null))
+        );
         bill.setRemarks(trimToNull(request.remarks()));
 
         IpFinalBill savedBill = finalBillRepository.save(bill);
@@ -489,18 +560,107 @@ public class IpBillingService {
             settlement.setIpAdmission(admission);
             settlement.setIpid(admission.getIpid());
             settlement.setPatient(admission.getPatient());
+            settlement.setFinalBillId(savedBill.getId());
             settlement.setAmount(balancePaid);
-            settlement.setPaymentMode(
-                request.paymentMode() != null && !request.paymentMode().isBlank()
-                    ? request.paymentMode().trim().toUpperCase()
-                    : "CASH"
-            );
+            settlement.setPaymentMode(resolvedMode);
             settlement.setEntryType("SETTLEMENT");
             settlement.setReferenceNo(trimToNull(request.referenceNo()));
             settlement.setRemarks("Final settlement against " + savedBill.getBillNo());
             settlement.setReceivedAt(LocalDateTime.now());
             advanceRepository.save(settlement);
         }
+
+        return buildLedger(admission);
+    }
+
+    @Transactional
+    public IpBillingLedgerResponse collectFinalBillPayment(Long finalBillId, IpFinalBillPaymentRequest request) {
+        IpFinalBill bill = finalBillRepository.findDetailedById(finalBillId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP final bill not found"));
+        if ("CANCELLED".equalsIgnoreCase(bill.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot collect payment on a cancelled IP final bill");
+        }
+        IpAdmission admission = bill.getIpAdmission();
+        ensureBillingOpen(admission);
+
+        BigDecimal currentDue = bill.getDueAmount() != null ? bill.getDueAmount() : BigDecimal.ZERO;
+        if (currentDue.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Final bill is already fully settled");
+        }
+        if (request.amount().compareTo(currentDue) > 0) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Payment amount exceeds remaining due (₹" + currentDue + ")"
+            );
+        }
+
+        String mode = request.paymentMode().trim().toUpperCase();
+        BigDecimal newBalancePaid = (bill.getBalancePaid() != null ? bill.getBalancePaid() : BigDecimal.ZERO)
+            .add(request.amount());
+        BigDecimal newDue = currentDue.subtract(request.amount()).max(BigDecimal.ZERO);
+        BigDecimal totalCovered = (bill.getSponsorAmount() != null ? bill.getSponsorAmount() : BigDecimal.ZERO)
+            .add(bill.getAdvanceAdjusted() != null ? bill.getAdvanceAdjusted() : BigDecimal.ZERO)
+            .add(newBalancePaid);
+
+        bill.setBalancePaid(newBalancePaid);
+        bill.setDueAmount(newDue);
+        bill.setPaymentMode(mode);
+        bill.setStatus(resolveFinalBillStatus(newDue, totalCovered));
+        finalBillRepository.save(bill);
+
+        IpAdvance settlement = new IpAdvance();
+        settlement.setReceiptNo(nextReceiptNo(LocalDate.now()));
+        settlement.setIpAdmission(admission);
+        settlement.setIpid(admission.getIpid());
+        settlement.setPatient(admission.getPatient());
+        settlement.setFinalBillId(bill.getId());
+        settlement.setAmount(request.amount());
+        settlement.setPaymentMode(mode);
+        settlement.setEntryType("SETTLEMENT");
+        settlement.setReferenceNo(trimToNull(request.referenceNo()));
+        String extra = trimToNull(request.remarks());
+        settlement.setRemarks(
+            "Due settlement against " + bill.getBillNo() + (extra != null ? " — " + extra : "")
+        );
+        settlement.setReceivedAt(LocalDateTime.now());
+        advanceRepository.save(settlement);
+
+        return buildLedger(admission);
+    }
+
+    @Transactional
+    public IpBillingLedgerResponse cancelFinalBill(Long finalBillId) {
+        IpFinalBill bill = finalBillRepository.findDetailedById(finalBillId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP final bill not found"));
+        if ("CANCELLED".equalsIgnoreCase(bill.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Final bill is already cancelled");
+        }
+        IpAdmission admission = bill.getIpAdmission();
+        ensureBillingOpen(admission);
+
+        List<IpCharge> billCharges = chargeRepository.findByFinalBillIdOrdered(bill.getId());
+        for (IpCharge chg : billCharges) {
+            chg.setFinalBillId(null);
+        }
+        if (!billCharges.isEmpty()) {
+            chargeRepository.saveAll(billCharges);
+        }
+
+        List<IpAdvance> linkedSettlements = advanceRepository.findByIpAdmissionIdOrderByReceivedAtDescIdDesc(admission.getId())
+            .stream()
+            .filter(a -> !a.isCancelled() && "SETTLEMENT".equalsIgnoreCase(a.getEntryType()))
+            .filter(a -> java.util.Objects.equals(a.getFinalBillId(), bill.getId())
+                || (a.getFinalBillId() == null && a.getRemarks() != null && a.getRemarks().contains(bill.getBillNo())))
+            .toList();
+        for (IpAdvance s : linkedSettlements) {
+            s.setCancelled(true);
+        }
+        if (!linkedSettlements.isEmpty()) {
+            advanceRepository.saveAll(linkedSettlements);
+        }
+
+        bill.setStatus("CANCELLED");
+        finalBillRepository.save(bill);
 
         return buildLedger(admission);
     }
@@ -519,6 +679,12 @@ public class IpBillingService {
                 );
             }
             IpBillingLedgerResponse snapshot = buildLedger(admission);
+            if (snapshot.totalFinalBillDue().compareTo(BigDecimal.ZERO) > 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Final bill due ₹" + snapshot.totalFinalBillDue() + " must be settled before closing IP Billing."
+                );
+            }
             if (snapshot.estimatedNetDue().compareTo(BigDecimal.ZERO) > 0) {
                 throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -532,6 +698,56 @@ public class IpBillingService {
         }
         dischargeSummaryService.syncBillingClearance(admission, cleared, SecurityUtils.currentUsernameOrSystem());
         return buildLedger(admission);
+    }
+
+    private BigDecimal computeAvailableAdvance(Long admissionId) {
+        List<IpAdvance> advances = advanceRepository.findByIpAdmissionIdOrderByReceivedAtDescIdDesc(admissionId);
+        List<IpFinalBill> priorBills = finalBillRepository.findByIpAdmissionIdOrderByIdDesc(admissionId);
+
+        BigDecimal totalAdv = advances.stream()
+            .filter(a -> !a.isCancelled() && "ADVANCE".equalsIgnoreCase(a.getEntryType()))
+            .map(IpAdvance::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalRefund = advances.stream()
+            .filter(a -> !a.isCancelled() && "REFUND".equalsIgnoreCase(a.getEntryType()))
+            .map(IpAdvance::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal alreadyAdjusted = priorBills.stream()
+            .filter(b -> !"CANCELLED".equalsIgnoreCase(b.getStatus()))
+            .map(IpFinalBill::getAdvanceAdjusted)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        return totalAdv.subtract(totalRefund).subtract(alreadyAdjusted).max(BigDecimal.ZERO);
+    }
+
+    private void ensureBillingOpen(IpAdmission admission) {
+        if (dischargeSummaryRepository == null || admission == null || admission.getIpid() == null) {
+            return;
+        }
+        dischargeSummaryRepository.findByIpidWithAdmission(admission.getIpid()).ifPresent(ds -> {
+            if ("FINALIZED".equalsIgnoreCase(ds.getStatus())) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Discharge Summary is FINALIZED and IP Billing is locked."
+                );
+            }
+            if (ds.isBillingCleared()) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "IP Billing is closed. Reopen IP Billing before modifying charges, advances, or bills."
+                );
+            }
+        });
+    }
+
+    private String resolveFinalBillStatus(BigDecimal dueAmount, BigDecimal totalCoveredAmount) {
+        if (dueAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            return "SETTLED";
+        }
+        if (totalCoveredAmount.compareTo(BigDecimal.ZERO) > 0) {
+            return "PARTIAL";
+        }
+        return "DUE";
     }
 
     private IpBillingLedgerResponse buildLedger(IpAdmission adm) {

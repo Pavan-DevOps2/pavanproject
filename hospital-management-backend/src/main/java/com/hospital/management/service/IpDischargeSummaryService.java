@@ -253,6 +253,22 @@ public class IpDischargeSummaryService {
         }
 
         String actor = SecurityUtils.currentUsernameOrSystem();
+        if (Boolean.TRUE.equals(request.billingCleared())) {
+            List<IpCharge> unbilled = chargeRepository.findActiveUnbilledByAdmissionId(admission.getId());
+            if (!unbilled.isEmpty()) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Finalize active unbilled charges before marking Billing Cleared."
+                );
+            }
+            BigDecimal totalDue = sumFinalBillDue(finalBillRepository.findByIpAdmissionIdOrderByIdDesc(admission.getId()));
+            if (totalDue.compareTo(BigDecimal.ZERO) > 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Settle remaining final bill due ₹" + totalDue + " before marking Billing Cleared."
+                );
+            }
+        }
         applyFields(summary, request, actor);
 
         if (summary.isNursingCleared() && summary.isBillingCleared() && summary.isPharmacyCleared()) {
@@ -431,23 +447,32 @@ public class IpDischargeSummaryService {
     private IpDischargeSummaryResponse toResponse(IpAdmission admission, IpDischargeSummary summary) {
         List<IpCharge> unbilled = chargeRepository.findActiveUnbilledByAdmissionId(admission.getId());
         List<IpFinalBill> finalBills = finalBillRepository.findByIpAdmissionIdOrderByIdDesc(admission.getId());
-        IpFinalBill latestBill = finalBills.isEmpty() ? null : finalBills.get(0);
+        IpFinalBill latestBill = finalBills.stream()
+            .filter(b -> !"CANCELLED".equalsIgnoreCase(b.getStatus()))
+            .findFirst()
+            .orElse(finalBills.isEmpty() ? null : finalBills.get(0));
         String latestBillNo = latestBill != null ? latestBill.getBillNo() : null;
-        BigDecimal latestDue = latestBill != null && latestBill.getDueAmount() != null
-            ? latestBill.getDueAmount()
-            : BigDecimal.ZERO;
+        BigDecimal totalDue = sumFinalBillDue(finalBills);
         boolean billSettled = latestBill != null
+            && !"CANCELLED".equalsIgnoreCase(latestBill.getStatus())
             && unbilled.isEmpty()
-            && latestDue.compareTo(BigDecimal.ZERO) <= 0;
+            && totalDue.compareTo(BigDecimal.ZERO) <= 0;
 
         return IpDischargeSummaryResponse.from(
             admission,
             summary,
             unbilled.size(),
             latestBillNo,
-            latestDue,
+            totalDue,
             billSettled
         );
+    }
+
+    private BigDecimal sumFinalBillDue(List<IpFinalBill> finalBills) {
+        return finalBills.stream()
+            .filter(b -> !"CANCELLED".equalsIgnoreCase(b.getStatus()))
+            .map(b -> b.getDueAmount() != null ? b.getDueAmount() : BigDecimal.ZERO)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private String generateNextSummaryCode(LocalDate date) {

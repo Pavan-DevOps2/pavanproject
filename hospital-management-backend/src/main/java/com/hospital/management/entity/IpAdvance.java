@@ -56,6 +56,8 @@ public class IpAdvance extends LabAuditEntity {
     @Column(nullable = false)
     private boolean cancelled = false;
 
+    private Long finalBillId;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -91,4 +93,7 @@ public class IpAdvance extends LabAuditEntity {
 
     public boolean isCancelled() { return cancelled; }
     public void setCancelled(boolean cancelled) { this.cancelled = cancelled; }
+
+    public Long getFinalBillId() { return finalBillId; }
+    public void setFinalBillId(Long finalBillId) { this.finalBillId = finalBillId; }
 }

@@ -1004,6 +1004,7 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
                       <select value={filters.entryType} onChange={e => updateFilter('entryType', e.target.value)}>
                         <option value="">All entries</option>
                         <option value="ADVANCE">ADVANCE</option>
+                        <option value="SETTLEMENT">SETTLEMENT</option>
                         <option value="REFUND">REFUND</option>
                       </select>
                     </div>
@@ -1021,9 +1022,11 @@ export default function BillingReportsScreen({ scope = 'OP' }) {
                     <label>Final Bill Status</label>
                     <select value={filters.finalBillStatus} onChange={e => updateFilter('finalBillStatus', e.target.value)}>
                       <option value="">All final bills</option>
-                      <option value="FINALIZED">FINALIZED</option>
-                      <option value="DUE">DUE</option>
                       <option value="SETTLED">SETTLED</option>
+                      <option value="PARTIAL">PARTIAL</option>
+                      <option value="DUE">DUE</option>
+                      <option value="CANCELLED">CANCELLED</option>
+                      <option value="FINALIZED">FINALIZED (Legacy)</option>
                     </select>
                   </div>
                 )}
