@@ -82,6 +82,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/reports/billing/**").hasAuthority("BILLING_REPORTS")
                 .requestMatchers("/api/reports/lab/**").hasAuthority("LAB_REPORTS")
                 .requestMatchers(HttpMethod.GET, "/api/ip/reports").hasAuthority("IP_REPORTS")
+                .requestMatchers(HttpMethod.GET, "/api/ip/dashboard").hasAnyAuthority("IP_ADMIT", "IP_VIEW", "IP_REPORTS")
 
                 // Bulk operations
                 .requestMatchers(

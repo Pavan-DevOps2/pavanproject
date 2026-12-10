@@ -6,7 +6,6 @@ import {
   ExternalLink,
   FileText,
   Filter,
-  IndianRupee,
   LayoutDashboard,
   MapPin,
   Printer,
@@ -297,11 +296,6 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
     return Math.max(1, ...rows.map(r => r.totalCount || 0));
   }, [dashboard]);
 
-  const feeMaxNet = useMemo(() => {
-    const rows = dashboard?.feeTypeBreakdown || [];
-    return Math.max(1, ...rows.map(r => Number(r.netCollection || 0)), ...rows.map(r => r.visitCount || 0));
-  }, [dashboard]);
-
   const renderGroupTable = (pag, groupLabel, filterField, groupByKey, showGrossCharity = true) => {
     const colSpan = (showGrossCharity ? 12 : 10) + (onOpenReports ? 1 : 0);
     return (
@@ -370,7 +364,6 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
     );
   };
 
-  const ageTotal = (dashboard?.pediatricCount || 0) + (dashboard?.adultCount || 0) + (dashboard?.seniorCount || 0);
   const newNet = Number(dashboard?.newNetCollection || 0);
   const oldNet = Number(dashboard?.oldNetCollection || 0);
   const totalNet = Number(dashboard?.netCollection || 0);
@@ -615,15 +608,17 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
             </div>
           </div>
 
-          {/* Section B: OP Registration Collection KPIs */}
-          <div className="op-dash-kpis two-col">
+          {/* Section B: OP Registration Collection KPI & Special Flags */}
+          <div className="op-dash-grid">
             <div className="stat op-kpi-card">
-              <div className="stat-icon green"><IndianRupee /></div>
+              <div className="stat-icon purple"><TrendingUp /></div>
               <div className="op-kpi-body">
-                <small>Net OP Registration Collection</small>
-                <strong>₹ {formatMoney(dashboard.netCollection)}</strong>
+                <small>New vs Old Collection</small>
+                <strong>
+                  New ₹ {formatMoney(newNet)} · Old ₹ {formatMoney(oldNet)} · Total ₹ {formatMoney(totalNet)}
+                </strong>
                 <span className="op-kpi-sub">
-                  Avg ₹ {formatMoney(dashboard.averageNetFee)} / visit · {dashboard.paidVisitCount} paid
+                  New {formatPercent(newNet, totalNet)} · Old {formatPercent(oldNet, totalNet)} · {dashboard.paidVisitCount} paid visits
                 </span>
                 {collectionDelta && (
                   <span className={`op-delta-badge ${collectionDelta.tone}`}>{collectionDelta.text}</span>
@@ -631,92 +626,13 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
               </div>
             </div>
 
-            <div className="stat op-kpi-card">
-              <div className="stat-icon purple"><TrendingUp /></div>
-              <div className="op-kpi-body">
-                <small>New vs Old Collection</small>
-                <strong>₹ {formatMoney(newNet)} / ₹ {formatMoney(oldNet)}</strong>
-                <span className="op-kpi-sub">
-                  New {formatPercent(newNet, totalNet)} · Old {formatPercent(oldNet, totalNet)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Fee-Type Collection + Demographics/Flags + Daily Trend */}
-          <div className="op-dash-grid">
-            {/* Fee-Type Breakdown */}
-            <div className="card form-card">
-              <div className="section-title" style={{ marginTop: 0 }}>
-                <div className="section-icon"><IndianRupee size={18} /></div>
-                <div>
-                  <h2>Collection by Fee Type</h2>
-                  <p>Cash, Credit, Insurance, and Free registration breakdown.</p>
-                </div>
-              </div>
-              {(dashboard.feeTypeBreakdown || []).length === 0 ? (
-                <p className="empty-note">No fee data in the selected range.</p>
-              ) : (
-                <div className="op-bar-list">
-                  {dashboard.feeTypeBreakdown.map(ft => {
-                    const netNum = Number(ft.netCollection || 0);
-                    const pct = totalNet > 0
-                      ? Math.round((netNum / totalNet) * 100)
-                      : Math.round((ft.visitCount / Math.max(1, dashboard.totalCount)) * 100);
-                    const barWidth = Math.max(
-                      4,
-                      Math.round(((netNum > 0 ? netNum : ft.visitCount) / feeMaxNet) * 100)
-                    );
-                    return (
-                      <div key={ft.feeType} className="op-bar-row">
-                        <div className="op-bar-head">
-                          <span>
-                            <strong>{ft.feeType}</strong>{' '}
-                            <small className="muted-inline">({ft.visitCount} visits · New {ft.newCount} / Old {ft.oldCount})</small>
-                          </span>
-                          <span>
-                            <strong>₹ {formatMoney(ft.netCollection)}</strong>{' '}
-                            <small className="muted-inline">({pct}%)</small>
-                          </span>
-                        </div>
-                        <div className="op-bar-track">
-                          <div className="op-bar-fill teal" style={{ width: `${barWidth}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Demographics & Clinical/Digital Flags */}
             <div className="card form-card">
               <div className="section-title" style={{ marginTop: 0 }}>
                 <div className="section-icon"><Users size={18} /></div>
                 <div>
-                  <h2>Age Demographics &amp; Special Flags</h2>
-                  <p>Age groups, Medico-Legal (MLC) count, ABHA ID, and Aadhar coverage.</p>
+                  <h2>Special Flags</h2>
+                  <p>Medico-Legal (MLC) count, ABHA ID, and Aadhar coverage.</p>
                 </div>
-              </div>
-              <div className="op-bar-list">
-                {[
-                  { label: 'Pediatric (< 18 yrs)', count: dashboard.pediatricCount, cls: 'blue' },
-                  { label: 'Adult (18 – 59 yrs)', count: dashboard.adultCount, cls: 'teal' },
-                  { label: 'Senior (60+ yrs)', count: dashboard.seniorCount, cls: 'purple' }
-                ].map(b => (
-                  <div key={b.label} className="op-bar-row">
-                    <div className="op-bar-head">
-                      <span><strong>{b.label}</strong></span>
-                      <span><strong>{b.count}</strong> ({formatPercent(b.count, ageTotal)})</span>
-                    </div>
-                    <div className="op-bar-track">
-                      <div
-                        className={`op-bar-fill ${b.cls}`}
-                        style={{ width: `${ageTotal > 0 ? Math.max(b.count > 0 ? 4 : 0, Math.round((b.count / ageTotal) * 100)) : 0}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
               </div>
 
               <div className="op-flag-pills">

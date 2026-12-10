@@ -5,6 +5,7 @@ import {
   BedDouble,
   ClipboardCheck,
   FileText,
+  LayoutDashboard,
   UserPlus
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
@@ -12,6 +13,7 @@ import { usePersistedTab } from './usePersistedTab';
 import IpAdmissionScreen from './IpAdmissionScreen';
 import IpBedStatusScreen from './IpBedStatusScreen';
 import IpCaseSheetPrintScreen from './IpCaseSheetPrintScreen';
+import IpDashboardScreen from './IpDashboardScreen';
 import IpDischargeSummaryScreen from './IpDischargeSummaryScreen';
 import IpReportsScreen from './IpReportsScreen';
 import IpTransferScreen from './IpTransferScreen';
@@ -21,11 +23,13 @@ export default function IpModule() {
   const hasDoctorWorkbench = hasPermission('DOCTOR_WORKBENCH');
   const canAdmit = hasPermission('IP_ADMIT');
   const canBeds = hasAnyPermission('IP_ADMIT', 'IP_VIEW');
+  const canDashboard = hasAnyPermission('IP_ADMIT', 'IP_VIEW', 'IP_REPORTS');
   const canDischargeSummary = hasPermission('IP_DISCHARGE_SUMMARY') && !hasDoctorWorkbench;
   const canCaseSheetPrint = hasAnyPermission('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS') && !hasDoctorWorkbench;
   const canReports = hasPermission('IP_REPORTS');
 
   const firstAllowed = () => {
+    if (canDashboard) return 'dashboard';
     if (canAdmit) return 'admit';
     if (canBeds) return 'beds';
     if (canDischargeSummary) return 'discharge';
@@ -37,15 +41,17 @@ export default function IpModule() {
   const [ipTab, setIpTab] = usePersistedTab(
     'hms_ip_tab',
     firstAllowed,
-    ['admit', 'transfer', 'beds', 'discharge', 'case-sheet', 'reports']
+    ['dashboard', 'admit', 'transfer', 'beds', 'discharge', 'case-sheet', 'reports']
   );
   const [preselectedBed, setPreselectedBed] = useState(null);
+  const [preselectedAdvisedOp, setPreselectedAdvisedOp] = useState(null);
   const [preselectedIpid, setPreselectedIpid] = useState('');
   const [preselectedDischargeIpid, setPreselectedDischargeIpid] = useState('');
   const [preselectedCaseSheetIpid, setPreselectedCaseSheetIpid] = useState('');
 
   useEffect(() => {
     const allowedMap = {
+      dashboard: canDashboard,
       admit: canAdmit,
       transfer: canAdmit,
       beds: canBeds,
@@ -56,11 +62,16 @@ export default function IpModule() {
     if (!allowedMap[ipTab]) {
       setIpTab(firstAllowed());
     }
-  }, [canAdmit, canBeds, canDischargeSummary, canCaseSheetPrint, canReports]);
+  }, [canDashboard, canAdmit, canBeds, canDischargeSummary, canCaseSheetPrint, canReports]);
 
   return (
     <div>
       <div className="tabs">
+        {canDashboard && (
+          <button className={ipTab === 'dashboard' ? 'selected' : ''} onClick={() => setIpTab('dashboard')}>
+            <LayoutDashboard size={16} /> IP Dashboard
+          </button>
+        )}
         {canAdmit && (
           <>
             <button className={ipTab === 'admit' ? 'selected' : ''} onClick={() => setIpTab('admit')}>
@@ -105,7 +116,27 @@ export default function IpModule() {
         )}
       </div>
 
-      {canAdmit && ipTab === 'admit' && <IpAdmissionScreen preselectedBed={preselectedBed} />}
+      {canDashboard && ipTab === 'dashboard' && (
+        <IpDashboardScreen
+          onAdmitAdvised={
+            canAdmit
+              ? item => {
+                  setPreselectedAdvisedOp({ ...item, _ts: Date.now() });
+                  setIpTab('admit');
+                }
+              : undefined
+          }
+          onOpenBeds={canBeds ? () => setIpTab('beds') : undefined}
+          onOpenReports={canReports ? () => setIpTab('reports') : undefined}
+        />
+      )}
+      {canAdmit && ipTab === 'admit' && (
+        <IpAdmissionScreen
+          preselectedBed={preselectedBed}
+          preselectedAdvisedOp={preselectedAdvisedOp}
+          onConsumedAdvisedOp={() => setPreselectedAdvisedOp(null)}
+        />
+      )}
       {canAdmit && ipTab === 'transfer' && <IpTransferScreen preselectedIpid={preselectedIpid} />}
       {canBeds && ipTab === 'beds' && (
         <IpBedStatusScreen

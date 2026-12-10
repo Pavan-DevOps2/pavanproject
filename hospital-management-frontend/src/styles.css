@@ -93,7 +93,7 @@
 .op-bar-fill.teal{background:#0d9488}
 .op-bar-fill.blue{background:#3b82f6}
 .op-bar-fill.purple{background:#8b5cf6}
-.op-flag-pills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid #edf1f5}
+.op-flag-pills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .op-flag-box{border-radius:9px;padding:10px 12px;border:1px solid #dbe4ee;background:#f8fafc}
 .op-flag-box.warn{background:#fffbeb;border-color:#fde68a}
 .op-flag-box.info{background:#f0fdfa;border-color:#99f6e4}

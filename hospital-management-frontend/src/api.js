@@ -233,6 +233,7 @@ export const getIpTransfers = (ipid = '') => api.get('/ip/transfers', { params: 
 export const getIpBedStatus = (params = {}) => api.get('/ip/beds', { params });
 export const updateIpBedStatus = (bedId, status) => api.patch(`/ip/beds/${bedId}/status`, { status });
 export const fetchIpReport = params => api.get('/ip/reports', { params });
+export const fetchIpDashboard = params => api.get('/ip/dashboard', { params });
 
 export const getIpManagementOverview = () => api.get('/ip/management');
 export const createIpDepartment = data => api.post('/ip/management/departments', data);
