@@ -22,9 +22,10 @@ import {
 import { useAuth } from './AuthContext';
 import PaginationBar from './PaginationBar';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
+import DateInput from './DateInput';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportBillingReceiptPdf } from './pdfReportUtils';
-import { extractErrorMessage, formatMoney, isFormFieldInteraction } from './opUtils';
+import { extractErrorMessage, formatMoney, getTodayIso, isFormFieldInteraction } from './opUtils';
 
 export default function OpBillingScreen() {
   const { hasPermission } = useAuth();
@@ -37,7 +38,6 @@ export default function OpBillingScreen() {
   const [serviceSearch, setServiceSearch] = useState('');
   const [items, setItems] = useState([]);
   const [discountAmount, setDiscountAmount] = useState('0');
-  const [charityAmount, setCharityAmount] = useState('0');
   const [paymentMode, setPaymentMode] = useState('CASH');
   const [paidAmount, setPaidAmount] = useState('');
   const [paidManuallyEdited, setPaidManuallyEdited] = useState(false);
@@ -50,6 +50,8 @@ export default function OpBillingScreen() {
   const [pageSize, setPageSize] = useState(10);
   const [billSearch, setBillSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [fromDate, setFromDate] = useState(() => getTodayIso());
+  const [toDate, setToDate] = useState(() => getTodayIso());
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
@@ -64,11 +66,20 @@ export default function OpBillingScreen() {
     }
   };
 
-  const loadBills = async (nextPage = page, nextSize = pageSize, nextSearch = billSearch, nextStatus = statusFilter) => {
+  const loadBills = async (
+    nextPage = page,
+    nextSize = pageSize,
+    nextSearch = billSearch,
+    nextStatus = statusFilter,
+    nextFrom = fromDate,
+    nextTo = toDate
+  ) => {
     try {
       const params = { page: nextPage - 1, size: nextSize };
       if (nextSearch.trim()) params.search = nextSearch.trim();
       if (nextStatus) params.status = nextStatus;
+      if (nextFrom) params.fromDate = nextFrom;
+      if (nextTo) params.toDate = nextTo;
       const { data } = await getOpBills(params);
       setBills(data.content || []);
       setTotalBills(data.totalElements || 0);
@@ -91,13 +102,18 @@ export default function OpBillingScreen() {
     const lineNet = Math.max(0, lineGross - Number(item.discountAmount || 0));
     return sum + lineNet;
   }, 0);
-  const netTotal = Math.max(0, grossTotal - Number(discountAmount || 0) - Number(charityAmount || 0));
+  const isCredit = paymentMode === 'CREDIT';
+  const isFree = paymentMode === 'FREE';
+  const requiresRemarks = isCredit || isFree;
+  const showReferenceNo = paymentMode === 'CARD' || paymentMode === 'UPI';
+  const netTotal = Math.max(0, grossTotal - Number(discountAmount || 0));
+  const displayedNetPayable = isCredit ? 0 : netTotal;
 
   useEffect(() => {
     if (!paidManuallyEdited) {
-      setPaidAmount(paymentMode === 'FREE' ? '0.00' : netTotal.toFixed(2));
+      setPaidAmount(isFree || isCredit ? '0.00' : netTotal.toFixed(2));
     }
-  }, [netTotal, paymentMode, paidManuallyEdited]);
+  }, [netTotal, isFree, isCredit, paidManuallyEdited]);
 
   const handleSearchPatient = async e => {
     e.preventDefault();
@@ -187,6 +203,16 @@ export default function OpBillingScreen() {
       setNotice('Add at least one service or lab test to bill.');
       return;
     }
+    if (requiresRemarks && !remarks.trim()) {
+      setIsSuccess(false);
+      setNotice(`Remarks is mandatory when Payment Mode is ${isCredit ? 'Credit' : 'Free'}.`);
+      return;
+    }
+    const resolvedPaidAmount = isCredit
+      ? Number(paidAmount || 0)
+      : isFree
+        ? 0
+        : netTotal;
     setBusy(true);
     setNotice('');
     try {
@@ -194,11 +220,11 @@ export default function OpBillingScreen() {
         patientId: selectedVisit.patientId,
         opid: selectedVisit.opid,
         discountAmount: Number(discountAmount || 0),
-        charityAmount: Number(charityAmount || 0),
-        paidAmount: Number(paidAmount || 0),
+        charityAmount: 0,
+        paidAmount: resolvedPaidAmount,
         paymentMode,
-        referenceNo: referenceNo.trim() || null,
-        remarks: remarks.trim() || null,
+        referenceNo: showReferenceNo ? referenceNo.trim() || null : null,
+        remarks: requiresRemarks ? remarks.trim() || null : null,
         items: items.map(i => ({
           serviceId: i.serviceId,
           itemCode: i.itemCode,
@@ -223,7 +249,6 @@ export default function OpBillingScreen() {
       }
       setItems([]);
       setDiscountAmount('0');
-      setCharityAmount('0');
       setPaidManuallyEdited(false);
       setReferenceNo('');
       setRemarks('');
@@ -309,7 +334,7 @@ export default function OpBillingScreen() {
       summaryRows: [
         ['Gross Amount', `Rs. ${formatMoney(bill.grossAmount)}`],
         ['Discount', `Rs. ${formatMoney(bill.discountAmount)}`],
-        ['Charity', `Rs. ${formatMoney(bill.charityAmount)}`],
+        ...(Number(bill.charityAmount || 0) > 0 ? [['Charity', `Rs. ${formatMoney(bill.charityAmount)}`]] : []),
         ['Net Payable', `Rs. ${formatMoney(bill.netAmount)}`],
         ['Total Paid', `Rs. ${formatMoney(bill.paidAmount)}`],
         ['Due Balance', `Rs. ${formatMoney(bill.dueAmount)}`]
@@ -575,7 +600,23 @@ export default function OpBillingScreen() {
         )}
 
         <form onSubmit={handleGenerateBill}>
-          <div className="form-grid">
+          <div className="four-col-grid" style={{ marginBottom: 18 }}>
+            <div className="field">
+              <label>Payment Mode</label>
+              <select
+                value={paymentMode}
+                onChange={e => {
+                  setPaymentMode(e.target.value);
+                  setPaidManuallyEdited(false);
+                }}
+              >
+                <option value="CASH">Cash</option>
+                <option value="UPI">UPI</option>
+                <option value="CARD">Card</option>
+                <option value="CREDIT">Credit</option>
+                <option value="FREE">Free</option>
+              </select>
+            </div>
             <div className="field">
               <label>Gross Total</label>
               <input readOnly value={`₹ ${formatMoney(grossTotal)}`} />
@@ -591,55 +632,47 @@ export default function OpBillingScreen() {
               />
             </div>
             <div className="field">
-              <label>Charity (₹)</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={charityAmount}
-                onChange={e => setCharityAmount(e.target.value)}
-              />
-            </div>
-            <div className="field">
               <label>Net Payable</label>
-              <input readOnly value={`₹ ${formatMoney(netTotal)}`} style={{ fontWeight: 700 }} />
+              <input readOnly value={`₹ ${formatMoney(displayedNetPayable)}`} style={{ fontWeight: 700 }} />
             </div>
-            <div className="field">
-              <label>Payment Mode</label>
-              <select
-                value={paymentMode}
-                onChange={e => {
-                  setPaymentMode(e.target.value);
-                  setPaidManuallyEdited(false);
-                }}
-              >
-                <option value="CASH">Cash</option>
-                <option value="UPI">UPI</option>
-                <option value="CARD">Card</option>
-                <option value="FREE">Free</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>Paid Now (₹)</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={paidAmount}
-                onChange={e => {
-                  setPaidManuallyEdited(true);
-                  setPaidAmount(e.target.value);
-                }}
-              />
-            </div>
-            <div className="field">
-              <label>Reference / Transaction No</label>
-              <input value={referenceNo} onChange={e => setReferenceNo(e.target.value)} placeholder="UPI / Card ref" />
-            </div>
-            <div className="field wide">
-              <label>Remarks</label>
-              <input value={remarks} onChange={e => setRemarks(e.target.value)} />
-            </div>
+            {isCredit && (
+              <div className="field">
+                <label>Paid Now (₹)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={paidAmount}
+                  onChange={e => {
+                    setPaidManuallyEdited(true);
+                    setPaidAmount(e.target.value);
+                  }}
+                />
+              </div>
+            )}
+            {showReferenceNo && (
+              <div className="field">
+                <label>Reference / Transaction No</label>
+                <input value={referenceNo} onChange={e => setReferenceNo(e.target.value)} placeholder="UPI / Card ref" />
+              </div>
+            )}
+            {requiresRemarks && (
+              <div className="field span-2">
+                <label>
+                  Remarks <b> *</b>
+                </label>
+                <input
+                  value={remarks}
+                  onChange={e => setRemarks(e.target.value)}
+                  required
+                  placeholder={
+                    isCredit
+                      ? 'Mandatory credit remarks (e.g. corporate/staff/authorized by)...'
+                      : 'Mandatory free bill remarks (e.g. camp/indigent/authorized by)...'
+                  }
+                />
+              </div>
+            )}
           </div>
 
           <div className="form-actions">
@@ -687,7 +720,7 @@ export default function OpBillingScreen() {
           onSubmit={e => {
             e.preventDefault();
             setPage(1);
-            loadBills(1, pageSize, billSearch, statusFilter);
+            loadBills(1, pageSize, billSearch, statusFilter, fromDate, toDate);
           }}
         >
           <input
@@ -695,15 +728,35 @@ export default function OpBillingScreen() {
             onChange={e => setBillSearch(e.target.value)}
             placeholder="Search by Bill No, OPID, UHID, or patient name..."
           />
+          <div style={{ minWidth: 145 }}>
+            <DateInput
+              value={fromDate}
+              onChange={val => {
+                setFromDate(val);
+                setPage(1);
+                loadBills(1, pageSize, billSearch, statusFilter, val, toDate);
+              }}
+            />
+          </div>
+          <div style={{ minWidth: 145 }}>
+            <DateInput
+              value={toDate}
+              onChange={val => {
+                setToDate(val);
+                setPage(1);
+                loadBills(1, pageSize, billSearch, statusFilter, fromDate, val);
+              }}
+            />
+          </div>
           <select
             value={statusFilter}
             onChange={e => {
               const next = e.target.value;
               setStatusFilter(next);
               setPage(1);
-              loadBills(1, pageSize, billSearch, next);
+              loadBills(1, pageSize, billSearch, next, fromDate, toDate);
             }}
-            style={{ maxWidth: 160 }}
+            style={{ maxWidth: 150 }}
           >
             <option value="">All Status</option>
             <option value="PAID">PAID</option>
