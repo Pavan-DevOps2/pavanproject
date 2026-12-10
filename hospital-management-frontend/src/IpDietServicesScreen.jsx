@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, ClipboardList, PlusCircle, Utensils } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import {
+  acknowledgeDietOrder,
   createIpDietOrder,
   createIpServiceOrder,
   getBillingServices,
@@ -15,6 +16,7 @@ import {
 } from './api';
 import IpPatientPicker from './IpPatientPicker';
 import PaginationBar, { usePagination } from './PaginationBar';
+import PatientSafetyBanner from './PatientSafetyBanner';
 import { extractErrorMessage } from './opUtils';
 
 const DIET_TYPES = [
@@ -30,39 +32,50 @@ const DIET_TYPES = [
 ];
 const MEAL_SLOTS = ['BREAKFAST', 'LUNCH', 'EVENING_SNACK', 'DINNER'];
 
-export default function IpDietServicesScreen() {
-  const { hasAnyPermission } = useAuth();
-  const canEditDietOrServices = hasAnyPermission('IP_DIET_SERVICES', 'NURSING_CARE');
-  const canCreateDiet = hasAnyPermission('IP_DIET_SERVICES');
+export default function IpDietServicesScreen({
+  wardName = '',
+  preselectedIpid = '',
+  nursingMode = false,
+  embedded = false,
+  servicesOnly = false
+} = {}) {
+  const { hasAnyPermission, hasPermission } = useAuth();
+  const canEditDietOrServices = hasAnyPermission('IP_DIET_SERVICES', 'NURSING_CARE', 'DOCTOR_ORDERS');
+  const canCreateDiet = hasAnyPermission('IP_DIET_SERVICES', 'DOCTOR_ORDERS') && !nursingMode;
+  const canAckDiet = hasPermission('NURSING_CARE');
 
-  const [subTab, setSubTab] = useState('diet');
+  const [subTab, setSubTab] = useState(servicesOnly ? 'services' : 'diet');
   const [admitted, setAdmitted] = useState([]);
   const [dietOrders, setDietOrders] = useState([]);
   const [meals, setMeals] = useState([]);
   const [mealDate, setMealDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [mealSlot, setMealSlot] = useState('LUNCH');
-  const [wardFilter, setWardFilter] = useState('');
+  const [wardFilter, setWardFilter] = useState(wardName || '');
 
   const [servicesMaster, setServicesMaster] = useState([]);
   const [serviceOrders, setServiceOrders] = useState([]);
   const [notice, setNotice] = useState('');
   const [isError, setIsError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const activeDietOrders = dietOrders.filter(d => d.status === 'ACTIVE');
-  const mealsPag = usePagination(meals, 10);
+  const matchesPreselected = item => !embedded || !preselectedIpid || item.ipid === preselectedIpid;
+  const activeDietOrders = dietOrders.filter(d => d.status === 'ACTIVE' && matchesPreselected(d));
+  const filteredMeals = meals.filter(matchesPreselected);
+  const filteredServiceOrders = serviceOrders.filter(matchesPreselected);
+  const mealsPag = usePagination(filteredMeals, 10);
   const activeDietsPag = usePagination(activeDietOrders, 10);
-  const serviceOrdersPag = usePagination(serviceOrders, 10);
+  const serviceOrdersPag = usePagination(filteredServiceOrders, 10);
 
   const [dietForm, setDietForm] = useState({
-    ipid: '',
+    ipid: preselectedIpid || '',
     dietType: 'NORMAL',
     npo: false,
     allergiesAndRestrictions: '',
+    caloriesTarget: '',
     instructions: ''
   });
 
   const [srvForm, setSrvForm] = useState({
-    ipid: '',
+    ipid: preselectedIpid || '',
     serviceId: '',
     serviceName: '',
     quantity: 1,
@@ -70,6 +83,23 @@ export default function IpDietServicesScreen() {
     postToBilling: true,
     notes: ''
   });
+
+  useEffect(() => {
+    setWardFilter(wardName || '');
+  }, [wardName]);
+
+  useEffect(() => {
+    if (servicesOnly) {
+      setSubTab('services');
+    }
+  }, [servicesOnly]);
+
+  useEffect(() => {
+    if (preselectedIpid) {
+      setDietForm(f => ({ ...f, ipid: preselectedIpid }));
+      setSrvForm(f => ({ ...f, ipid: preselectedIpid }));
+    }
+  }, [preselectedIpid]);
 
   const loadAll = async () => {
     const [admRes, dietRes, srvMasterRes, srvOrdRes, mealRes] = await Promise.allSettled([
@@ -120,7 +150,7 @@ export default function IpDietServicesScreen() {
     try {
       const { data } = await createIpDietOrder({
         ...dietForm,
-        caloriesTarget: null
+        caloriesTarget: dietForm.caloriesTarget ? Number(dietForm.caloriesTarget) : null
       });
       setNotice(`Saved diet order ${data.dietCode} (${data.npo ? 'NPO' : data.dietType}).`);
       setDietForm(f => ({
@@ -137,12 +167,29 @@ export default function IpDietServicesScreen() {
     }
   };
 
-  const handleMealStatus = async (mealId, nextStatus) => {
+  const handleAckDiet = async dietId => {
     setNotice('');
     setIsError(false);
     try {
-      await updateIpMealStatus(mealId, nextStatus);
-      setNotice(`Meal status updated to ${nextStatus}.`);
+      const { data } = await acknowledgeDietOrder(dietId);
+      setNotice(`Acknowledged diet order ${data.dietCode} for ${data.patientName || data.ipid}.`);
+      loadAll();
+    } catch (err) {
+      setIsError(true);
+      setNotice(extractErrorMessage(err, 'Failed to acknowledge diet order.'));
+    }
+  };
+
+  const handleMealStatus = async (mealId, nextStatus, intakePercent = null, toleranceNotes = null) => {
+    setNotice('');
+    setIsError(false);
+    try {
+      await updateIpMealStatus(mealId, nextStatus, '', intakePercent, toleranceNotes);
+      setNotice(
+        intakePercent
+          ? `Recorded meal intake ${intakePercent === 'REFUSED' ? 'REFUSED' : `${intakePercent}%`}.`
+          : `Meal status updated to ${nextStatus}.`
+      );
       loadAll();
     } catch (err) {
       setIsError(true);
@@ -190,39 +237,42 @@ export default function IpDietServicesScreen() {
   };
 
   const uniqueWards = [...new Set(admitted.map(a => a.wardName).filter(Boolean))].sort();
+  const activeAdmission = admitted.find(a => a.ipid === (dietForm.ipid || srvForm.ipid || preselectedIpid)) || null;
 
   return (
     <div className="old-reg-stack">
-      <div className="tabs" style={{ marginBottom: 12 }}>
-        <button
-          type="button"
-          className={subTab === 'diet' ? 'selected' : ''}
-          onClick={() => setSubTab('diet')}
-        >
-          <Utensils size={15} /> Diet Orders &amp; Meal Sheet
-        </button>
-        <button
-          type="button"
-          className={subTab === 'services' ? 'selected' : ''}
-          onClick={() => setSubTab('services')}
-        >
-          <ClipboardList size={15} /> Ward Services &amp; Procedures
-        </button>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <select
-            value={wardFilter}
-            onChange={e => setWardFilter(e.target.value)}
-            style={{ maxWidth: 200 }}
+      {!embedded && activeAdmission && <PatientSafetyBanner admission={activeAdmission} />}
+      {!servicesOnly && (
+        <div className="tabs" style={{ marginBottom: 12 }}>
+          <button
+            type="button"
+            className={subTab === 'diet' ? 'selected' : ''}
+            onClick={() => setSubTab('diet')}
           >
-            <option value="">All Wards</option>
-            {uniqueWards.map(w => (
-              <option key={w} value={w}>
-                {w}
-              </option>
-            ))}
-          </select>
+            <Utensils size={15} /> Diet Orders &amp; Meal Sheet
+          </button>
+          <button
+            type="button"
+            className={subTab === 'services' ? 'selected' : ''}
+            onClick={() => setSubTab('services')}
+          >
+            <ClipboardList size={15} /> Ward Services &amp; Procedures
+          </button>
+          <div className="field" style={{ marginLeft: 'auto', minWidth: 180, maxWidth: 220 }}>
+            <select
+              value={wardFilter}
+              onChange={e => setWardFilter(e.target.value)}
+            >
+              <option value="">All Wards</option>
+              {uniqueWards.map(w => (
+                <option key={w} value={w}>
+                  {w}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-      </div>
+      )}
 
       {notice && <div className={`notice ${isError ? 'error' : 'success'}`}>{notice}</div>}
 
@@ -243,14 +293,16 @@ export default function IpDietServicesScreen() {
                 </div>
               </div>
 
-              <div className="field" style={{ marginBottom: 14 }}>
-                <label>Admitted Patient * (Department Filter + Search by Name / IPID / Bed)</label>
-                <IpPatientPicker
-                  patients={admitted}
-                  selectedIpid={dietForm.ipid}
-                  onSelect={p => setDietForm(f => ({ ...f, ipid: p ? p.ipid : '' }))}
-                />
-              </div>
+              {!embedded && (
+                <div className="field" style={{ marginBottom: 14 }}>
+                  <label>Admitted Patient * (Department Filter + Search by Name / IPID / Bed)</label>
+                  <IpPatientPicker
+                    patients={admitted}
+                    selectedIpid={dietForm.ipid}
+                    onSelect={p => setDietForm(f => ({ ...f, ipid: p ? p.ipid : '' }))}
+                  />
+                </div>
+              )}
 
               <div className="four-col-grid">
                 <div className="field">
@@ -272,6 +324,18 @@ export default function IpDietServicesScreen() {
                     ))}
                   </select>
                 </div>
+                {!servicesOnly && (
+                  <div className="field">
+                    <label>Calories Target (kcal)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={dietForm.caloriesTarget}
+                      onChange={e => setDietForm(f => ({ ...f, caloriesTarget: e.target.value }))}
+                      placeholder="e.g., 1800"
+                    />
+                  </div>
+                )}
                 <div className="field" style={{ justifyContent: 'flex-end' }}>
                   <label className="check-pill" style={{ paddingBottom: 8 }}>
                     <input
@@ -326,37 +390,41 @@ export default function IpDietServicesScreen() {
                 marginBottom: 12
               }}
             >
-              <h2 style={{ margin: 0 }}>Ward Meal Sheet ({meals.length})</h2>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input
-                  type="date"
-                  value={mealDate}
-                  onChange={e => setMealDate(e.target.value)}
-                />
-                <select value={mealSlot} onChange={e => setMealSlot(e.target.value)}>
-                  {MEAL_SLOTS.map(ms => (
-                    <option key={ms} value={ms}>
-                      {ms}
-                    </option>
-                  ))}
-                </select>
+              <h2 style={{ margin: 0 }}>Ward Meal Sheet ({filteredMeals.length})</h2>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+                <div className="field" style={{ minWidth: 145 }}>
+                  <input
+                    type="date"
+                    value={mealDate}
+                    onChange={e => setMealDate(e.target.value)}
+                  />
+                </div>
+                <div className="field" style={{ minWidth: 130 }}>
+                  <select value={mealSlot} onChange={e => setMealSlot(e.target.value)}>
+                    {MEAL_SLOTS.map(ms => (
+                      <option key={ms} value={ms}>
+                        {ms}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
 
             <div className="table-wrap">
-              <table className="data-table">
+              <table className="data-table fit-page-table">
                 <thead>
                   <tr>
-                    <th>Ward / Bed</th>
-                    <th>Patient</th>
-                    <th>Active Diet</th>
-                    <th>Restrictions</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    <th style={{ width: '14%' }}>Ward / Bed</th>
+                    <th style={{ width: '18%' }}>Patient</th>
+                    <th style={{ width: '14%' }}>Active Diet</th>
+                    <th style={{ width: '20%' }}>Restrictions</th>
+                    <th style={{ width: '11%' }}>Status</th>
+                    <th style={{ width: '23%' }}>Actions &amp; Intake %</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {meals.length === 0 ? (
+                  {filteredMeals.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="empty">
                         No active diet orders for admitted patients on this ward.
@@ -397,8 +465,8 @@ export default function IpDietServicesScreen() {
                           </span>
                         </td>
                         <td>
-                          {canEditDietOrServices && !m.npo && m.deliveryStatus !== 'SERVED' && (
-                            <div className="row-actions">
+                          {canEditDietOrServices && !m.npo && (
+                            <div className="row-actions" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                               {m.deliveryStatus === 'ORDERED' && (
                                 <button
                                   type="button"
@@ -408,16 +476,38 @@ export default function IpDietServicesScreen() {
                                   Prepared
                                 </button>
                               )}
-                              <button
-                                type="button"
-                                className="btn primary btn-sm"
-                                onClick={() => handleMealStatus(m.id, 'SERVED')}
+                              {m.deliveryStatus !== 'SERVED' && (
+                                <button
+                                  type="button"
+                                  className="btn primary btn-sm"
+                                  onClick={() => handleMealStatus(m.id, 'SERVED', m.intakePercent || '100')}
+                                >
+                                  <CheckCircle2 size={13} /> Served
+                                </button>
+                              )}
+                              <select
+                                value={m.intakePercent || ''}
+                                onChange={e =>
+                                  handleMealStatus(
+                                    m.id,
+                                    m.deliveryStatus === 'ORDERED' ? 'SERVED' : m.deliveryStatus,
+                                    e.target.value || null,
+                                    m.toleranceNotes || null
+                                  )
+                                }
+                                style={{ maxWidth: 115, padding: '4px 6px', fontSize: 12 }}
+                                title="Meal Intake % Consumed"
                               >
-                                <CheckCircle2 size={13} /> Served
-                              </button>
+                                <option value="">Intake %</option>
+                                <option value="100">100%</option>
+                                <option value="75">75%</option>
+                                <option value="50">50%</option>
+                                <option value="25">25%</option>
+                                <option value="0">0%</option>
+                                <option value="REFUSED">REFUSED</option>
+                              </select>
                             </div>
                           )}
-                          {canCreateDiet && m.deliveryStatus === 'ACTIVE' && null}
                         </td>
                       </tr>
                     ))
@@ -431,39 +521,65 @@ export default function IpDietServicesScreen() {
               <div style={{ marginTop: 16 }}>
                 <strong style={{ fontSize: 13 }}>Active Diet Prescriptions ({activeDietOrders.length})</strong>
                 <div className="table-wrap" style={{ marginTop: 6 }}>
-                  <table className="data-table">
+                  <table className="data-table fit-page-table">
                     <thead>
                       <tr>
-                        <th>Code</th>
-                        <th>Patient / Bed</th>
-                        <th>Diet</th>
-                        <th>Status</th>
-                        <th />
+                        <th style={{ width: '13%' }}>Code</th>
+                        <th style={{ width: '18%' }}>Patient / Bed</th>
+                        <th style={{ width: '15%' }}>Diet &amp; Calories</th>
+                        <th style={{ width: '28%' }}>Allergies &amp; Instructions</th>
+                        <th style={{ width: '11%' }}>Nurse Ack</th>
+                        <th style={{ width: '15%' }}>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {activeDietsPag.pagedItems.map(d => (
-                          <tr key={d.id}>
+                          <tr key={d.id} style={!d.nurseAcknowledged ? { background: '#fffbeb' } : undefined}>
                             <td>{d.dietCode}</td>
                             <td>
-                              {d.patientName} ({d.wardName}/{d.bedNumber})
+                              <b>{d.patientName}</b>
+                              <small style={{ display: 'block' }}>{d.ipid} · {d.wardName}/{d.bedNumber}</small>
                             </td>
                             <td>
-                              {d.npo ? <span className="pill red">NPO</span> : d.dietType}
+                              {d.npo ? <span className="pill red" style={{ fontWeight: 700 }}>NPO · NIL BY MOUTH</span> : <b>{d.dietType}</b>}
+                              {d.caloriesTarget ? <small style={{ display: 'block' }}>{d.caloriesTarget} kcal/day</small> : null}
                             </td>
-                            <td>{d.status}</td>
                             <td>
-                              {canCreateDiet && (
-                                <button
-                                  type="button"
-                                  className="btn outline btn-sm"
-                                  onClick={() =>
-                                    updateIpDietOrderStatus(d.id, 'STOPPED').then(loadAll)
-                                  }
-                                >
-                                  Stop
-                                </button>
+                              {d.allergiesAndRestrictions && (
+                                <div style={{ color: '#b91c1c', fontWeight: 600 }}>Allergies: {d.allergiesAndRestrictions}</div>
                               )}
+                              <small>{d.instructions || '-'}</small>
+                            </td>
+                            <td>
+                              {d.nurseAcknowledged ? (
+                                <span className="pill green">Ack: {d.acknowledgedByNurse}</span>
+                              ) : (
+                                <span className="pill amber">Pending Ack</span>
+                              )}
+                            </td>
+                            <td>
+                              <div className="row-actions" style={{ gap: 6 }}>
+                                {canAckDiet && !d.nurseAcknowledged && (
+                                  <button
+                                    type="button"
+                                    className="btn primary btn-sm"
+                                    onClick={() => handleAckDiet(d.id)}
+                                  >
+                                    <CheckCircle2 size={13} /> Acknowledge Diet
+                                  </button>
+                                )}
+                                {canCreateDiet && (
+                                  <button
+                                    type="button"
+                                    className="btn outline btn-sm"
+                                    onClick={() =>
+                                      updateIpDietOrderStatus(d.id, 'STOPPED').then(loadAll)
+                                    }
+                                  >
+                                    Stop
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -494,14 +610,16 @@ export default function IpDietServicesScreen() {
                 </div>
               </div>
 
-              <div className="field" style={{ marginBottom: 14 }}>
-                <label>Admitted Patient * (Department Filter + Search by Name / IPID / Bed)</label>
-                <IpPatientPicker
-                  patients={admitted}
-                  selectedIpid={srvForm.ipid}
-                  onSelect={p => setSrvForm(f => ({ ...f, ipid: p ? p.ipid : '' }))}
-                />
-              </div>
+              {!embedded && (
+                <div className="field" style={{ marginBottom: 14 }}>
+                  <label>Admitted Patient * (Department Filter + Search by Name / IPID / Bed)</label>
+                  <IpPatientPicker
+                    patients={admitted}
+                    selectedIpid={srvForm.ipid}
+                    onSelect={p => setSrvForm(f => ({ ...f, ipid: p ? p.ipid : '' }))}
+                  />
+                </div>
+              )}
 
               <div className="four-col-grid">
                 <div className="field">
@@ -565,6 +683,18 @@ export default function IpDietServicesScreen() {
                     placeholder="Instructions for ward nurse or technician"
                   />
                 </div>
+                {!servicesOnly && (
+                  <div className="field">
+                    <label>Calories Target (kcal)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={dietForm.caloriesTarget}
+                      onChange={e => setDietForm(f => ({ ...f, caloriesTarget: e.target.value }))}
+                      placeholder="e.g., 1800"
+                    />
+                  </div>
+                )}
                 <div className="field" style={{ justifyContent: 'flex-end' }}>
                   <label className="check-pill" style={{ paddingBottom: 8 }}>
                     <input
@@ -588,22 +718,22 @@ export default function IpDietServicesScreen() {
           )}
 
           <div className="card search-card">
-            <h2 style={{ marginTop: 0 }}>Ward Service Requisitions ({serviceOrders.length})</h2>
+            <h2 style={{ marginTop: 0 }}>Ward Service Requisitions ({filteredServiceOrders.length})</h2>
             <div className="table-wrap">
-              <table className="data-table">
+              <table className="data-table fit-page-table">
                 <thead>
                   <tr>
-                    <th>Order #</th>
-                    <th>Patient / Bed</th>
-                    <th>Service</th>
-                    <th>Qty × Rate</th>
-                    <th>Billing</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    <th style={{ width: '13%' }}>Order #</th>
+                    <th style={{ width: '17%' }}>Patient / Bed</th>
+                    <th style={{ width: '23%' }}>Service</th>
+                    <th style={{ width: '12%' }}>Qty × Rate</th>
+                    <th style={{ width: '12%' }}>Billing</th>
+                    <th style={{ width: '10%' }}>Status</th>
+                    <th style={{ width: '13%' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {serviceOrders.length === 0 ? (
+                  {filteredServiceOrders.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="empty">
                         No service orders found.

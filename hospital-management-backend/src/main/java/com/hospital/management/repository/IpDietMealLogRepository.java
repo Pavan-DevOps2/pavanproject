@@ -27,4 +27,18 @@ public interface IpDietMealLogRepository extends JpaRepository<IpDietMealLog, Lo
         @Param("mealDate") LocalDate mealDate,
         @Param("wardName") String wardName
     );
+
+    @Query("""
+        select m from IpDietMealLog m
+        join fetch m.dietOrder d
+        join fetch d.ipAdmission a
+        join fetch a.patient p
+        where upper(m.ipid) = upper(:ipid)
+          and m.mealDate = :mealDate
+        order by m.mealSlot asc, m.id asc
+        """)
+    List<IpDietMealLog> findByIpidAndMealDate(
+        @Param("ipid") String ipid,
+        @Param("mealDate") LocalDate mealDate
+    );
 }

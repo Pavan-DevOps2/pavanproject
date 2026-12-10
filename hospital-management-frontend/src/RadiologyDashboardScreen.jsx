@@ -165,7 +165,7 @@ export default function RadiologyDashboardScreen({ onOpenOrder }) {
           <div className="section-heading-row" style={{ flex: 1 }}>
             <div>
               <h2>Radiology &amp; Imaging Live Dashboard</h2>
-              <p>Real-time modality workload matrix, pending scan &amp; reporting queues, STAT priorities, and critical finding alerts.</p>
+              <p>Real-time investigation workload matrix, pending scan &amp; reporting queues, STAT priorities, and critical finding alerts.</p>
             </div>
             <button
               type="button"
@@ -443,8 +443,8 @@ export default function RadiologyDashboardScreen({ onOpenOrder }) {
             <div className="section-title" style={{ marginTop: 0 }}>
               <div className="section-icon"><Activity size={18} /></div>
               <div>
-                <h2>Modality &times; Status Workload Matrix</h2>
-                <p>Live study queue breakdown across imaging modalities with average turnaround time (TAT).</p>
+                <h2>Investigation &times; Status Workload Matrix</h2>
+                <p>Live study queue breakdown across imaging investigations with average turnaround time (TAT).</p>
               </div>
             </div>
 
@@ -452,7 +452,7 @@ export default function RadiologyDashboardScreen({ onOpenOrder }) {
               <table style={{ width: '100%', tableLayout: 'fixed' }}>
                 <thead>
                   <tr>
-                    <th style={{ width: '18%', padding: '8px 6px', whiteSpace: 'normal' }}>Modality</th>
+                    <th style={{ width: '18%', padding: '8px 6px', whiteSpace: 'normal' }}>Investigation</th>
                     <th style={{ textAlign: 'center', padding: '8px 4px', whiteSpace: 'normal' }}>Ordered</th>
                     <th style={{ textAlign: 'center', padding: '8px 4px', whiteSpace: 'normal' }}>Scheduled</th>
                     <th style={{ textAlign: 'center', padding: '8px 4px', whiteSpace: 'normal' }}>Scan Done</th>
@@ -465,7 +465,7 @@ export default function RadiologyDashboardScreen({ onOpenOrder }) {
                 </thead>
                 <tbody>
                   {!dashboard.modalityMatrix || dashboard.modalityMatrix.length === 0 ? (
-                    <tr><td colSpan={9} className="empty">No modality data available.</td></tr>
+                    <tr><td colSpan={9} className="empty">No investigation data available.</td></tr>
                   ) : dashboard.modalityMatrix.map(row => (
                     <tr key={row.modalityType}>
                       <td style={{ padding: '8px 6px', whiteSpace: 'normal' }}>

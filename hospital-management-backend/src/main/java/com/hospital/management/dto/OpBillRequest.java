@@ -54,6 +54,21 @@ public record OpBillRequest(
         @DecimalMin(value = "0.0", inclusive = true, message = "Line discount cannot be negative")
         BigDecimal discountAmount,
 
-        Long labTestId
-    ) {}
+        Long labTestId,
+        Long labOrderId,
+        Long radiologyOrderId
+    ) {
+        public OpBillItemRequest(
+            Long serviceId,
+            String itemName,
+            String itemCode,
+            String categoryName,
+            Integer quantity,
+            BigDecimal unitPrice,
+            BigDecimal discountAmount,
+            Long labTestId
+        ) {
+            this(serviceId, itemName, itemCode, categoryName, quantity, unitPrice, discountAmount, labTestId, null, null);
+        }
+    }
 }

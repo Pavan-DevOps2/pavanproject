@@ -183,8 +183,8 @@ export const createIpDietOrder = data => api.post('/ip/diet-orders', data);
 export const updateIpDietOrderStatus = (id, status) =>
   api.patch(`/ip/diet-orders/${id}/status`, { status });
 export const getIpWardMeals = (params = {}) => api.get('/ip/diet-orders/meals', { params });
-export const updateIpMealStatus = (mealId, status, notes = '') =>
-  api.patch(`/ip/diet-orders/meals/${mealId}/status`, { status, notes });
+export const updateIpMealStatus = (mealId, status, notes = '', intakePercent = null, toleranceNotes = null) =>
+  api.patch(`/ip/diet-orders/meals/${mealId}/status`, { status, notes, intakePercent, toleranceNotes });
 
 export const getIpServiceOrders = (params = {}) => api.get('/ip/service-orders', { params });
 export const createIpServiceOrder = data => api.post('/ip/service-orders', data);
@@ -500,6 +500,65 @@ export const deleteDiagnosticAutoSchedule = id => api.delete(`/diagnostic-auto-s
 export const runDiagnosticAutoScheduleNow = id => api.post(`/diagnostic-auto-schedules/${id}/run-now`);
 export const getDiagnosticAutoScheduleProgress = id => api.get(`/diagnostic-auto-schedules/${id}/progress`);
 export const getDiagnosticAutoScheduleLogs = (params = {}) => api.get('/diagnostic-auto-schedules/logs', { params });
+
+// Doctor Workbench & Closed-Loop Nursing Acknowledgements
+export const getDoctorDashboard = (params = {}) => api.get('/doctor/dashboard', { params });
+export const getDoctorIpChart = ipid =>
+  api.get(`/doctor/ip/${encodeURIComponent(ipid)}/chart`);
+export const getNursingPatientKardex = ipid =>
+  api.get(`/nursing/patients/${encodeURIComponent(ipid)}/kardex`);
+export const saveDoctorRoundWithOrders = (ipid, data) =>
+  api.post(`/doctor/ip/${encodeURIComponent(ipid)}/round-with-orders`, data);
+export const acknowledgeDoctorRound = (roundId, data = {}) =>
+  api.post(`/nursing/rounds/${roundId}/acknowledge`, data);
+export const acknowledgeDietOrder = dietId =>
+  api.post(`/nursing/diet-orders/${dietId}/acknowledge`);
+
+// OP Clinical Consultations (Doctor OPD EMR)
+export const getDoctorOpQueue = (params = {}) => api.get('/doctor/op/queue', { params });
+export const getAdmissionAdvisedOp = () => api.get('/doctor/op/admission-advised');
+export const getOpConsultationDetail = opid =>
+  api.get(`/doctor/op/${encodeURIComponent(opid)}/consultation`);
+export const getOpConsultationHistory = opid =>
+  api.get(`/doctor/op/${encodeURIComponent(opid)}/history`);
+export const saveOpConsultationDetail = (opid, data) =>
+  api.put(`/doctor/op/${encodeURIComponent(opid)}/consultation`, data);
+export const completeOpConsultation = opid =>
+  api.post(`/doctor/op/${encodeURIComponent(opid)}/complete`);
+
+// Phase 4: Clinical Safety, DAR Notes, Invasive Lines, Nursing Discharge Clearance, Smart Discharge & Specialist Referrals
+export const updateDoctorSafetyProfile = (ipid, data) =>
+  api.patch(`/doctor/ip/${encodeURIComponent(ipid)}/safety-profile`, data);
+export const updateNursingSafetyProfile = (ipid, data) =>
+  api.patch(`/nursing/patients/${encodeURIComponent(ipid)}/safety-profile`, data);
+export const getNursingFluidBalance24h = ipid =>
+  api.get(`/nursing/vitals/fluid-balance/${encodeURIComponent(ipid)}`);
+export const getNursingProgressNotes = (params = {}) => api.get('/nursing/progress-notes', { params });
+export const createNursingProgressNote = data => api.post('/nursing/progress-notes', data);
+export const getNursingLines = (params = {}) => api.get('/nursing/lines', { params });
+export const createNursingLine = data => api.post('/nursing/lines', data);
+export const removeNursingLine = (id, notes = '') =>
+  api.post(`/nursing/lines/${id}/remove`, { notes });
+export const completeNursingDischargeClearance = (ipid, data) =>
+  api.post(`/nursing/discharge-clearance/${encodeURIComponent(ipid)}`, data);
+export const getIpDischargeAutoDraft = ipid =>
+  api.get(`/ip/discharge-summary/${encodeURIComponent(ipid)}/auto-draft`);
+export const getIpSpecialistReferrals = ipid =>
+  api.get(`/doctor/ip/${encodeURIComponent(ipid)}/referrals`);
+export const createIpSpecialistReferral = (ipid, data) =>
+  api.post(`/doctor/ip/${encodeURIComponent(ipid)}/referrals`, data);
+export const replyIpSpecialistReferral = (id, data) =>
+  api.post(`/doctor/referrals/${id}/reply`, data);
+
+// OP Prescriptions -> Pharmacy Billing & Doctor Diagnostic Orders -> OP/IP Billing
+export const getPharmacyOpPrescriptions = (params = {}) =>
+  api.get('/pharmacy/op-prescriptions', { params });
+export const getPendingOpDoctorOrders = (params = {}) =>
+  api.get('/billing/op/bills/pending-orders', { params });
+export const getPendingIpDoctorOrders = admissionId =>
+  api.get(`/billing/ip/admissions/${admissionId}/pending-orders`);
+export const setIpBillingDischargeClearance = (admissionId, cleared = true) =>
+  api.post(`/billing/ip/admissions/${admissionId}/discharge-clearance`, null, { params: { cleared } });
 
 
 

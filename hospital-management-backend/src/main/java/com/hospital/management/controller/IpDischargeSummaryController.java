@@ -23,7 +23,7 @@ public class IpDischargeSummaryController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS')")
+    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'DOCTOR_WORKBENCH', 'NURSING_VIEW', 'NURSING_CARE')")
     public List<IpDischargeSummaryResponse> search(
         @RequestParam(defaultValue = "") String query,
         @RequestParam(defaultValue = "ALL") String status
@@ -32,7 +32,7 @@ public class IpDischargeSummaryController {
     }
 
     @GetMapping("/worklist")
-    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS')")
+    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'DOCTOR_WORKBENCH', 'NURSING_VIEW', 'NURSING_CARE')")
     public IpDischargeWorklistPageResponse searchWorklist(
         @RequestParam(defaultValue = "") String query,
         @RequestParam(defaultValue = "ADMITTED") String admissionStatus,
@@ -46,19 +46,25 @@ public class IpDischargeSummaryController {
     }
 
     @GetMapping("/{ipid}")
-    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS')")
+    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'DOCTOR_WORKBENCH', 'NURSING_VIEW', 'NURSING_CARE')")
     public IpDischargeSummaryResponse getByIpid(@PathVariable String ipid) {
         return service.getByIpid(ipid);
     }
 
+    @GetMapping("/{ipid}/auto-draft")
+    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'DOCTOR_WORKBENCH')")
+    public java.util.Map<String, String> getAutoDraft(@PathVariable String ipid) {
+        return service.buildAutoDraft(ipid);
+    }
+
     @PostMapping
-    @PreAuthorize("hasAuthority('IP_DISCHARGE_SUMMARY')")
+    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'DOCTOR_WORKBENCH')")
     public IpDischargeSummaryResponse saveDraft(@Valid @RequestBody IpDischargeSummaryRequest request) {
         return service.saveDraft(request);
     }
 
     @PostMapping("/{ipid}/finalize")
-    @PreAuthorize("hasAuthority('IP_DISCHARGE_SUMMARY')")
+    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'DOCTOR_WORKBENCH')")
     public IpDischargeSummaryResponse finalizeSummary(
         @PathVariable String ipid,
         @RequestParam(defaultValue = "false") boolean dischargeNow,

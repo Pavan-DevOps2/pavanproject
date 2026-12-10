@@ -3,6 +3,7 @@ package com.hospital.management.service;
 import com.hospital.management.dto.*;
 import com.hospital.management.entity.*;
 import com.hospital.management.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,8 @@ public class PharmacyBillingService {
     private final IpBillingService ipBillingService;
     private final PharmacyInventoryService inventoryService;
     private final PharmacyMasterService masterService;
+    private OpClinicalConsultationRepository opClinicalConsultationRepository;
+    private IpDischargeSummaryService dischargeSummaryService;
 
     public PharmacyBillingService(
         PharmacySaleRepository saleRepository,
@@ -70,6 +73,16 @@ public class PharmacyBillingService {
         this.ipBillingService = ipBillingService;
         this.inventoryService = inventoryService;
         this.masterService = masterService;
+    }
+
+    @Autowired(required = false)
+    public void setOpClinicalConsultationRepository(OpClinicalConsultationRepository opClinicalConsultationRepository) {
+        this.opClinicalConsultationRepository = opClinicalConsultationRepository;
+    }
+
+    @Autowired(required = false)
+    public void setDischargeSummaryService(IpDischargeSummaryService dischargeSummaryService) {
+        this.dischargeSummaryService = dischargeSummaryService;
     }
 
     @Transactional
@@ -661,17 +674,35 @@ public class PharmacyBillingService {
 
     @Transactional
     public PharmacyIpContextResponse setDischargePharmacyCleared(String ipid, boolean cleared) {
-        IpDischargeSummary ds = dischargeSummaryRepository.findByIpidWithAdmission(ipid.trim())
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "Discharge summary draft not created yet for IPID " + ipid + ". Create discharge summary draft first."
-            ));
-        if ("FINALIZED".equalsIgnoreCase(ds.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot modify clearance on a finalized discharge summary");
+        IpAdmission admission = ipAdmissionRepository.findByIpidWithPatient(ipid.trim())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found: " + ipid));
+
+        if (cleared) {
+            IpFinancialSnapshot snap = buildIpFinancialSnapshot(admission.getIpid());
+            if (snap.totalDueBalance().compareTo(BigDecimal.ZERO) > 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Pending IP Pharmacy due ₹" + scale2(snap.totalDueBalance()) + " must be collected before closing Pharmacy billing."
+                );
+            }
         }
-        ds.setPharmacyCleared(cleared);
-        dischargeSummaryRepository.save(ds);
-        return getIpContext(ipid);
+
+        if (dischargeSummaryService != null) {
+            dischargeSummaryService.syncPharmacyClearance(admission, cleared);
+        } else {
+            IpDischargeSummary ds = dischargeSummaryRepository.findByIpidWithAdmission(admission.getIpid())
+                .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Discharge summary draft not created yet for IPID " + ipid + ". Create discharge summary draft first."
+                ));
+            if ("FINALIZED".equalsIgnoreCase(ds.getStatus())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot modify clearance on a finalized discharge summary");
+            }
+            ds.setPharmacyCleared(cleared);
+            ds.setStatus(ds.isNursingCleared() && ds.isBillingCleared() && ds.isPharmacyCleared() ? "READY_FOR_DISCHARGE" : "DRAFT");
+            dischargeSummaryRepository.save(ds);
+        }
+        return getIpContext(admission.getIpid());
     }
 
     @Transactional(readOnly = true)
@@ -1141,6 +1172,100 @@ public class PharmacyBillingService {
         );
     }
 
+    @Transactional(readOnly = true)
+    public List<OpPharmacyPrescriptionResponse> getOpPrescriptionsForBilling(String opid, String pmrn, Long patientId) {
+        if (opClinicalConsultationRepository == null) {
+            return List.of();
+        }
+        String normOpid = trimToNull(opid);
+        String normPmrn = trimToNull(pmrn);
+        if (normOpid == null && normPmrn == null && patientId == null) {
+            return List.of();
+        }
+
+        List<OpClinicalConsultation> consults = opClinicalConsultationRepository.findWithPrescriptionsByPatientOrOpid(
+            normOpid, normPmrn, patientId
+        );
+        if (consults.isEmpty()) {
+            return List.of();
+        }
+
+        List<MedicineMasterResponse> activeMeds = masterService.listMedicines(null, null, true);
+        Map<Long, MedicineMasterResponse> medsById = new HashMap<>();
+        Map<String, MedicineMasterResponse> medsByName = new HashMap<>();
+        for (MedicineMasterResponse m : activeMeds) {
+            medsById.put(m.id(), m);
+            if (m.name() != null) {
+                medsByName.putIfAbsent(m.name().trim().toLowerCase(Locale.ROOT), m);
+            }
+        }
+
+        List<OpPharmacyPrescriptionResponse> result = new ArrayList<>();
+        for (OpClinicalConsultation oc : consults) {
+            if (oc.getPrescriptions() == null || oc.getPrescriptions().isEmpty()) {
+                continue;
+            }
+            OpConsultation c = oc.getOpConsultation();
+            Patient p = c != null ? c.getPatient() : null;
+            List<String> existingBills = oc.getOpid() != null
+                ? saleRepository.findByOpidOrderByDesc(oc.getOpid()).stream()
+                    .filter(s -> !"CANCELLED".equalsIgnoreCase(s.getStatus()))
+                    .map(PharmacySale::getBillNo)
+                    .toList()
+                : List.of();
+
+            List<OpPharmacyPrescriptionResponse.Item> items = oc.getPrescriptions().stream()
+                .map(rx -> {
+                    MedicineMasterResponse matched = rx.getMedicineId() != null
+                        ? medsById.get(rx.getMedicineId())
+                        : null;
+                    if (matched == null && rx.getDrugName() != null) {
+                        matched = medsByName.get(rx.getDrugName().trim().toLowerCase(Locale.ROOT));
+                    }
+                    int avail = matched != null && matched.totalAvailableQty() != null ? matched.totalAvailableQty() : 0;
+                    boolean inStock = matched != null && avail > 0;
+                    int resolvedQty = (rx.getQuantity() != null && rx.getQuantity() > 0)
+                        ? rx.getQuantity()
+                        : computeRxQuantity(rx.getFrequency(), rx.getDurationDays());
+                    return new OpPharmacyPrescriptionResponse.Item(
+                        rx.getId(),
+                        rx.getMedicineId(),
+                        rx.getDrugName(),
+                        rx.getDose(),
+                        rx.getRoute(),
+                        rx.getFrequency(),
+                        rx.getDurationDays(),
+                        resolvedQty,
+                        rx.getInstructions(),
+                        inStock,
+                        matched != null ? matched.id() : null,
+                        matched != null ? matched.itemCode() : null,
+                        matched != null ? matched.name() : null,
+                        avail,
+                        matched != null ? matched.defaultSaleRate() : BigDecimal.ZERO,
+                        matched != null ? matched.unitName() : null
+                    );
+                })
+                .toList();
+
+            result.add(new OpPharmacyPrescriptionResponse(
+                oc.getId(),
+                oc.getOpid(),
+                p != null ? p.getPmrn() : normPmrn,
+                formatPatientName(p),
+                c != null ? c.getDoctor() : null,
+                c != null ? c.getSpecialization() : null,
+                c != null ? c.getRegistrationDate() : null,
+                oc.getConsultationStatus(),
+                oc.getProvisionalDiagnosis(),
+                oc.getUpdatedAt(),
+                existingBills,
+                items
+            ));
+        }
+        return result;
+    }
+
     private PharmacyPaymentResponse toPaymentResponse(PharmacyPayment p) {
         return new PharmacyPaymentResponse(
             p.getId(),
@@ -1154,6 +1279,19 @@ public class PharmacyBillingService {
             p.getPaidAt(),
             p.getCreatedBy()
         );
+    }
+
+    private int computeRxQuantity(String frequency, Integer durationDays) {
+        int days = (durationDays != null && durationDays > 0) ? durationDays : 1;
+        String f = frequency == null ? "BD" : frequency.trim().toUpperCase(Locale.ROOT);
+        return switch (f) {
+            case "OD", "HS", "PRN", "SOS" -> days;
+            case "BD" -> 2 * days;
+            case "TDS", "TID" -> 3 * days;
+            case "QID" -> 4 * days;
+            case "STAT" -> 1;
+            default -> 2 * days;
+        };
     }
 
     private String formatPatientName(Patient p) {

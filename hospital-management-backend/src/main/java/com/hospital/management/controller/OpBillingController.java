@@ -4,6 +4,7 @@ import com.hospital.management.dto.LabPageResponse;
 import com.hospital.management.dto.OpBillPaymentRequest;
 import com.hospital.management.dto.OpBillRequest;
 import com.hospital.management.dto.OpBillResponse;
+import com.hospital.management.dto.PendingDiagnosticBillingItem;
 import com.hospital.management.service.OpBillingService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -12,6 +13,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/billing/op/bills")
@@ -20,6 +22,15 @@ public class OpBillingController {
 
     public OpBillingController(OpBillingService service) {
         this.service = service;
+    }
+
+    @GetMapping("/pending-orders")
+    @PreAuthorize("hasAnyAuthority('BILLING_OP', 'BILLING_REPORTS')")
+    public List<PendingDiagnosticBillingItem> getPendingOrders(
+        @RequestParam(required = false) String opid,
+        @RequestParam(required = false) Long patientId
+    ) {
+        return service.getPendingDoctorOrders(opid, patientId);
     }
 
     @GetMapping

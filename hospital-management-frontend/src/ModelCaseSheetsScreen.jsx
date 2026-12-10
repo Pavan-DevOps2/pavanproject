@@ -37,8 +37,25 @@ const DIET_TYPES = ['NORMAL', 'SOFT', 'LIQUID', 'DIABETIC', 'RENAL', 'LOW_SALT',
 const ROUND_TYPES = ['MORNING', 'EVENING', 'NIGHT', 'SPECIALIST', 'EMERGENCY'];
 const SEVERITIES = ['STABLE', 'WATCH', 'CRITICAL'];
 const SHIFTS = ['MORNING', 'EVENING', 'NIGHT'];
-const ROUTES = ['ORAL', 'IV', 'IM', 'SC', 'TOPICAL', 'NEBULIZATION'];
-const FREQUENCIES = ['OD', 'BD', 'TDS', 'QID', 'STAT'];
+const ROUTES = [
+  'ORAL',
+  'IV',
+  'IM',
+  'SC',
+  'SL',
+  'BUCCAL',
+  'TOPICAL',
+  'TRANSDERMAL',
+  'INH',
+  'NEBULIZATION',
+  'OPHTHALMIC',
+  'OTIC',
+  'NASAL',
+  'PR',
+  'PV',
+  'INTRADERMAL'
+];
+const FREQUENCIES = ['OD', 'BD', 'TID', 'QID', 'HS', 'SOS', 'STAT'];
 const DISCHARGE_CONDITIONS = ['IMPROVED', 'STABLE', 'RECOVERED'];
 const BLOOD_GROUPS = ['AUTO', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const DEFAULT_BLOOD_COMPONENTS = [

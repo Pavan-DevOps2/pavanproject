@@ -58,12 +58,28 @@ function KvItem({ label, value }) {
   );
 }
 
+function toLocalIsoDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getLastWeekRange() {
+  const today = new Date();
+  const start = new Date(today);
+  start.setDate(today.getDate() - 7);
+  return {
+    fromDate: toLocalIsoDate(start),
+    toDate: toLocalIsoDate(today)
+  };
+}
+
 export default function IpCaseSheetPrintScreen({ preselectedIpid = '' }) {
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [admissionStatus, setAdmissionStatus] = useState('ALL');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [fromDate, setFromDate] = useState(() => getLastWeekRange().fromDate);
+  const [toDate, setToDate] = useState(() => getLastWeekRange().toDate);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(15);
   const [worklist, setWorklist] = useState([]);
@@ -99,7 +115,7 @@ export default function IpCaseSheetPrintScreen({ preselectedIpid = '' }) {
     try {
       const params = {
         query: debouncedQuery.trim(),
-        admissionStatus,
+        admissionStatus: 'ALL',
         summaryStatus: 'ALL',
         page: page - 1,
         size
@@ -116,7 +132,7 @@ export default function IpCaseSheetPrintScreen({ preselectedIpid = '' }) {
     } finally {
       setListLoading(false);
     }
-  }, [debouncedQuery, admissionStatus, fromDate, toDate, page, size]);
+  }, [debouncedQuery, fromDate, toDate, page, size]);
 
   useEffect(() => {
     loadWorklist();
@@ -136,7 +152,7 @@ export default function IpCaseSheetPrintScreen({ preselectedIpid = '' }) {
       });
     } catch (err) {
       setDossier(null);
-      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load case sheet dossier.') });
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load case sheet.') });
     } finally {
       setLoadingDossier(false);
     }
@@ -149,11 +165,11 @@ export default function IpCaseSheetPrintScreen({ preselectedIpid = '' }) {
   }, [preselectedIpid, loadDossier]);
 
   const handleReset = () => {
+    const week = getLastWeekRange();
     setSearchInput('');
     setDebouncedQuery('');
-    setAdmissionStatus('ALL');
-    setFromDate('');
-    setToDate('');
+    setFromDate(week.fromDate);
+    setToDate(week.toDate);
     setPage(1);
     setNotice({ type: '', text: '' });
   };
@@ -198,7 +214,7 @@ export default function IpCaseSheetPrintScreen({ preselectedIpid = '' }) {
             <h2>Complete Case Sheet Print &amp; PDF</h2>
             <p>
               Select any admitted or discharged patient to preview, print, or download the complete
-              inpatient dossier: Admission Card, Doctor Notes, Nursing &amp; MAR, Investigations, and
+              inpatient case sheet: Admission Card, Doctor Notes, Nursing &amp; MAR, Investigations, and
               Discharge Summary.
             </p>
           </div>
@@ -217,19 +233,6 @@ export default function IpCaseSheetPrintScreen({ preselectedIpid = '' }) {
               onChange={e => setSearchInput(e.target.value)}
               placeholder="Search by IPID, UHID, Patient Name, Doctor, or Mobile..."
             />
-            <select
-              aria-label="Admission Status"
-              value={admissionStatus}
-              onChange={e => {
-                setAdmissionStatus(e.target.value);
-                setPage(1);
-              }}
-              style={{ maxWidth: 195 }}
-            >
-              <option value="ALL">All Admissions</option>
-              <option value="DISCHARGED">Discharged</option>
-              <option value="ADMITTED">Currently Admitted</option>
-            </select>
             <button type="submit" className="btn primary">
               <Search size={15} /> Search
             </button>
@@ -350,7 +353,7 @@ export default function IpCaseSheetPrintScreen({ preselectedIpid = '' }) {
 
       {loadingDossier && (
         <div ref={dossierRef} className="card search-card">
-          <div className="empty">Loading complete case sheet dossier for {selectedIpid}...</div>
+          <div className="empty">Loading complete case sheet for {selectedIpid}...</div>
         </div>
       )}
 

@@ -11,6 +11,10 @@ public record NursingDashboardResponse(
     long dueMedsCount,
     long criticalVitalsCount,
     long activeNpoCount,
+    long unacknowledgedRoundsCount,
+    long unacknowledgedDietsCount,
+    long pendingWardServicesCount,
+    long overdueLinesCount,
     List<WardPatientBoardItem> patients
 ) {
     public record WardPatientBoardItem(
@@ -31,6 +35,17 @@ public record NursingDashboardResponse(
         long openTasksCount,
         long dueMedsTodayCount,
         String latestVitalsSummary,
-        String latestAlertFlag
+        String latestAlertFlag,
+        String latestRoundCode,
+        LocalDateTime latestRoundAt,
+        String latestRoundDoctor,
+        String latestRoundSeverity,
+        String latestRoundPlan,
+        boolean latestRoundAck,
+        String dietInstructions,
+        String dietAllergies,
+        Integer dietCaloriesTarget,
+        boolean dietAck,
+        long pendingWardServicesCount
     ) {}
 }

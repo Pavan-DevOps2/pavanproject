@@ -42,6 +42,7 @@ import AdminModule from './AdminModule';
 import BillingModule from './BillingModule';
 import BloodBankModule from './BloodBankModule';
 import BulkModule from './BulkModule';
+import DoctorModule from './DoctorModule';
 import IpModule from './IpModule';
 import LabModule from './LabModule';
 import NursingModule from './NursingModule';
@@ -178,6 +179,11 @@ const pageMeta = {
     title: 'Inpatient Admissions & Bed Management',
     subtitle: 'Admit outpatients to wards, transfer beds, view available/occupied beds, and run IP reports.'
   },
+  doctor: {
+    crumb: 'Doctor Workbench',
+    title: 'Doctor Clinical Workbench',
+    subtitle: 'OP clinical consultations, unified IP patient charts, daily SOAP rounds, CPOE orders, and discharge summaries.'
+  },
   lab: {
     crumb: 'Central Laboratory',
     title: 'Central Laboratory Master Setup',
@@ -206,7 +212,7 @@ const pageMeta = {
   radiology: {
     crumb: 'Radiology & Imaging',
     title: 'Radiology & Imaging Management',
-    subtitle: 'Manage live imaging dashboard, modality queues, contrast/safety screening, scan acquisition, reporting, and radiology masters.'
+    subtitle: 'Manage live imaging dashboard, investigation queues, contrast/safety screening, scan acquisition, reporting, and radiology masters.'
   }
 };
 
@@ -236,9 +242,14 @@ function AppShell() {
     'IP_ADMIT',
     'IP_VIEW',
     'IP_DISCHARGE_SUMMARY',
-    'IP_ROUNDS',
-    'IP_DIET_SERVICES',
     'IP_REPORTS'
+  );
+  const canDoctor = hasAnyPermission(
+    'DOCTOR_WORKBENCH',
+    'OP_CONSULTATION',
+    'DOCTOR_ORDERS',
+    'IP_ROUNDS',
+    'IP_DISCHARGE_SUMMARY'
   );
   const canNursing = hasAnyPermission('NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS');
   const canBulk = hasPermission('BULK_OPERATIONS');
@@ -523,6 +534,7 @@ function AppShell() {
       opDashboard: canOpReports,
       reports: canOpReports,
       ip: canIp,
+      doctor: canDoctor,
       bulk: canBulk,
       admin: canAdmin,
       lab: canLab,
@@ -534,6 +546,7 @@ function AppShell() {
     };
     if (!allowedTabs[tab]) {
       const next =
+        (canDoctor && 'doctor') ||
         (canOpReg && 'register') ||
         (canOpSearch && 'search') ||
         (canOpReports && 'opDashboard') ||
@@ -549,7 +562,7 @@ function AppShell() {
         'register';
       setTab(next);
     }
-  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canBloodBank, canRadiology]);
+  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canDoctor, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canBloodBank, canRadiology]);
 
   const todayDay = getTodayDayOfWeek();
   const doctorsMap = buildDoctorsMap(opDepartments);
@@ -1224,6 +1237,14 @@ function AppShell() {
             <LayoutDashboard size={18} /> OP Dashboard
           </button>
         )}
+        {canDoctor && (
+          <button
+            className={`nav-item ${tab === 'doctor' ? 'active' : ''}`}
+            onClick={() => setTab('doctor')}
+          >
+            <Stethoscope size={18} /> Doctor Workbench
+          </button>
+        )}
         {canIp && (
           <button
             className={`nav-item ${tab === 'ip' ? 'active' : ''}`}
@@ -1392,6 +1413,8 @@ function AppShell() {
                   <Activity size={25} />
                 ) : tab === 'billing' ? (
                   <Receipt size={25} />
+                ) : tab === 'doctor' ? (
+                  <Stethoscope size={25} />
                 ) : tab === 'nursing' ? (
                   <Stethoscope size={25} />
                 ) : tab === 'pharmacy' ? (
@@ -2055,6 +2078,8 @@ function AppShell() {
               onAddressesChanged={loadSavedAddresses}
             />
           )}
+
+          {tab === 'doctor' && <DoctorModule />}
 
           {tab === 'ip' && <IpModule />}
 

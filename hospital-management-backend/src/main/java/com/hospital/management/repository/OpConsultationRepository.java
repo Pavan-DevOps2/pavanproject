@@ -17,6 +17,9 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
 
     Optional<OpConsultation> findByOpid(String opid);
 
+    @Query("select c from OpConsultation c join fetch c.patient p where upper(c.opid) = upper(:opid)")
+    Optional<OpConsultation> findByOpidWithPatient(@Param("opid") String opid);
+
     long countByPatientId(Long patientId);
 
     List<OpConsultation> findByPatientIdOrderByCreatedAtDescIdDesc(Long patientId);
@@ -38,6 +41,20 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
 
     @Query("select c from OpConsultation c join fetch c.patient p where c.dataSource = :dataSource order by c.createdAt desc, c.id desc")
     List<OpConsultation> findByDataSourceWithPatient(@Param("dataSource") String dataSource);
+
+    @Query("""
+        select c from OpConsultation c
+        join fetch c.patient p
+        where c.registrationDate = :regDate
+          and (:doctor is null or trim(:doctor) = '' or lower(c.doctor) like lower(concat('%', :doctor, '%')))
+          and (:specialization is null or trim(:specialization) = '' or lower(c.specialization) = lower(:specialization))
+        order by c.createdAt desc, c.id desc
+        """)
+    List<OpConsultation> findByRegistrationDateWithPatient(
+        @Param("regDate") LocalDate regDate,
+        @Param("doctor") String doctor,
+        @Param("specialization") String specialization
+    );
 
     @Query("""
         select c.specialization, coalesce(c.dataSource, 'ACTUAL'), coalesce(c.registrationType, 'NEW'), count(c)

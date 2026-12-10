@@ -82,7 +82,7 @@ public class RadiologyController {
     }
 
     @GetMapping("/studies")
-    @PreAuthorize("hasAnyAuthority('RAD_VIEW', 'RAD_WORKBENCH', 'RAD_VERIFY', 'RAD_MASTERS', 'RAD_REPORTS', 'BILLING_TARIFF')")
+    @PreAuthorize("hasAnyAuthority('RAD_VIEW', 'RAD_WORKBENCH', 'RAD_VERIFY', 'RAD_MASTERS', 'RAD_REPORTS', 'BILLING_TARIFF', 'DOCTOR_WORKBENCH', 'OP_CONSULTATION', 'DOCTOR_ORDERS')")
     public List<StudyResponse> listStudies(
         @RequestParam(required = false) String q,
         @RequestParam(required = false) String modalityType,
@@ -154,7 +154,7 @@ public class RadiologyController {
     // ---- Orders & Workflow ----
 
     @GetMapping("/orders")
-    @PreAuthorize("hasAnyAuthority('RAD_VIEW', 'RAD_WORKBENCH', 'RAD_VERIFY', 'RAD_REPORTS')")
+    @PreAuthorize("hasAnyAuthority('RAD_VIEW', 'RAD_WORKBENCH', 'RAD_VERIFY', 'RAD_REPORTS', 'DOCTOR_WORKBENCH', 'DOCTOR_ORDERS', 'OP_CONSULTATION', 'NURSING_VIEW', 'NURSING_CARE')")
     public LabPageResponse<OrderResponse> listOrders(
         @RequestParam(required = false) String encounterType,
         @RequestParam(required = false) String status,
@@ -173,14 +173,14 @@ public class RadiologyController {
     }
 
     @GetMapping("/orders/{id}")
-    @PreAuthorize("hasAnyAuthority('RAD_VIEW', 'RAD_WORKBENCH', 'RAD_VERIFY', 'RAD_REPORTS')")
+    @PreAuthorize("hasAnyAuthority('RAD_VIEW', 'RAD_WORKBENCH', 'RAD_VERIFY', 'RAD_REPORTS', 'DOCTOR_WORKBENCH', 'DOCTOR_ORDERS', 'OP_CONSULTATION', 'NURSING_VIEW', 'NURSING_CARE')")
     public OrderResponse getOrder(@PathVariable Long id) {
         return orderService.getOrder(id);
     }
 
     @PostMapping("/orders")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyAuthority('RAD_WORKBENCH', 'RAD_VERIFY', 'IP_DIET_SERVICES', 'BILLING_OP', 'BILLING_IP')")
+    @PreAuthorize("hasAnyAuthority('RAD_WORKBENCH', 'RAD_VERIFY', 'IP_DIET_SERVICES', 'BILLING_OP', 'BILLING_IP', 'DOCTOR_WORKBENCH', 'DOCTOR_ORDERS', 'OP_CONSULTATION')")
     public OrderResponse createOrder(@Valid @RequestBody OrderCreateRequest request) {
         return orderService.createOrder(request);
     }

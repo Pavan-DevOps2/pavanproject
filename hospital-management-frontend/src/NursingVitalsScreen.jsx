@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Activity, PlusCircle } from 'lucide-react';
 import { useAuth } from './AuthContext';
-import { getNursingVitals, recordNursingVitals, searchIpAdmissions } from './api';
+import { getNursingFluidBalance24h, getNursingVitals, recordNursingVitals, searchIpAdmissions } from './api';
 import IpPatientPicker from './IpPatientPicker';
 import PaginationBar, { usePagination } from './PaginationBar';
+import PatientSafetyBanner from './PatientSafetyBanner';
 import { extractErrorMessage } from './opUtils';
 
 const SHIFTS = ['MORNING', 'EVENING', 'NIGHT'];
 
-export default function NursingVitalsScreen({ wardName, preselectedIpid = '' }) {
+export default function NursingVitalsScreen({ wardName, preselectedIpid = '', embedded = false }) {
   const { hasPermission } = useAuth();
   const canCare = hasPermission('NURSING_CARE');
 
@@ -16,6 +17,7 @@ export default function NursingVitalsScreen({ wardName, preselectedIpid = '' }) 
   const [filterIpid, setFilterIpid] = useState(preselectedIpid || '');
   const [alertFilter, setAlertFilter] = useState('ALL');
   const [vitals, setVitals] = useState([]);
+  const [fluid24h, setFluid24h] = useState(null);
   const vitalsPag = usePagination(vitals, 10);
   const [notice, setNotice] = useState('');
   const [isError, setIsError] = useState(false);
@@ -68,6 +70,19 @@ export default function NursingVitalsScreen({ wardName, preselectedIpid = '' }) 
     loadData();
   }, [wardName, filterIpid, alertFilter]);
 
+  const activeIpidForBanner = form.ipid || filterIpid;
+  const activeAdmission = admitted.find(a => a.ipid === activeIpidForBanner) || null;
+
+  useEffect(() => {
+    if (!activeIpidForBanner) {
+      setFluid24h(null);
+      return;
+    }
+    getNursingFluidBalance24h(activeIpidForBanner)
+      .then(res => setFluid24h(res.data || null))
+      .catch(() => setFluid24h(null));
+  }, [activeIpidForBanner, vitals.length]);
+
   const handleSubmit = async e => {
     e.preventDefault();
     setBusy(true);
@@ -119,6 +134,17 @@ export default function NursingVitalsScreen({ wardName, preselectedIpid = '' }) 
   return (
     <div className="old-reg-stack">
       {notice && <div className={`notice ${isError ? 'error' : 'success'}`}>{notice}</div>}
+      {!embedded && activeAdmission && <PatientSafetyBanner admission={activeAdmission} />}
+      {fluid24h && (
+        <div className="card" style={{ padding: '10px 14px', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <strong style={{ fontSize: 13 }}>24-Hour Cumulative Fluid Balance ({activeIpidForBanner}):</strong>
+          <span className="pill">Intake: <b>{fluid24h.totalIntakeMl} mL</b></span>
+          <span className="pill">Output: <b>{fluid24h.totalOutputMl} mL</b></span>
+          <span className={`pill ${fluid24h.netBalanceMl >= 0 ? 'green' : 'amber'}`}>
+            Net Balance: <b>{fluid24h.netBalanceMl >= 0 ? '+' : ''}{fluid24h.netBalanceMl} mL</b>
+          </span>
+        </div>
+      )}
 
       {canCare && (
         <form className="card form-card" onSubmit={handleSubmit}>
@@ -135,14 +161,16 @@ export default function NursingVitalsScreen({ wardName, preselectedIpid = '' }) 
             </div>
           </div>
 
-          <div className="field" style={{ marginBottom: 14 }}>
-            <label>Admitted Patient * (Department Filter + Search by Name / IPID / Bed)</label>
-            <IpPatientPicker
-              patients={admitted}
-              selectedIpid={form.ipid}
-              onSelect={p => setForm(f => ({ ...f, ipid: p ? p.ipid : '' }))}
-            />
-          </div>
+          {!embedded && (
+            <div className="field" style={{ marginBottom: 14 }}>
+              <label>Admitted Patient * (Department Filter + Search by Name / IPID / Bed)</label>
+              <IpPatientPicker
+                patients={admitted}
+                selectedIpid={form.ipid}
+                onSelect={p => setForm(f => ({ ...f, ipid: p ? p.ipid : '' }))}
+              />
+            </div>
+          )}
 
           <div className="four-col-grid">
             <div className="field">
@@ -291,39 +319,42 @@ export default function NursingVitalsScreen({ wardName, preselectedIpid = '' }) 
           }}
         >
           <h2 style={{ margin: 0 }}>Vitals &amp; I/O Flowsheet ({vitals.length})</h2>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flex: '0 1 540px' }}>
-            <select
-              value={alertFilter}
-              onChange={e => setAlertFilter(e.target.value)}
-              style={{ maxWidth: 160 }}
-            >
-              <option value="ALL">All Readings</option>
-              <option value="CRITICAL">Critical Only</option>
-              <option value="WARNING">Warning Only</option>
-              <option value="NORMAL">Normal Only</option>
-            </select>
-            <div style={{ flex: 1, minWidth: 280 }}>
-              <IpPatientPicker
-                patients={admitted}
-                selectedIpid={filterIpid}
-                onSelect={p => setFilterIpid(p ? p.ipid : '')}
-                placeholder="Click to browse or filter flowsheet by Name, IPID, or Bed..."
-              />
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flex: '0 1 560px' }}>
+            <div className="field" style={{ minWidth: 165 }}>
+              <select
+                value={alertFilter}
+                onChange={e => setAlertFilter(e.target.value)}
+              >
+                <option value="ALL">All Readings</option>
+                <option value="CRITICAL">Critical Only</option>
+                <option value="WARNING">Warning Only</option>
+                <option value="NORMAL">Normal Only</option>
+              </select>
             </div>
+            {!embedded && (
+              <div style={{ flex: 1, minWidth: 280 }}>
+                <IpPatientPicker
+                  patients={admitted}
+                  selectedIpid={filterIpid}
+                  onSelect={p => setFilterIpid(p ? p.ipid : '')}
+                  placeholder="Click to browse or filter flowsheet by Name, IPID, or Bed..."
+                />
+              </div>
+            )}
           </div>
         </div>
 
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table fit-page-table">
             <thead>
               <tr>
-                <th>Time / Shift</th>
-                <th>Bed / Patient</th>
-                <th>Temp / Pulse / BP</th>
-                <th>SpO2 / RR / GRBS</th>
-                <th>I/O (mL)</th>
-                <th>Alert</th>
-                <th>Nurse</th>
+                <th style={{ width: '15%' }}>Time / Shift</th>
+                <th style={{ width: '17%' }}>Bed / Patient</th>
+                <th style={{ width: '19%' }}>Temp / Pulse / BP</th>
+                <th style={{ width: '19%' }}>SpO2 / RR / GRBS</th>
+                <th style={{ width: '12%' }}>I/O (mL)</th>
+                <th style={{ width: '9%' }}>Alert</th>
+                <th style={{ width: '9%' }}>Nurse</th>
               </tr>
             </thead>
             <tbody>
@@ -367,6 +398,11 @@ export default function NursingVitalsScreen({ wardName, preselectedIpid = '' }) 
                       >
                         {v.alertFlag}
                       </span>
+                      {v.mewsScore != null && (
+                        <span className={`pill ${v.mewsScore >= 5 ? 'red' : v.mewsScore >= 3 ? 'amber' : ''}`} style={{ marginLeft: 4 }}>
+                          MEWS {v.mewsScore}
+                        </span>
+                      )}
                     </td>
                     <td>{v.recordedByNurse || '-'}</td>
                   </tr>

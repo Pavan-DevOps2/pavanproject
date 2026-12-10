@@ -5,11 +5,14 @@ import com.hospital.management.dto.IpBillingLedgerResponse;
 import com.hospital.management.dto.IpChargeRequest;
 import com.hospital.management.dto.IpFinalizeBillRequest;
 import com.hospital.management.dto.LabPageResponse;
+import com.hospital.management.dto.PendingDiagnosticBillingItem;
 import com.hospital.management.service.IpBillingService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/billing/ip")
@@ -18,6 +21,12 @@ public class IpBillingController {
 
     public IpBillingController(IpBillingService service) {
         this.service = service;
+    }
+
+    @GetMapping("/admissions/{admissionId}/pending-orders")
+    @PreAuthorize("hasAnyAuthority('BILLING_IP', 'BILLING_REPORTS')")
+    public List<PendingDiagnosticBillingItem> getPendingDoctorOrders(@PathVariable Long admissionId) {
+        return service.getPendingDoctorOrders(admissionId);
     }
 
     @GetMapping("/admissions/{admissionId}/ledger")
@@ -62,6 +71,15 @@ public class IpBillingController {
     @PreAuthorize("hasAuthority('BILLING_IP')")
     public IpBillingLedgerResponse finalizeBill(@Valid @RequestBody IpFinalizeBillRequest request) {
         return service.finalizeBill(request);
+    }
+
+    @PostMapping("/admissions/{admissionId}/discharge-clearance")
+    @PreAuthorize("hasAuthority('BILLING_IP')")
+    public IpBillingLedgerResponse setDischargeBillingCleared(
+        @PathVariable Long admissionId,
+        @RequestParam(defaultValue = "true") boolean cleared
+    ) {
+        return service.setDischargeBillingCleared(admissionId, cleared);
     }
 
     @GetMapping("/final-bills")

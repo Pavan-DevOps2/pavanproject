@@ -217,6 +217,17 @@ public class IpClinicalService {
 
     @Transactional
     public IpDietMealLogResponse updateMealStatus(Long mealId, String nextStatus, String notes) {
+        return updateMealStatus(mealId, nextStatus, notes, null, null);
+    }
+
+    @Transactional
+    public IpDietMealLogResponse updateMealStatus(
+        Long mealId,
+        String nextStatus,
+        String notes,
+        String intakePercent,
+        String toleranceNotes
+    ) {
         IpDietMealLog log = mealRepository.findById(mealId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Meal log not found"));
         String normalized = nextStatus == null ? "" : nextStatus.trim().toUpperCase();
@@ -235,6 +246,16 @@ public class IpClinicalService {
         }
         if (notes != null) {
             log.setNotes(trimToNull(notes));
+        }
+        if (intakePercent != null) {
+            String intake = trimToNull(intakePercent);
+            if (intake != null && !Set.of("100", "75", "50", "25", "0", "REFUSED").contains(intake.toUpperCase())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid intakePercent: " + intakePercent);
+            }
+            log.setIntakePercent(intake != null ? intake.toUpperCase() : null);
+        }
+        if (toleranceNotes != null) {
+            log.setToleranceNotes(trimToNull(toleranceNotes));
         }
         return IpDietMealLogResponse.from(mealRepository.save(log));
     }

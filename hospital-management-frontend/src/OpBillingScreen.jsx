@@ -16,6 +16,7 @@ import {
   createOpBill,
   getBillingServices,
   getOpBills,
+  getPendingOpDoctorOrders,
   lookupOpForIp
 } from './api';
 import { useAuth } from './AuthContext';
@@ -109,6 +110,55 @@ export default function OpBillingScreen() {
     }
   };
 
+  const loadPendingDoctorOrders = async (visit, autoAdd = true) => {
+    if (!visit) {
+      return;
+    }
+    try {
+      const { data } = await getPendingOpDoctorOrders({
+        opid: visit.opid,
+        patientId: visit.patientId
+      });
+      const list = Array.isArray(data) ? data : [];
+      if (autoAdd && list.length > 0) {
+        let addedCount = 0;
+        setItems(prev => {
+          const existingKeys = new Set(
+            prev.map(x => `${x.labOrderId || ''}-${x.radiologyOrderId || ''}-${x.itemCode || x.itemName}`)
+          );
+          const toAdd = list
+            .filter(o => !existingKeys.has(`${o.orderType === 'LAB' ? o.orderId : ''}-${o.orderType === 'RADIOLOGY' ? o.orderId : ''}-${o.itemCode || o.itemName}`))
+            .map(o => ({
+              serviceId: o.serviceId || null,
+              itemCode: o.itemCode,
+              itemName: `${o.itemName} (${o.orderNo})`,
+              categoryName: o.categoryName || (o.orderType === 'LAB' ? 'Laboratory' : 'Radiology'),
+              quantity: 1,
+              unitPrice: Number(o.unitPrice || 0),
+              discountAmount: 0,
+              labTestId: o.labTestId || null,
+              labOrderId: o.orderType === 'LAB' ? o.orderId : null,
+              radiologyOrderId: o.orderType === 'RADIOLOGY' ? o.orderId : null
+            }));
+          addedCount = toAdd.length;
+          return toAdd.length > 0 ? [...prev, ...toAdd] : prev;
+        });
+        if (addedCount > 0) {
+          setIsSuccess(true);
+          setNotice(`Auto-loaded ${addedCount} pending Doctor Lab/Radiology order item(s) into bill.`);
+        }
+      }
+    } catch {
+      // ignore pending order fetch failure
+    }
+  };
+
+  useEffect(() => {
+    if (selectedVisit) {
+      loadPendingDoctorOrders(selectedVisit, true);
+    }
+  }, [selectedVisit]);
+
   const addServiceLine = svc => {
     if (!svc) return;
     setItems(prev => [
@@ -157,7 +207,9 @@ export default function OpBillingScreen() {
           quantity: Number(i.quantity || 1),
           unitPrice: Number(i.unitPrice || 0),
           discountAmount: Number(i.discountAmount || 0),
-          labTestId: i.labTestId
+          labTestId: i.labTestId,
+          labOrderId: i.labOrderId || null,
+          radiologyOrderId: i.radiologyOrderId || null
         }))
       });
       const hasLabItems = items.some(i => Boolean(i.labTestId));
@@ -177,6 +229,9 @@ export default function OpBillingScreen() {
       setRemarks('');
       setPage(1);
       loadBills(1, pageSize, billSearch, statusFilter);
+      if (selectedVisit) {
+        loadPendingDoctorOrders(selectedVisit, false);
+      }
     } catch (err) {
       setIsSuccess(false);
       setNotice(extractErrorMessage(err, 'Failed to create OP bill.'));

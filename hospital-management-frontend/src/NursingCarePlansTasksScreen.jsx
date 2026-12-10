@@ -36,7 +36,8 @@ const defaultDueInput = () => {
 
 export default function NursingCarePlansTasksScreen({
   wardName,
-  preselectedIpid = ''
+  preselectedIpid = '',
+  embedded = false
 }) {
   const { hasPermission } = useAuth();
   const canCare = hasPermission('NURSING_CARE');
@@ -198,14 +199,16 @@ export default function NursingCarePlansTasksScreen({
           <HeartHandshake size={15} /> Nursing Care Plans ({plans.length})
         </button>
 
-        <div style={{ marginLeft: 'auto', minWidth: 340, flex: '0 1 460px' }}>
-          <IpPatientPicker
-            patients={admitted}
-            selectedIpid={filterIpid}
-            onSelect={p => setFilterIpid(p ? p.ipid : '')}
-            placeholder="Click to browse or filter by Name, IPID, or Bed..."
-          />
-        </div>
+        {!embedded && (
+          <div style={{ marginLeft: 'auto', minWidth: 340, flex: '0 1 460px' }}>
+            <IpPatientPicker
+              patients={admitted}
+              selectedIpid={filterIpid}
+              onSelect={p => setFilterIpid(p ? p.ipid : '')}
+              placeholder="Click to browse or filter by Name, IPID, or Bed..."
+            />
+          </div>
+        )}
       </div>
 
       {notice && <div className={`notice ${isError ? 'error' : 'success'}`}>{notice}</div>}
@@ -224,16 +227,18 @@ export default function NursingCarePlansTasksScreen({
                 </div>
               </div>
 
-              <div className="field" style={{ marginBottom: 14 }}>
-                <label>Admitted Patient * (Department Filter + Search by Name / IPID / Bed)</label>
-                <IpPatientPicker
-                  patients={admitted}
-                  selectedIpid={taskForm.ipid}
-                  onSelect={p =>
-                    setTaskForm(f => ({ ...f, ipid: p ? p.ipid : '', carePlanId: '' }))
-                  }
-                />
-              </div>
+              {!embedded && (
+                <div className="field" style={{ marginBottom: 14 }}>
+                  <label>Admitted Patient * (Department Filter + Search by Name / IPID / Bed)</label>
+                  <IpPatientPicker
+                    patients={admitted}
+                    selectedIpid={taskForm.ipid}
+                    onSelect={p =>
+                      setTaskForm(f => ({ ...f, ipid: p ? p.ipid : '', carePlanId: '' }))
+                    }
+                  />
+                </div>
+              )}
 
               <div className="four-col-grid">
                 <div className="field">
@@ -450,14 +455,16 @@ export default function NursingCarePlansTasksScreen({
                 </div>
               </div>
 
-              <div className="field" style={{ marginBottom: 14 }}>
-                <label>Admitted Patient * (Department Filter + Search by Name / IPID / Bed)</label>
-                <IpPatientPicker
-                  patients={admitted}
-                  selectedIpid={planForm.ipid}
-                  onSelect={p => setPlanForm(f => ({ ...f, ipid: p ? p.ipid : '' }))}
-                />
-              </div>
+              {!embedded && (
+                <div className="field" style={{ marginBottom: 14 }}>
+                  <label>Admitted Patient * (Department Filter + Search by Name / IPID / Bed)</label>
+                  <IpPatientPicker
+                    patients={admitted}
+                    selectedIpid={planForm.ipid}
+                    onSelect={p => setPlanForm(f => ({ ...f, ipid: p ? p.ipid : '' }))}
+                  />
+                </div>
+              )}
 
               <div className="four-col-grid">
                 <div className="field">

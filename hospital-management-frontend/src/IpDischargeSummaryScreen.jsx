@@ -5,17 +5,17 @@ import {
   FileCheck2,
   Lock,
   Printer,
-  RotateCcw,
-  Save,
-  Search
+  Save
 } from 'lucide-react';
 import {
   finalizeIpDischargeSummary,
+  getIpDischargeAutoDraft,
   getIpDischargeSummary,
   getIpDischargeWorklist,
-  saveIpDischargeSummary
+  saveIpDischargeSummary,
+  searchIpAdmissions
 } from './api';
-import DateInput from './DateInput';
+import IpPatientPicker from './IpPatientPicker';
 import PaginationBar from './PaginationBar';
 import { extractErrorMessage } from './opUtils';
 import { exportDischargeSummaryPdf } from './pdfReportUtils';
@@ -51,39 +51,16 @@ function formatDt(dt) {
   return new Date(dt).toLocaleString('en-IN');
 }
 
-function toLocalIsoDate(date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function getLast30DaysRange() {
-  const today = new Date();
-  const start = new Date(today);
-  start.setDate(today.getDate() - 30);
-  return {
-    fromDate: toLocalIsoDate(start),
-    toDate: toLocalIsoDate(today)
-  };
-}
-
 function printSummaryPdf(summary) {
   if (!summary) return;
   exportDischargeSummaryPdf({ summary, action: 'download' });
 }
 
 export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDischarged, onOpenCaseSheet }) {
-  const [searchInput, setSearchInput] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [admissionStatus, setAdmissionStatus] = useState('ADMITTED');
-  const [summaryStatus, setSummaryStatus] = useState('ALL');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [autoDateHint, setAutoDateHint] = useState(false);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
   const [worklist, setWorklist] = useState([]);
+  const [pickerAdmissions, setPickerAdmissions] = useState([]);
   const [totalElements, setTotalElements] = useState(0);
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState('');
@@ -132,40 +109,17 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
     }
   }, [listError, listErrorSeq]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedQuery(prev => {
-        if (prev !== searchInput) {
-          setPage(1);
-        }
-        return searchInput;
-      });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
-
   const loadWorklist = useCallback(async () => {
-    if (fromDate && toDate && fromDate > toDate) {
-      showListError('Date From cannot be after Date To.');
-      setWorklist([]);
-      setTotalElements(0);
-      return;
-    }
-
     setListLoading(true);
     setListError('');
     try {
-      const params = {
-        query: debouncedQuery.trim(),
-        admissionStatus,
-        summaryStatus,
+      const { data } = await getIpDischargeWorklist({
+        query: '',
+        admissionStatus: 'ADMITTED',
+        summaryStatus: 'ALL',
         page: page - 1,
         size
-      };
-      if (fromDate) params.fromDate = fromDate;
-      if (toDate) params.toDate = toDate;
-
-      const { data } = await getIpDischargeWorklist(params);
+      });
       setWorklist(data?.items || []);
       setTotalElements(data?.totalElements ?? 0);
     } catch (err) {
@@ -175,11 +129,24 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
     } finally {
       setListLoading(false);
     }
-  }, [debouncedQuery, admissionStatus, summaryStatus, fromDate, toDate, page, size]);
+  }, [page, size]);
 
   useEffect(() => {
     loadWorklist();
   }, [loadWorklist]);
+
+  const loadPickerAdmissions = useCallback(async () => {
+    try {
+      const { data } = await searchIpAdmissions('', 'ADMITTED');
+      setPickerAdmissions(Array.isArray(data) ? data : []);
+    } catch {
+      setPickerAdmissions([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPickerAdmissions();
+  }, [loadPickerAdmissions]);
 
   const loadByIpid = async ipid => {
     if (!ipid) return;
@@ -218,40 +185,27 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
     }
   }, [preselectedIpid]);
 
-  const handleAdmissionStatusChange = nextStatus => {
-    setAdmissionStatus(nextStatus);
-    setPage(1);
-    if ((nextStatus === 'DISCHARGED' || nextStatus === 'ALL') && !fromDate && !toDate) {
-      const range = getLast30DaysRange();
-      setFromDate(range.fromDate);
-      setToDate(range.toDate);
-      setAutoDateHint(true);
-    } else if (nextStatus === 'ADMITTED' && autoDateHint) {
-      setFromDate('');
-      setToDate('');
-      setAutoDateHint(false);
-    }
-  };
-
-  const handleResetFilters = () => {
-    setSearchInput('');
-    setDebouncedQuery('');
-    setAdmissionStatus('ADMITTED');
-    setSummaryStatus('ALL');
-    setFromDate('');
-    setToDate('');
-    setAutoDateHint(false);
-    setPage(1);
-    setSize(20);
-  };
-
-  const handleSearchSubmit = e => {
-    e.preventDefault();
-    if (debouncedQuery !== searchInput) {
-      setDebouncedQuery(searchInput);
-      setPage(1);
-    } else {
-      loadWorklist();
+  const handleAutoFill = async () => {
+    if (!selectedRecord?.ipid) return;
+    setBusy(true);
+    setNotice('');
+    setIsError(false);
+    try {
+      const { data } = await getIpDischargeAutoDraft(selectedRecord.ipid);
+      setForm(f => ({
+        ...f,
+        admissionDiagnosis: f.admissionDiagnosis || data.admissionDiagnosis || '',
+        finalDiagnosis: f.finalDiagnosis || data.finalDiagnosis || '',
+        hospitalCourse: data.hospitalCourse || f.hospitalCourse || '',
+        proceduresPerformed: data.proceduresPerformed || f.proceduresPerformed || '',
+        dischargeMedications: data.dischargeMedications || f.dischargeMedications || '',
+        dietAndActivityAdvice: data.dietAndActivityAdvice || f.dietAndActivityAdvice || ''
+      }));
+      setNotice('Auto-populated hospital course, procedures, active MAR medications, and diet advice from patient chart.');
+    } catch (err) {
+      showErrorNotice(extractErrorMessage(err, 'Failed to auto-draft discharge summary.'));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -315,6 +269,7 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
           : `Finalized discharge summary ${data.summaryCode}.`
       );
       loadWorklist();
+      loadPickerAdmissions();
       if (shouldDischarge && onDischarged) {
         onDischarged(data);
       }
@@ -343,86 +298,21 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
           </div>
         </div>
 
-        <form onSubmit={handleSearchSubmit}>
-          <div className="searchbar">
-            <input
-              value={searchInput}
-              onChange={e => setSearchInput(e.target.value)}
-              placeholder="Search by IPID, UHID, Patient Name, Doctor, Mobile, or Summary Code..."
-            />
-            <select
-              aria-label="Admission Status"
-              value={admissionStatus}
-              onChange={e => handleAdmissionStatusChange(e.target.value)}
-              style={{ maxWidth: 190 }}
-            >
-              <option value="ADMITTED">Currently Admitted</option>
-              <option value="DISCHARGED">Discharged</option>
-              <option value="ALL">All Admissions</option>
-            </select>
-            <select
-              aria-label="Summary Status"
-              value={summaryStatus}
-              onChange={e => {
-                setSummaryStatus(e.target.value);
-                setPage(1);
-              }}
-              style={{ maxWidth: 200 }}
-            >
-              <option value="ALL">All Summary Statuses</option>
-              <option value="NOT_STARTED">Not Started</option>
-              <option value="DRAFT">Draft</option>
-              <option value="READY_FOR_DISCHARGE">Ready For Discharge</option>
-              <option value="FINALIZED">Finalized</option>
-            </select>
-            <button type="submit" className="btn primary">
-              <Search size={15} /> Search
-            </button>
-            <button type="button" className="btn outline" onClick={handleResetFilters}>
-              <RotateCcw size={15} /> Reset
-            </button>
-          </div>
-
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 220px))',
-              gap: 12,
-              marginTop: 10,
-              alignItems: 'end'
+        <div className="field" style={{ marginBottom: 14 }}>
+          <label>Select Admitted Inpatient (Department Filter + Search by Name / IPID / Bed)</label>
+          <IpPatientPicker
+            patients={pickerAdmissions}
+            selectedIpid={selectedRecord?.ipid || ''}
+            onSelect={p => {
+              if (p) {
+                loadByIpid(p.ipid);
+              } else {
+                setSelectedRecord(null);
+                setForm(blankSummary(''));
+              }
             }}
-          >
-            <div className="field">
-              <label>Date From</label>
-              <DateInput
-                value={fromDate}
-                onChange={next => {
-                  setFromDate(next);
-                  setAutoDateHint(false);
-                  setPage(1);
-                }}
-              />
-            </div>
-            <div className="field">
-              <label>Date To</label>
-              <DateInput
-                value={toDate}
-                onChange={next => {
-                  setToDate(next);
-                  setAutoDateHint(false);
-                  setPage(1);
-                }}
-              />
-            </div>
-          </div>
-        </form>
-
-        {autoDateHint && (
-          <div style={{ marginTop: 8, fontSize: 12, color: '#0f766e' }}>
-            Showing the last 30 days by default for Discharged / All admissions. Adjust Date From /
-            Date To to view older records.
-          </div>
-        )}
+          />
+        </div>
 
         {listError && (
           <div ref={listErrorRef} className="notice error" style={{ marginTop: 10 }}>
@@ -431,17 +321,17 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
         )}
 
         <div className="table-wrap" style={{ marginTop: 12 }}>
-          <table className="data-table">
+          <table className="data-table fit-page-table">
             <thead>
               <tr>
-                <th>IPID</th>
-                <th>Patient</th>
-                <th>Ward / Bed</th>
-                <th>Doctor</th>
-                <th>Admit / Discharge</th>
-                <th>Admission</th>
-                <th>Summary Status</th>
-                <th />
+                <th style={{ width: '11%' }}>IPID</th>
+                <th style={{ width: '16%' }}>Patient</th>
+                <th style={{ width: '13%' }}>Ward / Bed</th>
+                <th style={{ width: '15%' }}>Doctor</th>
+                <th style={{ width: '16%' }}>Admit / Discharge</th>
+                <th style={{ width: '10%' }}>Admission</th>
+                <th style={{ width: '11%' }}>Summary Status</th>
+                <th style={{ width: '8%' }} />
               </tr>
             </thead>
             <tbody>
@@ -548,6 +438,16 @@ export default function IpDischargeSummaryScreen({ preselectedIpid = '', onDisch
               >
                 {selectedRecord.status}
               </span>
+              {selectedRecord.status !== 'FINALIZED' && (
+                <button
+                  type="button"
+                  className="btn primary btn-sm"
+                  disabled={busy}
+                  onClick={handleAutoFill}
+                >
+                  Auto-Fill from Chart
+                </button>
+              )}
               <button
                 type="button"
                 className="btn outline btn-sm"

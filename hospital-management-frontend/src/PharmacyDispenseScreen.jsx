@@ -5,11 +5,13 @@ import {
   createPharmacySale,
   getPharmacyBatches,
   getPharmacyMedicines,
+  getPharmacyOpPrescriptions,
   getPharmacySales,
   returnPharmacyItems,
   searchPatients
 } from './api';
 import { useAuth } from './AuthContext';
+import { calculateRxQuantity } from './clinicalOptions';
 import DateInput from './DateInput';
 import PaginationBar from './PaginationBar';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
@@ -48,6 +50,8 @@ export default function PharmacyDispenseScreen() {
   const [lines, setLines] = useState([]);
   const [saleBusy, setSaleBusy] = useState(false);
   const [lastBill, setLastBill] = useState(null);
+  const [opPrescriptions, setOpPrescriptions] = useState([]);
+  const [rxLoading, setRxLoading] = useState(false);
   const saleShortcutRef = useRef(null);
 
   const [salesPage, setSalesPage] = useState({ content: [], page: 0, size: 15, totalElements: 0, totalPages: 0 });
@@ -121,7 +125,7 @@ export default function PharmacyDispenseScreen() {
     setLines(prev => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   };
 
-  const handleAddMedicine = async med => {
+  const handleAddMedicine = async (med, initialQty = 1) => {
     if (!med) return;
     let validBatches = [];
     try {
@@ -142,7 +146,7 @@ export default function PharmacyDispenseScreen() {
         unitName: med.unitName || 'TAB',
         availableQty: med.totalAvailableQty || 0,
         batchId: '',
-        quantity: 1,
+        quantity: Math.max(1, Number(initialQty || 1)),
         unitPrice: fefoRate,
         gstPercent: fefoGst,
         batches: validBatches
@@ -150,26 +154,68 @@ export default function PharmacyDispenseScreen() {
     ]);
   };
 
-  const handleBatchChange = (idx, batchId) => {
-    const line = lines[idx];
-    const b = (line.batches || []).find(x => String(x.id) === String(batchId));
-    if (b) {
-      updateLine(idx, { batchId, unitPrice: b.saleRate, gstPercent: b.gstPercent });
-    } else {
-      const first = line.batches?.[0];
-      updateLine(idx, {
-        batchId: '',
-        unitPrice: first?.saleRate ?? line.unitPrice,
-        gstPercent: first?.gstPercent ?? line.gstPercent
-      });
+  const addPrescriptionItemsToCart = async (rxList, replaceCart = false) => {
+    const inStockItems = (rxList || []).filter(it => it.matchedMedicineId && it.inStock);
+    if (inStockItems.length === 0) return 0;
+    let currentMeds = medicines;
+    if (currentMeds.length === 0) {
+      try {
+        const res = await getPharmacyMedicines({ activeOnly: true });
+        currentMeds = res.data || [];
+      } catch {
+        currentMeds = [];
+      }
     }
+    if (replaceCart) {
+      setLines([]);
+    }
+    let added = 0;
+    for (const item of inStockItems) {
+      const med = currentMeds.find(m => Number(m.id) === Number(item.matchedMedicineId)) || {
+        id: item.matchedMedicineId,
+        itemCode: item.matchedItemCode,
+        name: item.matchedMedicineName || item.drugName,
+        genericName: '',
+        unitName: item.unitName || 'TAB',
+        totalAvailableQty: item.availableQty || 0,
+        defaultSaleRate: item.defaultSaleRate || 0,
+        gstPercent: 5
+      };
+      const qty = (item.quantity && Number(item.quantity) > 0)
+        ? Number(item.quantity)
+        : calculateRxQuantity(item.frequency, item.durationDays);
+      await handleAddMedicine(med, qty);
+      added++;
+    }
+    return added;
   };
 
-  const handleChooseOpPatient = p => {
+  const handleChooseOpPatient = async p => {
     setSelectedPatient(p);
     const fullName = [p.title, p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ');
     setPatientQuery(`${fullName} (${p.pmrn})`);
     setDoctorName(p.doctor || '');
+    setOpPrescriptions([]);
+    setRxLoading(true);
+    try {
+      const res = await getPharmacyOpPrescriptions({ patientId: p.id, pmrn: p.pmrn, opid: p.opid });
+      const list = res.data || [];
+      setOpPrescriptions(list);
+      const latest = list[0];
+      if (latest && (latest.items || []).length > 0 && (!latest.existingBillNos || latest.existingBillNos.length === 0)) {
+        const addedCount = await addPrescriptionItemsToCart(latest.items, true);
+        if (addedCount > 0) {
+          setNotice({
+            type: 'success',
+            text: `Auto-loaded ${addedCount} in-stock prescribed medicine(s) from ${latest.opid} (${latest.doctorName || 'Doctor'}).`
+          });
+        }
+      }
+    } catch {
+      setOpPrescriptions([]);
+    } finally {
+      setRxLoading(false);
+    }
   };
 
   const saveSale = async (andPrint = false) => {
@@ -348,7 +394,10 @@ export default function PharmacyDispenseScreen() {
                 value={patientQuery}
                 onChange={v => {
                   setPatientQuery(v);
-                  if (!v) setSelectedPatient(null);
+                  if (!v) {
+                    setSelectedPatient(null);
+                    setOpPrescriptions([]);
+                  }
                 }}
                 onSelect={handleChooseOpPatient}
                 fetchResults={q => searchPatients(q).then(res => res.data || [])}
@@ -393,12 +442,42 @@ export default function PharmacyDispenseScreen() {
                   setSelectedPatient(null);
                   setPatientQuery('');
                   setDoctorName('');
+                  setOpPrescriptions([]);
                 }}
               >
                 Change Patient
               </button>
             </div>
           )}
+
+          {selectedPatient && (() => {
+            const latest = opPrescriptions[0];
+            const unavailable = (latest?.items || []).filter(it => !it.matchedMedicineId || !it.inStock);
+            if (!rxLoading && unavailable.length === 0 && !(latest?.existingBillNos?.length > 0)) {
+              return null;
+            }
+            return (
+              <div style={{ border: '1px solid #fde68a', borderRadius: 8, padding: '8px 12px', marginBottom: 14, background: '#fffbeb', fontSize: 12.5, color: '#92400e' }}>
+                {rxLoading ? (
+                  <span>Checking doctor prescriptions...</span>
+                ) : (
+                  <>
+                    {(latest?.existingBillNos || []).length > 0 && (
+                      <div>
+                        <b>Existing Pharmacy Bill(s) for {latest.opid}:</b> {latest.existingBillNos.join(', ')}
+                      </div>
+                    )}
+                    {unavailable.length > 0 && (
+                      <div>
+                        <b>Prescribed meds not in Pharmacy Stock (external / 0 stock):</b>{' '}
+                        {unavailable.map(u => `${u.drugName}${u.dose ? ` (${u.dose})` : ''}`).join(', ')}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="searchbar" style={{ marginBottom: 14 }}>
             <SuggestionSelectInput

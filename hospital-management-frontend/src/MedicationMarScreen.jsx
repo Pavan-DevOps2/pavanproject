@@ -12,12 +12,16 @@ import {
 } from './api';
 import IpPatientPicker from './IpPatientPicker';
 import PaginationBar, { usePagination } from './PaginationBar';
+import PatientSafetyBanner from './PatientSafetyBanner';
+import {
+  MEDICATION_FREQUENCIES,
+  MEDICATION_ROUTES,
+  normalizeFrequencyOption,
+  normalizeRouteOption
+} from './clinicalOptions';
 import { extractErrorMessage } from './opUtils';
 
-const ROUTES = ['ORAL', 'IV', 'IM', 'SC', 'TOPICAL', 'INH', 'PR'];
-const FREQUENCIES = ['OD', 'BD', 'TDS', 'QID', 'HS', 'STAT', 'PRN'];
-
-export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) {
+export default function MedicationMarScreen({ wardName, preselectedIpid = '', embedded = false }) {
   const { hasPermission } = useAuth();
   const canMar = hasPermission('NURSING_MAR');
 
@@ -116,18 +120,21 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
     setNotice('');
     setIsError(false);
     try {
-      await recordPrnDose(order.id, order.dose, 'PRN dose administered');
-      setNotice(`Recorded PRN dose for ${order.drugName}.`);
+      await recordPrnDose(order.id, order.dose, 'SOS dose administered');
+      setNotice(`Recorded SOS dose for ${order.drugName}.`);
       loadData();
     } catch (err) {
       setIsError(true);
-      setNotice(extractErrorMessage(err, 'Failed to record PRN dose.'));
+      setNotice(extractErrorMessage(err, 'Failed to record SOS dose.'));
     }
   };
+
+  const activeAdmission = admitted.find(a => a.ipid === (form.ipid || filterIpid)) || null;
 
   return (
     <div className="old-reg-stack">
       {notice && <div className={`notice ${isError ? 'error' : 'success'}`}>{notice}</div>}
+      {!embedded && activeAdmission && <PatientSafetyBanner admission={activeAdmission} />}
 
       {canMar && (
         <form className="card form-card" onSubmit={handleCreateOrder}>
@@ -137,18 +144,20 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
             </div>
             <div>
               <h2>Add Inpatient Medication Order (MAR)</h2>
-              <p>Schedule regular doses (OD/BD/TDS/QID/HS/STAT) or PRN medications.</p>
+              <p>Schedule regular doses (OD/BD/TID/QID/HS/STAT) or SOS medications.</p>
             </div>
           </div>
 
-          <div className="field" style={{ marginBottom: 14 }}>
-            <label>Admitted Patient * (Department Filter + Search by Name / IPID / Bed)</label>
-            <IpPatientPicker
-              patients={admitted}
-              selectedIpid={form.ipid}
-              onSelect={p => setForm(f => ({ ...f, ipid: p ? p.ipid : '' }))}
-            />
-          </div>
+          {!embedded && (
+            <div className="field" style={{ marginBottom: 14 }}>
+              <label>Admitted Patient * (Department Filter + Search by Name / IPID / Bed)</label>
+              <IpPatientPicker
+                patients={admitted}
+                selectedIpid={form.ipid}
+                onSelect={p => setForm(f => ({ ...f, ipid: p ? p.ipid : '' }))}
+              />
+            </div>
+          )}
 
           <div className="four-col-grid">
             <div className="field">
@@ -173,22 +182,22 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
               <label>Route &amp; Frequency</label>
               <div style={{ display: 'flex', gap: 6 }}>
                 <select
-                  value={form.route}
+                  value={normalizeRouteOption(form.route)}
                   onChange={e => setForm(f => ({ ...f, route: e.target.value }))}
                 >
-                  {ROUTES.map(r => (
-                    <option key={r} value={r}>
-                      {r}
+                  {MEDICATION_ROUTES.map(r => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
                     </option>
                   ))}
                 </select>
                 <select
-                  value={form.frequency}
+                  value={normalizeFrequencyOption(form.frequency)}
                   onChange={e => setForm(f => ({ ...f, frequency: e.target.value }))}
                 >
-                  {FREQUENCIES.map(fr => (
-                    <option key={fr} value={fr}>
-                      {fr}
+                  {MEDICATION_FREQUENCIES.map(fr => (
+                    <option key={fr.value} value={fr.value}>
+                      {fr.value}
                     </option>
                   ))}
                 </select>
@@ -235,34 +244,37 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
           }}
         >
           <h2 style={{ margin: 0 }}>Daily MAR Schedule ({marSlots.length})</h2>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flex: '0 1 540px' }}>
-            <input
-              type="date"
-              value={marDate}
-              onChange={e => setMarDate(e.target.value)}
-              style={{ maxWidth: 150 }}
-            />
-            <div style={{ flex: 1, minWidth: 280 }}>
-              <IpPatientPicker
-                patients={admitted}
-                selectedIpid={filterIpid}
-                onSelect={p => setFilterIpid(p ? p.ipid : '')}
-                placeholder="Click to browse or filter schedule by Name, IPID, or Bed..."
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flex: '0 1 560px' }}>
+            <div className="field" style={{ minWidth: 155 }}>
+              <input
+                type="date"
+                value={marDate}
+                onChange={e => setMarDate(e.target.value)}
               />
             </div>
+            {!embedded && (
+              <div style={{ flex: 1, minWidth: 280 }}>
+                <IpPatientPicker
+                  patients={admitted}
+                  selectedIpid={filterIpid}
+                  onSelect={p => setFilterIpid(p ? p.ipid : '')}
+                  placeholder="Click to browse or filter schedule by Name, IPID, or Bed..."
+                />
+              </div>
+            )}
           </div>
         </div>
 
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table fit-page-table">
             <thead>
               <tr>
-                <th>Time Slot</th>
-                <th>Bed / Patient</th>
-                <th>Medication</th>
-                <th>Status</th>
-                <th>Administered By</th>
-                <th>Actions</th>
+                <th style={{ width: '11%' }}>Time Slot</th>
+                <th style={{ width: '18%' }}>Bed / Patient</th>
+                <th style={{ width: '25%' }}>Medication</th>
+                <th style={{ width: '11%' }}>Status</th>
+                <th style={{ width: '15%' }}>Administered By</th>
+                <th style={{ width: '20%' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -277,7 +289,7 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
                   <tr key={s.id}>
                     <td>
                       <b>{s.scheduledTimeLabel}</b>
-                      {s.prn && <span className="pill" style={{ marginLeft: 4 }}>PRN</span>}
+                      {s.prn && <span className="pill" style={{ marginLeft: 4 }}>SOS</span>}
                     </td>
                     <td>
                       <b>{s.bedNumber}</b> · {s.patientName}
@@ -288,7 +300,7 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
                         {s.drugName} ({s.dose})
                       </b>
                       <small style={{ display: 'block', color: '#64748b' }}>
-                        {s.route} · {s.frequency}
+                        {s.route} · {normalizeFrequencyOption(s.frequency)}
                         {s.instructions ? ` · ${s.instructions}` : ''}
                       </small>
                     </td>
@@ -356,14 +368,14 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
           <div style={{ marginTop: 18 }}>
             <strong style={{ fontSize: 13 }}>Medication Orders ({orders.length})</strong>
             <div className="table-wrap" style={{ marginTop: 6 }}>
-              <table className="data-table">
+              <table className="data-table fit-page-table">
                 <thead>
                   <tr>
-                    <th>Order #</th>
-                    <th>Patient</th>
-                    <th>Drug &amp; Schedule</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    <th style={{ width: '15%' }}>Order #</th>
+                    <th style={{ width: '21%' }}>Patient</th>
+                    <th style={{ width: '35%' }}>Drug &amp; Schedule</th>
+                    <th style={{ width: '11%' }}>Status</th>
+                    <th style={{ width: '18%' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -374,19 +386,19 @@ export default function MedicationMarScreen({ wardName, preselectedIpid = '' }) 
                         {o.patientName} ({o.bedNumber})
                       </td>
                       <td>
-                        <b>{o.drugName}</b> · {o.dose} · {o.route} · {o.frequency} ({o.scheduleTimes})
+                        <b>{o.drugName}</b> · {o.dose} · {o.route} · {normalizeFrequencyOption(o.frequency)} ({o.scheduleTimes})
                       </td>
                       <td>{o.status}</td>
                       <td>
                         {canMar && o.status === 'ACTIVE' && (
                           <div className="row-actions">
-                            {o.frequency === 'PRN' && (
+                            {(o.frequency === 'PRN' || o.frequency === 'SOS') && (
                               <button
                                 type="button"
                                 className="btn primary btn-sm"
                                 onClick={() => handlePrn(o)}
                               >
-                                Give PRN Dose
+                                Give SOS Dose
                               </button>
                             )}
                             <button

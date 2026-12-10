@@ -62,6 +62,11 @@ public class NursingCareTask extends LabAuditEntity {
     @Column(length = 600)
     private String completionNotes;
 
+    private Long sourceRoundId;
+
+    @Column(length = 120)
+    private String orderedByDoctor;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -106,4 +111,10 @@ public class NursingCareTask extends LabAuditEntity {
 
     public String getCompletionNotes() { return completionNotes; }
     public void setCompletionNotes(String completionNotes) { this.completionNotes = completionNotes; }
+
+    public Long getSourceRoundId() { return sourceRoundId; }
+    public void setSourceRoundId(Long sourceRoundId) { this.sourceRoundId = sourceRoundId; }
+
+    public String getOrderedByDoctor() { return orderedByDoctor; }
+    public void setOrderedByDoctor(String orderedByDoctor) { this.orderedByDoctor = orderedByDoctor; }
 }

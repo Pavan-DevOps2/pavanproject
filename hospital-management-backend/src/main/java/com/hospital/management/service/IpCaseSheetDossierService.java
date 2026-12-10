@@ -17,6 +17,7 @@ import com.hospital.management.dto.MedicationOrderResponse;
 import com.hospital.management.dto.NursingCarePlanResponse;
 import com.hospital.management.dto.NursingTaskResponse;
 import com.hospital.management.dto.NursingVitalsResponse;
+import com.hospital.management.dto.Phase4Dtos;
 import com.hospital.management.dto.RadiologyDtos;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpDailyRoundNote;
@@ -35,11 +36,14 @@ import com.hospital.management.repository.IpBedTransferRepository;
 import com.hospital.management.repository.IpDailyRoundNoteRepository;
 import com.hospital.management.repository.IpDietOrderRepository;
 import com.hospital.management.repository.IpServiceOrderRepository;
+import com.hospital.management.repository.IpSpecialistReferralRepository;
 import com.hospital.management.repository.LabOrderRepository;
 import com.hospital.management.repository.MedicationAdministrationRepository;
 import com.hospital.management.repository.MedicationOrderRepository;
 import com.hospital.management.repository.NursingCarePlanRepository;
 import com.hospital.management.repository.NursingCareTaskRepository;
+import com.hospital.management.repository.NursingLineTrackerRepository;
+import com.hospital.management.repository.NursingProgressNoteRepository;
 import com.hospital.management.repository.NursingVitalsRecordRepository;
 import com.hospital.management.repository.RadiologyOrderRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,6 +83,9 @@ public class IpCaseSheetDossierService {
     private BbCrossmatchRepository crossmatchRepository;
     private BbBloodIssueRepository bloodIssueRepository;
     private BbTransfusionMonitorRepository transfusionRepository;
+    private NursingProgressNoteRepository progressNoteRepository;
+    private NursingLineTrackerRepository lineTrackerRepository;
+    private IpSpecialistReferralRepository specialistReferralRepository;
 
     public IpCaseSheetDossierService(
         IpAdmissionRepository admissionRepository,
@@ -132,6 +139,21 @@ public class IpCaseSheetDossierService {
     @Autowired(required = false)
     public void setTransfusionRepository(BbTransfusionMonitorRepository transfusionRepository) {
         this.transfusionRepository = transfusionRepository;
+    }
+
+    @Autowired(required = false)
+    public void setProgressNoteRepository(NursingProgressNoteRepository progressNoteRepository) {
+        this.progressNoteRepository = progressNoteRepository;
+    }
+
+    @Autowired(required = false)
+    public void setLineTrackerRepository(NursingLineTrackerRepository lineTrackerRepository) {
+        this.lineTrackerRepository = lineTrackerRepository;
+    }
+
+    @Autowired(required = false)
+    public void setSpecialistReferralRepository(IpSpecialistReferralRepository specialistReferralRepository) {
+        this.specialistReferralRepository = specialistReferralRepository;
     }
 
     @Transactional(readOnly = true)
@@ -280,8 +302,24 @@ public class IpCaseSheetDossierService {
             labReports, radReports, bbRequests, serviceOrders
         );
 
-        // 4. Discharge Summary
+        // 4. Discharge Summary & Phase 4 Nursing Progress Notes / Invasive Lines / Specialist Referrals
         IpDischargeSummaryResponse dischargeSummary = dischargeSummaryService.getByIpid(resolvedIpid);
+
+        List<Phase4Dtos.NursingProgressNoteResponse> progressNotes = progressNoteRepository != null
+            ? progressNoteRepository.search(resolvedIpid, null).stream()
+                .map(Phase4Dtos.NursingProgressNoteResponse::from)
+                .toList()
+            : List.of();
+        List<Phase4Dtos.NursingLineResponse> invasiveLines = lineTrackerRepository != null
+            ? lineTrackerRepository.search(resolvedIpid, null, "ALL").stream()
+                .map(Phase4Dtos.NursingLineResponse::from)
+                .toList()
+            : List.of();
+        List<Phase4Dtos.SpecialistReferralResponse> referrals = specialistReferralRepository != null
+            ? specialistReferralRepository.findByIpidWithAdmission(resolvedIpid).stream()
+                .map(Phase4Dtos.SpecialistReferralResponse::from)
+                .toList()
+            : List.of();
 
         return new IpCaseSheetDossierResponse(
             admissionDto,
@@ -299,7 +337,10 @@ public class IpCaseSheetDossierService {
             labReports,
             radReports,
             new BloodBankDossier(bbRequests, bbCrossmatches, bbIssues, bbTransfusions),
-            dischargeSummary
+            dischargeSummary,
+            progressNotes,
+            invasiveLines,
+            referrals
         );
     }
 

@@ -49,6 +49,8 @@ public class NursingVitalsRecord extends LabAuditEntity {
     @Column(nullable = false, length = 20)
     private String alertFlag = "NORMAL";
 
+    private Integer mewsScore;
+
     @Column(length = 80)
     private String recordedByNurse;
 
@@ -105,6 +107,9 @@ public class NursingVitalsRecord extends LabAuditEntity {
 
     public String getAlertFlag() { return alertFlag; }
     public void setAlertFlag(String alertFlag) { this.alertFlag = alertFlag; }
+
+    public Integer getMewsScore() { return mewsScore; }
+    public void setMewsScore(Integer mewsScore) { this.mewsScore = mewsScore; }
 
     public String getRecordedByNurse() { return recordedByNurse; }
     public void setRecordedByNurse(String recordedByNurse) { this.recordedByNurse = recordedByNurse; }

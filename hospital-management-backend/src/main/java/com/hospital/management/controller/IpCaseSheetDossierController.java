@@ -19,7 +19,7 @@ public class IpCaseSheetDossierController {
     }
 
     @GetMapping("/{ipid}/case-sheet-dossier")
-    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS')")
+    @PreAuthorize("hasAnyAuthority('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS', 'NURSING_VIEW', 'NURSING_CARE', 'DOCTOR_WORKBENCH')")
     public IpCaseSheetDossierResponse getCaseSheetDossier(@PathVariable String ipid) {
         return dossierService.getDossier(ipid);
     }

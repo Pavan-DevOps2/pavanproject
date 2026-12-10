@@ -23,7 +23,9 @@ public record NursingTaskResponse(
     String assignedNurse,
     String completedBy,
     LocalDateTime completedAt,
-    String completionNotes
+    String completionNotes,
+    Long sourceRoundId,
+    String orderedByDoctor
 ) {
     public static NursingTaskResponse from(NursingCareTask t) {
         IpAdmission adm = t.getIpAdmission();
@@ -51,7 +53,9 @@ public record NursingTaskResponse(
             t.getAssignedNurse(),
             t.getCompletedBy(),
             t.getCompletedAt(),
-            t.getCompletionNotes()
+            t.getCompletionNotes(),
+            t.getSourceRoundId(),
+            t.getOrderedByDoctor()
         );
     }
 }

@@ -35,14 +35,25 @@ const EMPTY_TRANSFUSION = {
   status: ''
 };
 
-export default function NursingTransfusionMonitorScreen({ canEdit = false }) {
+export default function NursingTransfusionMonitorScreen({
+  canEdit = false,
+  preselectedIpid = '',
+  embedded = false
+}) {
   const [issues, setIssues] = useState([]);
   const [transfusions, setTransfusions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState({ type: '', text: '' });
   const [tfForm, setTfForm] = useState(EMPTY_TRANSFUSION);
   const [savingTf, setSavingTf] = useState(false);
-  const transfusionsPag = usePagination(transfusions, 10);
+  const visibleTransfusions = useMemo(
+    () =>
+      embedded && preselectedIpid
+        ? transfusions.filter(t => t.ipid === preselectedIpid)
+        : transfusions,
+    [transfusions, embedded, preselectedIpid]
+  );
+  const transfusionsPag = usePagination(visibleTransfusions, 10);
 
   const loadAll = async () => {
     setLoading(true);
@@ -68,8 +79,11 @@ export default function NursingTransfusionMonitorScreen({ canEdit = false }) {
   }, []);
 
   const activeIssuedUnits = useMemo(
-    () => issues.filter(i => i.issueStatus === 'ISSUED'),
-    [issues]
+    () =>
+      issues.filter(
+        i => i.issueStatus === 'ISSUED' && (!embedded || !preselectedIpid || i.ipid === preselectedIpid)
+      ),
+    [issues, embedded, preselectedIpid]
   );
 
   const selectedIssuedPatient = useMemo(
@@ -457,7 +471,7 @@ export default function NursingTransfusionMonitorScreen({ canEdit = false }) {
 
       <div className="card search-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h2 style={{ margin: 0 }}>Bedside Transfusion Monitoring Log ({transfusions.length})</h2>
+          <h2 style={{ margin: 0 }}>Bedside Transfusion Monitoring Log ({visibleTransfusions.length})</h2>
           <button type="button" className="btn outline btn-sm" onClick={loadAll} disabled={loading}>
             <RefreshCw size={14} /> Refresh
           </button>
@@ -475,7 +489,7 @@ export default function NursingTransfusionMonitorScreen({ canEdit = false }) {
               </tr>
             </thead>
             <tbody>
-              {transfusions.length === 0 ? (
+              {visibleTransfusions.length === 0 ? (
                 <tr>
                   <td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>
                     No transfusion monitoring entries recorded yet.

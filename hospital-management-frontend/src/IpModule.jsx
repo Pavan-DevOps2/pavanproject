@@ -5,36 +5,29 @@ import {
   BedDouble,
   ClipboardCheck,
   FileText,
-  Stethoscope,
-  UserPlus,
-  Utensils
+  UserPlus
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { usePersistedTab } from './usePersistedTab';
 import IpAdmissionScreen from './IpAdmissionScreen';
 import IpBedStatusScreen from './IpBedStatusScreen';
 import IpCaseSheetPrintScreen from './IpCaseSheetPrintScreen';
-import IpDailyRoundsScreen from './IpDailyRoundsScreen';
-import IpDietServicesScreen from './IpDietServicesScreen';
 import IpDischargeSummaryScreen from './IpDischargeSummaryScreen';
 import IpReportsScreen from './IpReportsScreen';
 import IpTransferScreen from './IpTransferScreen';
 
 export default function IpModule() {
   const { hasAnyPermission, hasPermission } = useAuth();
+  const hasDoctorWorkbench = hasPermission('DOCTOR_WORKBENCH');
   const canAdmit = hasPermission('IP_ADMIT');
   const canBeds = hasAnyPermission('IP_ADMIT', 'IP_VIEW');
-  const canRounds = hasAnyPermission('IP_ROUNDS', 'IP_ADMIT', 'IP_VIEW');
-  const canDietServices = hasAnyPermission('IP_DIET_SERVICES', 'IP_ADMIT', 'IP_VIEW');
-  const canDischargeSummary = hasPermission('IP_DISCHARGE_SUMMARY');
-  const canCaseSheetPrint = hasAnyPermission('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS');
+  const canDischargeSummary = hasPermission('IP_DISCHARGE_SUMMARY') && !hasDoctorWorkbench;
+  const canCaseSheetPrint = hasAnyPermission('IP_DISCHARGE_SUMMARY', 'IP_ADMIT', 'IP_VIEW', 'IP_REPORTS') && !hasDoctorWorkbench;
   const canReports = hasPermission('IP_REPORTS');
 
   const firstAllowed = () => {
     if (canAdmit) return 'admit';
     if (canBeds) return 'beds';
-    if (canRounds) return 'rounds';
-    if (canDietServices) return 'diet';
     if (canDischargeSummary) return 'discharge';
     if (canCaseSheetPrint) return 'case-sheet';
     if (canReports) return 'reports';
@@ -44,7 +37,7 @@ export default function IpModule() {
   const [ipTab, setIpTab] = usePersistedTab(
     'hms_ip_tab',
     firstAllowed,
-    ['admit', 'transfer', 'beds', 'rounds', 'diet', 'discharge', 'case-sheet', 'reports']
+    ['admit', 'transfer', 'beds', 'discharge', 'case-sheet', 'reports']
   );
   const [preselectedBed, setPreselectedBed] = useState(null);
   const [preselectedIpid, setPreselectedIpid] = useState('');
@@ -56,8 +49,6 @@ export default function IpModule() {
       admit: canAdmit,
       transfer: canAdmit,
       beds: canBeds,
-      rounds: canRounds,
-      diet: canDietServices,
       discharge: canDischargeSummary,
       'case-sheet': canCaseSheetPrint,
       reports: canReports
@@ -65,7 +56,7 @@ export default function IpModule() {
     if (!allowedMap[ipTab]) {
       setIpTab(firstAllowed());
     }
-  }, [canAdmit, canBeds, canRounds, canDietServices, canDischargeSummary, canCaseSheetPrint, canReports]);
+  }, [canAdmit, canBeds, canDischargeSummary, canCaseSheetPrint, canReports]);
 
   return (
     <div>
@@ -86,19 +77,6 @@ export default function IpModule() {
         {canBeds && (
           <button className={ipTab === 'beds' ? 'selected' : ''} onClick={() => setIpTab('beds')}>
             <BedDouble size={16} /> Bed Status
-          </button>
-        )}
-        {canRounds && (
-          <button
-            className={ipTab === 'rounds' ? 'selected' : ''}
-            onClick={() => setIpTab('rounds')}
-          >
-            <Stethoscope size={16} /> Daily Rounds
-          </button>
-        )}
-        {canDietServices && (
-          <button className={ipTab === 'diet' ? 'selected' : ''} onClick={() => setIpTab('diet')}>
-            <Utensils size={16} /> Diet &amp; Services
           </button>
         )}
         {canDischargeSummary && (
@@ -151,8 +129,6 @@ export default function IpModule() {
           }
         />
       )}
-      {canRounds && ipTab === 'rounds' && <IpDailyRoundsScreen />}
-      {canDietServices && ipTab === 'diet' && <IpDietServicesScreen />}
       {canDischargeSummary && ipTab === 'discharge' && (
         <IpDischargeSummaryScreen
           preselectedIpid={preselectedDischargeIpid}

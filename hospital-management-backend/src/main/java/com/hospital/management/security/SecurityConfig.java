@@ -101,7 +101,8 @@ public class SecurityConfig {
 
                 // OP Registration & Patients
                 .requestMatchers(HttpMethod.GET, "/api/patients/**").hasAnyAuthority(
-                    "OP_REG", "OP_VIEW", "IP_ADMIT", "IP_VIEW", "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES",
+                    "OP_REG", "OP_VIEW", "OP_CONSULTATION", "DOCTOR_WORKBENCH",
+                    "IP_ADMIT", "IP_VIEW", "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES",
                     "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
                     "BILLING_OP", "BILLING_IP", "LAB_WORKBENCH", "LAB_VERIFY",
                     "OP_REPORTS", "IP_REPORTS", "BILLING_REPORTS", "LAB_REPORTS", "BULK_OPERATIONS",
@@ -109,34 +110,48 @@ public class SecurityConfig {
                 )
                 .requestMatchers("/api/patients/**").hasAuthority("OP_REG")
 
+                // Doctor Workbench & OP Clinical Consultations
+                .requestMatchers(HttpMethod.GET, "/api/doctor/op/admission-advised").hasAnyAuthority(
+                    "DOCTOR_WORKBENCH", "OP_CONSULTATION", "IP_ADMIT", "IP_VIEW"
+                )
+                .requestMatchers("/api/doctor/**").hasAnyAuthority(
+                    "DOCTOR_WORKBENCH", "OP_CONSULTATION", "DOCTOR_ORDERS", "IP_ROUNDS", "IP_DISCHARGE_SUMMARY"
+                )
+
                 // IP Clinical, Discharge Summary, Rounds, Diet/Services & Beds
                 .requestMatchers(HttpMethod.GET, "/api/ip/discharge-summary/**").hasAnyAuthority(
-                    "IP_DISCHARGE_SUMMARY", "IP_ADMIT", "IP_VIEW", "IP_REPORTS"
+                    "IP_DISCHARGE_SUMMARY", "IP_ADMIT", "IP_VIEW", "IP_REPORTS", "DOCTOR_WORKBENCH", "NURSING_VIEW", "NURSING_CARE"
                 )
-                .requestMatchers("/api/ip/discharge-summary/**").hasAuthority("IP_DISCHARGE_SUMMARY")
+                .requestMatchers("/api/ip/discharge-summary/**").hasAnyAuthority("IP_DISCHARGE_SUMMARY", "DOCTOR_WORKBENCH")
                 .requestMatchers(HttpMethod.GET, "/api/ip/rounds/**").hasAnyAuthority(
-                    "IP_ROUNDS", "IP_ADMIT", "IP_VIEW", "NURSING_VIEW", "NURSING_CARE"
+                    "IP_ROUNDS", "IP_ADMIT", "IP_VIEW", "NURSING_VIEW", "NURSING_CARE", "DOCTOR_WORKBENCH"
                 )
-                .requestMatchers("/api/ip/rounds/**").hasAuthority("IP_ROUNDS")
-                .requestMatchers("/api/ip/diet-orders/meals/**").hasAnyAuthority("IP_DIET_SERVICES", "NURSING_VIEW", "NURSING_CARE")
+                .requestMatchers("/api/ip/rounds/**").hasAnyAuthority("IP_ROUNDS", "DOCTOR_WORKBENCH", "DOCTOR_ORDERS")
+                .requestMatchers("/api/ip/diet-orders/meals/**").hasAnyAuthority("IP_DIET_SERVICES", "NURSING_VIEW", "NURSING_CARE", "DOCTOR_WORKBENCH")
                 .requestMatchers(HttpMethod.GET, "/api/ip/diet-orders/**").hasAnyAuthority(
-                    "IP_DIET_SERVICES", "IP_ADMIT", "IP_VIEW", "NURSING_VIEW", "NURSING_CARE"
+                    "IP_DIET_SERVICES", "IP_ADMIT", "IP_VIEW", "NURSING_VIEW", "NURSING_CARE", "DOCTOR_WORKBENCH", "DOCTOR_ORDERS"
                 )
-                .requestMatchers("/api/ip/diet-orders/**").hasAuthority("IP_DIET_SERVICES")
+                .requestMatchers("/api/ip/diet-orders/**").hasAnyAuthority("IP_DIET_SERVICES", "DOCTOR_ORDERS")
                 .requestMatchers(HttpMethod.GET, "/api/ip/service-orders/**").hasAnyAuthority(
-                    "IP_DIET_SERVICES", "IP_ADMIT", "IP_VIEW", "NURSING_VIEW", "NURSING_CARE", "BILLING_IP"
+                    "IP_DIET_SERVICES", "IP_ADMIT", "IP_VIEW", "NURSING_VIEW", "NURSING_CARE", "BILLING_IP", "DOCTOR_WORKBENCH", "DOCTOR_ORDERS"
                 )
-                .requestMatchers("/api/ip/service-orders/**").hasAnyAuthority("IP_DIET_SERVICES", "NURSING_CARE")
+                .requestMatchers("/api/ip/service-orders/**").hasAnyAuthority("IP_DIET_SERVICES", "NURSING_CARE", "DOCTOR_ORDERS")
                 .requestMatchers(HttpMethod.GET, "/api/ip/**").hasAnyAuthority(
                     "IP_ADMIT", "IP_VIEW", "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES", "IP_REPORTS",
+                    "DOCTOR_WORKBENCH", "OP_CONSULTATION", "DOCTOR_ORDERS",
                     "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
                     "BILLING_IP", "BILLING_REPORTS",
                     "LAB_WORKBENCH", "LAB_VERIFY", "LAB_REPORTS", "BULK_OPERATIONS",
                     "BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE"
                 )
-                .requestMatchers("/api/ip/**").hasAuthority("IP_ADMIT")
+                .requestMatchers("/api/ip/**").hasAnyAuthority("IP_ADMIT", "DOCTOR_WORKBENCH", "DOCTOR_ORDERS")
 
-                // Nursing Station Management
+                // Nursing Station Management & Doctor Medication Orders
+                .requestMatchers(HttpMethod.POST, "/api/nursing/medications/orders").hasAnyAuthority("NURSING_MAR", "DOCTOR_ORDERS")
+                .requestMatchers(HttpMethod.PATCH, "/api/nursing/medications/orders/*/status").hasAnyAuthority("NURSING_MAR", "DOCTOR_ORDERS")
+                .requestMatchers(HttpMethod.GET, "/api/nursing/**").hasAnyAuthority(
+                    "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS", "DOCTOR_WORKBENCH", "DOCTOR_ORDERS"
+                )
                 .requestMatchers("/api/nursing/**").hasAnyAuthority(
                     "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS"
                 )
@@ -153,11 +168,19 @@ public class SecurityConfig {
 
                 // Laboratory Operations & Central Lab Masters (verify before generic lab order actions)
                 .requestMatchers(HttpMethod.POST, "/api/lab/orders/tests/*/verify").hasAuthority("LAB_VERIFY")
-                .requestMatchers(HttpMethod.GET, "/api/lab/orders/**").hasAnyAuthority("LAB_WORKBENCH", "LAB_VERIFY", "LAB_REPORTS", "BULK_OPERATIONS")
-                .requestMatchers("/api/lab/orders/**").hasAnyAuthority("LAB_WORKBENCH", "LAB_VERIFY", "BILLING_OP", "BILLING_IP")
+                .requestMatchers(HttpMethod.GET, "/api/lab/orders/**").hasAnyAuthority(
+                    "LAB_WORKBENCH", "LAB_VERIFY", "LAB_REPORTS", "BULK_OPERATIONS",
+                    "DOCTOR_WORKBENCH", "DOCTOR_ORDERS", "OP_CONSULTATION", "NURSING_VIEW", "NURSING_CARE"
+                )
+                .requestMatchers("/api/lab/orders/**").hasAnyAuthority(
+                    "LAB_WORKBENCH", "LAB_VERIFY", "BILLING_OP", "BILLING_IP", "DOCTOR_WORKBENCH", "DOCTOR_ORDERS", "OP_CONSULTATION"
+                )
                 .requestMatchers(HttpMethod.GET, "/api/lab/**").authenticated()
                 .requestMatchers("/api/lab/**").hasAuthority("LAB_MASTERS")
-                .requestMatchers(HttpMethod.GET, "/api/pharmacy/**").hasAnyAuthority("PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS")
+                .requestMatchers(HttpMethod.GET, "/api/pharmacy/**").hasAnyAuthority(
+                    "PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS",
+                    "DOCTOR_WORKBENCH", "OP_CONSULTATION", "DOCTOR_ORDERS"
+                )
                 .requestMatchers("/api/pharmacy/**").hasAnyAuthority("PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE")
 
                 // Blood Centre Management

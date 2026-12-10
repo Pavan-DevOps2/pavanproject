@@ -25,8 +25,37 @@ public record IpCaseSheetDossierResponse(
     List<LabOrderResponse> labReports,
     List<RadiologyDtos.OrderResponse> radiologyReports,
     BloodBankDossier bloodBankReports,
-    IpDischargeSummaryResponse dischargeSummary
+    IpDischargeSummaryResponse dischargeSummary,
+    List<Phase4Dtos.NursingProgressNoteResponse> nursingProgressNotes,
+    List<Phase4Dtos.NursingLineResponse> invasiveLines,
+    List<Phase4Dtos.SpecialistReferralResponse> specialistReferrals
 ) {
+    public IpCaseSheetDossierResponse(
+        IpAdmissionResponse admission,
+        String provisionalDiagnosis,
+        Integer plannedStayDays,
+        LocalDateTime expectedDischargeAt,
+        List<IpTransferResponse> bedTransfers,
+        List<DoctorDayGroup> doctorNotesByDate,
+        List<NursingCarePlanResponse> nursingCarePlans,
+        List<NursingDayGroup> nursingNotesByDate,
+        List<IpDietOrderResponse> dietOrders,
+        List<MedicationOrderResponse> medicationOrders,
+        List<IpServiceOrderResponse> serviceOrders,
+        List<InvestigationOrderItem> investigationsOrdered,
+        List<LabOrderResponse> labReports,
+        List<RadiologyDtos.OrderResponse> radiologyReports,
+        BloodBankDossier bloodBankReports,
+        IpDischargeSummaryResponse dischargeSummary
+    ) {
+        this(
+            admission, provisionalDiagnosis, plannedStayDays, expectedDischargeAt,
+            bedTransfers, doctorNotesByDate, nursingCarePlans, nursingNotesByDate,
+            dietOrders, medicationOrders, serviceOrders, investigationsOrdered,
+            labReports, radiologyReports, bloodBankReports, dischargeSummary,
+            List.of(), List.of(), List.of()
+        );
+    }
     public record DoctorDayGroup(
         LocalDate date,
         List<IpRoundResponse> notes

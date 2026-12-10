@@ -15,6 +15,7 @@ import {
   admitIpPatient,
   cancelIpAdmission,
   dischargeIpPatient,
+  getAdmissionAdvisedOp,
   getIpBedStatus,
   getOpDepartments,
   getOpDoctorSchedules,
@@ -81,6 +82,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
   const [form, setForm] = useState(blankAdmission);
   const [opQuery, setOpQuery] = useState('');
   const [opMatches, setOpMatches] = useState([]);
+  const [advisedQueue, setAdvisedQueue] = useState([]);
   const [bedData, setBedData] = useState({ wards: [], beds: [] });
   const [opDepartments, setOpDepartments] = useState([]);
   const [doctorSchedules, setDoctorSchedules] = useState([]);
@@ -112,6 +114,9 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
     getOpDoctorSchedules()
       .then(({ data }) => setDoctorSchedules(data || []))
       .catch(() => {});
+    getAdmissionAdvisedOp()
+      .then(({ data }) => setAdvisedQueue(data || []))
+      .catch(() => setAdvisedQueue([]));
   };
 
   useEffect(() => {
@@ -538,6 +543,36 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
             <Search size={16} /> Fetch OP Patient
           </button>
         </form>
+
+        {advisedQueue.length > 0 && (
+          <div style={{ marginTop: 12, marginBottom: 14, padding: 10, borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca' }}>
+            <strong style={{ fontSize: 12.5, color: '#991b1b' }}>
+              Doctor Advised for IP Admission ({advisedQueue.length})
+            </strong>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+              {advisedQueue.slice(0, 8).map(item => (
+                <button
+                  key={item.opid}
+                  type="button"
+                  className="btn outline btn-sm"
+                  onClick={async () => {
+                    const { data } = await lookupOpForIp(item.opid);
+                    if (data && data.length > 0) {
+                      applyOpRecord(data[0]);
+                      setForm(f => ({
+                        ...f,
+                        provisionalDiagnosis: item.provisionalDiagnosis || f.provisionalDiagnosis,
+                        remarks: item.admissionAdviceNotes || f.remarks
+                      }));
+                    }
+                  }}
+                >
+                  {item.patientName} ({item.opid}) — {item.provisionalDiagnosis || item.doctor}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {opMatches.length > 0 && (
           <div className="table-wrap" style={{ marginBottom: 18 }}>

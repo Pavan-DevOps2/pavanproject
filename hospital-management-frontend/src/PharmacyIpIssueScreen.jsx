@@ -30,6 +30,7 @@ import {
   settlePharmacyIpSummary
 } from './api';
 import { useAuth } from './AuthContext';
+import { calculateRxQuantity, normalizeFrequencyOption } from './clinicalOptions';
 import IpPatientPicker from './IpPatientPicker';
 import PaginationBar, { usePagination } from './PaginationBar';
 import SuggestionSelectInput from './SuggestionSelectInput';
@@ -117,7 +118,15 @@ export default function PharmacyIpIssueScreen() {
     loadLookups(admissionFilter);
   }, [admissionFilter]);
 
-  const loadIpData = async ipid => {
+  const computeInclusiveMarDays = (startDate, endDate) => {
+    if (!startDate || !endDate) return 1;
+    const s = new Date(`${startDate}T00:00:00`);
+    const e = new Date(`${endDate}T00:00:00`);
+    const diff = Math.round((e - s) / 86400000) + 1;
+    return Number.isFinite(diff) && diff >= 1 ? diff : 1;
+  };
+
+  const loadIpData = async (ipid, autoPopulateMar = false) => {
     if (!ipid) {
       setIpContext(null);
       setIpSummary(null);
@@ -129,8 +138,46 @@ export default function PharmacyIpIssueScreen() {
         getPharmacyIpContext(ipid),
         getPharmacyIpSummary(ipid)
       ]);
-      setIpContext(ctxRes.data);
+      const ctx = ctxRes.data;
+      setIpContext(ctx);
       setIpSummary(sumRes.data);
+
+      if (autoPopulateMar && ctx && ctx.admissionStatus !== 'DISCHARGED') {
+        const activeOrders = ctx.activeMarOrders || [];
+        const issuedDrugNames = new Set(
+          (ctx.issuedSales || [])
+            .filter(s => s.status !== 'CANCELLED')
+            .flatMap(s => (s.items || []).map(it => (it.medicineName || '').trim().toLowerCase()))
+        );
+        let currentMeds = medicines;
+        if (currentMeds.length === 0) {
+          try {
+            const mRes = await getPharmacyMedicines({ activeOnly: true });
+            currentMeds = mRes.data || [];
+          } catch {
+            currentMeds = [];
+          }
+        }
+        let addedCount = 0;
+        for (const o of activeOrders) {
+          const q = (o.drugName || '').trim().toLowerCase();
+          const match = currentMeds.find(m => m.name.toLowerCase() === q)
+            || currentMeds.find(m => m.name.toLowerCase().includes(q) || (m.genericName || '').toLowerCase().includes(q));
+          if (match && Number(match.totalAvailableQty || 0) > 0 && !issuedDrugNames.has(match.name.trim().toLowerCase())) {
+            const days = computeInclusiveMarDays(o.startDate, o.endDate);
+            const qty = calculateRxQuantity(o.frequency, days);
+            await addMedLine(match, qty);
+            issuedDrugNames.add(match.name.trim().toLowerCase());
+            addedCount++;
+          }
+        }
+        if (addedCount > 0) {
+          setNotice({
+            type: 'success',
+            text: `Auto-loaded ${addedCount} un-issued active MAR medication(s) into IP Pharmacy Billing.`
+          });
+        }
+      }
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load IP patient pharmacy context.') });
     } finally {
@@ -151,7 +198,7 @@ export default function PharmacyIpIssueScreen() {
     setAdvanceManuallyEdited(false);
     setPaidAmount('0.00');
     setPaidManuallyEdited(false);
-    loadIpData(ipid);
+    loadIpData(ipid, true);
   };
 
   const availableAdvance = Number(ipContext?.availableAdvanceBalance || 0);
@@ -202,7 +249,7 @@ export default function PharmacyIpIssueScreen() {
     setLines(prev => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   };
 
-  const addMedLine = async med => {
+  const addMedLine = async (med, initialQty = 1) => {
     if (!med) return;
     let validBatches = [];
     try {
@@ -223,7 +270,7 @@ export default function PharmacyIpIssueScreen() {
         unitName: med.unitName || 'TAB',
         availableQty: med.totalAvailableQty || 0,
         batchId: '',
-        quantity: 1,
+        quantity: Math.max(1, Number(initialQty || 1)),
         unitPrice: fefoRate,
         gstPercent: fefoGst,
         batches: validBatches
@@ -246,7 +293,7 @@ export default function PharmacyIpIssueScreen() {
     }
   };
 
-  const quickMatchMarDrug = drugName => {
+  const quickMatchMarDrug = (drugName, initialQty = 1) => {
     const q = (drugName || '').trim().toLowerCase();
     const firstWord = q.split(/\s+/)[0] || '';
     const match =
@@ -262,7 +309,7 @@ export default function PharmacyIpIssueScreen() {
       });
       return;
     }
-    addMedLine(match);
+    addMedLine(match, initialQty);
   };
 
   const submitIpAdvance = async e => {
@@ -461,9 +508,12 @@ export default function PharmacyIpIssueScreen() {
     try {
       const res = await setPharmacyDischargeClearance(ipContext.ipid, nextCleared);
       setIpContext(res.data);
+      const dsCode = res.data?.dischargeSummaryCode ? ` (${res.data.dischargeSummaryCode})` : '';
       setNotice({
         type: 'success',
-        text: `Pharmacy discharge clearance ${nextCleared ? 'marked CLEARED' : 'revoked'} for ${ipContext.ipid}.`
+        text: nextCleared
+          ? `IP Pharmacy Billing closed for ${ipContext.ipid} and synced Pharmacy Cleared to Discharge Summary${dsCode}.`
+          : `IP Pharmacy Billing reopened and clearance revoked in Discharge Summary${dsCode}.`
       });
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Unable to update pharmacy discharge clearance.') });
@@ -582,24 +632,19 @@ export default function PharmacyIpIssueScreen() {
                     </button>
                   </>
                 )}
-                {ipContext.dischargeSummaryCode ? (
-                  <>
-                    <span className={`badge ${ipContext.pharmacyCleared ? 'source-actual' : 'source-system'}`}>
-                      {ipContext.pharmacyCleared ? 'PHARMACY CLEARED' : 'CLEARANCE PENDING'} ({ipContext.dischargeSummaryCode})
-                    </span>
-                    {canDispense && ipContext.dischargeSummaryStatus !== 'FINALIZED' && (
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${ipContext.pharmacyCleared ? 'light' : 'primary'}`}
-                        onClick={() => toggleClearance(!ipContext.pharmacyCleared)}
-                      >
-                        <ShieldCheck size={14} />
-                        {ipContext.pharmacyCleared ? 'Revoke Clearance' : 'Mark Pharmacy Cleared'}
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <span className="badge locked-badge">No Discharge Summary Draft Yet</span>
+                <span className={`badge ${ipContext.pharmacyCleared ? 'source-actual' : 'source-system'}`}>
+                  {ipContext.pharmacyCleared ? 'PHARMACY BILLING CLOSED' : 'PHARMACY BILLING OPEN'}
+                  {ipContext.dischargeSummaryCode ? ` (${ipContext.dischargeSummaryCode})` : ''}
+                </span>
+                {canDispense && ipContext.dischargeSummaryStatus !== 'FINALIZED' && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${ipContext.pharmacyCleared ? 'light' : 'primary'}`}
+                    onClick={() => toggleClearance(!ipContext.pharmacyCleared)}
+                  >
+                    <ShieldCheck size={14} />
+                    {ipContext.pharmacyCleared ? 'Reopen Pharmacy Billing' : 'Close Pharmacy Billing'}
+                  </button>
                 )}
               </div>
             </div>
@@ -1070,14 +1115,14 @@ export default function PharmacyIpIssueScreen() {
                           <b>{o.drugName}</b>
                           <small>{o.scheduleTimes} {o.instructions ? `· ${o.instructions}` : ''}</small>
                         </td>
-                        <td>{o.dose} · {o.route} · {o.frequency}</td>
+                        <td>{o.dose} · {o.route} · {normalizeFrequencyOption(o.frequency)}</td>
                         <td>{o.orderedByDoctor || '-'}</td>
                         {canDispense && (
                           <td>
                             <button
                               type="button"
                               className="btn outline btn-sm"
-                              onClick={() => quickMatchMarDrug(o.drugName)}
+                              onClick={() => quickMatchMarDrug(o.drugName, calculateRxQuantity(o.frequency, computeInclusiveMarDays(o.startDate, o.endDate)))}
                             >
                               <Plus size={13} /> Match &amp; Add
                             </button>

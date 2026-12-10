@@ -82,7 +82,7 @@ export default function RadiologyReportsScreen() {
           <div className="section-heading-row" style={{ flex: 1 }}>
             <div>
               <h2>Radiology Analytics &amp; Imaging Register</h2>
-              <p>Modality, study, doctor, and TAT performance analytics across OP &amp; IP imaging orders.</p>
+              <p>Investigation, study, doctor, and TAT performance analytics across OP &amp; IP imaging orders.</p>
             </div>
             <div className="actions">
               <button type="button" className="btn outline btn-sm" onClick={() => exportRegisterPdf('print')} disabled={!report}>
@@ -113,9 +113,9 @@ export default function RadiologyReportsScreen() {
             </select>
           </div>
           <div className="field">
-            <label>Modality</label>
+            <label>Investigation</label>
             <select value={modalityType} onChange={e => setModalityType(e.target.value)}>
-              <option value="">All Modalities</option>
+              <option value="">All Investigations</option>
               <option value="XRAY">X-Ray</option>
               <option value="USG">USG</option>
               <option value="CT">CT</option>
@@ -146,7 +146,7 @@ export default function RadiologyReportsScreen() {
           <div className="field">
             <label>Group Analytics By</label>
             <select value={groupBy} onChange={e => setGroupBy(e.target.value)}>
-              <option value="modality">Modality Wise</option>
+              <option value="modality">Investigation Wise</option>
               <option value="study">Study / Procedure Wise</option>
               <option value="doctor">Ordering Doctor Wise</option>
               <option value="status">Status Wise</option>

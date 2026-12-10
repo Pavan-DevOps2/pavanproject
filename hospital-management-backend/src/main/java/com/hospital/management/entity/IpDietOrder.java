@@ -59,6 +59,14 @@ public class IpDietOrder extends LabAuditEntity {
     @Column(length = 1000)
     private String instructions;
 
+    @Column(nullable = false)
+    private boolean nurseAcknowledged = false;
+
+    @Column(length = 80)
+    private String acknowledgedByNurse;
+
+    private LocalDateTime acknowledgedAt;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -100,4 +108,13 @@ public class IpDietOrder extends LabAuditEntity {
 
     public String getInstructions() { return instructions; }
     public void setInstructions(String instructions) { this.instructions = instructions; }
+
+    public boolean isNurseAcknowledged() { return nurseAcknowledged; }
+    public void setNurseAcknowledged(boolean nurseAcknowledged) { this.nurseAcknowledged = nurseAcknowledged; }
+
+    public String getAcknowledgedByNurse() { return acknowledgedByNurse; }
+    public void setAcknowledgedByNurse(String acknowledgedByNurse) { this.acknowledgedByNurse = acknowledgedByNurse; }
+
+    public LocalDateTime getAcknowledgedAt() { return acknowledgedAt; }
+    public void setAcknowledgedAt(LocalDateTime acknowledgedAt) { this.acknowledgedAt = acknowledgedAt; }
 }

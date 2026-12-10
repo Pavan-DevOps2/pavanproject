@@ -46,6 +46,8 @@ public class OpBillItem extends LabAuditEntity {
     private BigDecimal netAmount = BigDecimal.ZERO;
 
     private Long labTestId;
+    private Long labOrderId;
+    private Long radiologyOrderId;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -79,4 +81,10 @@ public class OpBillItem extends LabAuditEntity {
 
     public Long getLabTestId() { return labTestId; }
     public void setLabTestId(Long labTestId) { this.labTestId = labTestId; }
+
+    public Long getLabOrderId() { return labOrderId; }
+    public void setLabOrderId(Long labOrderId) { this.labOrderId = labOrderId; }
+
+    public Long getRadiologyOrderId() { return radiologyOrderId; }
+    public void setRadiologyOrderId(Long radiologyOrderId) { this.radiologyOrderId = radiologyOrderId; }
 }

@@ -43,6 +43,36 @@ public interface RadiologyOrderRepository extends JpaRepository<RadiologyOrder, 
         join fetch o.patient p
         left join fetch o.consultation c
         left join fetch o.ipAdmission a
+        where upper(o.opid) = upper(:opid)
+        order by o.orderDateTime desc, o.id desc
+        """)
+    List<RadiologyOrder> findByOpidWithDetails(@Param("opid") String opid);
+
+    @Query("""
+        select o from RadiologyOrder o
+        join fetch o.patient p
+        where upper(o.encounterType) = upper(:encounterType)
+          and upper(o.billingStatus) = 'UNBILLED'
+          and upper(o.status) <> 'CANCELLED'
+          and (
+            (:opid is not null and trim(:opid) <> '' and upper(o.opid) = upper(:opid))
+            or (:ipid is not null and trim(:ipid) <> '' and upper(o.ipid) = upper(:ipid))
+            or (:patientId is not null and p.id = :patientId)
+          )
+        order by o.orderDateTime desc, o.id desc
+        """)
+    List<RadiologyOrder> findUnbilledOrders(
+        @Param("encounterType") String encounterType,
+        @Param("opid") String opid,
+        @Param("ipid") String ipid,
+        @Param("patientId") Long patientId
+    );
+
+    @Query("""
+        select o from RadiologyOrder o
+        join fetch o.patient p
+        left join fetch o.consultation c
+        left join fetch o.ipAdmission a
         where o.id = :id
         """)
     Optional<RadiologyOrder> findDetailedById(@Param("id") Long id);

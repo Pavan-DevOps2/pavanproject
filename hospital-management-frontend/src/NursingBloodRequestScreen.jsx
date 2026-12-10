@@ -47,7 +47,8 @@ const EMPTY_REQUEST = {
 export default function NursingBloodRequestScreen({
   canEdit = false,
   wardName = '',
-  preselectedIpid = ''
+  preselectedIpid = '',
+  embedded = false
 }) {
   const [requests, setRequests] = useState([]);
   const [ipPatients, setIpPatients] = useState([]);
@@ -55,7 +56,9 @@ export default function NursingBloodRequestScreen({
   const [notice, setNotice] = useState({ type: '', text: '' });
   const [reqForm, setReqForm] = useState(EMPTY_REQUEST);
   const [savingReq, setSavingReq] = useState(false);
-  const requestsPag = usePagination(requests, 10);
+  const visibleRequests =
+    embedded && preselectedIpid ? requests.filter(r => r.ipid === preselectedIpid) : requests;
+  const requestsPag = usePagination(visibleRequests, 10);
 
   const loadAll = async () => {
     setLoading(true);
@@ -144,10 +147,22 @@ export default function NursingBloodRequestScreen({
         type: 'success',
         text: `Blood Request ${res.data.requestCode} created for ${res.data.patientName}.`
       });
-      setReqForm({
+      setReqForm(prev => ({
         ...EMPTY_REQUEST,
-        requiredDateTime: getCurrentDateTimeLocal()
-      });
+        requiredDateTime: getCurrentDateTimeLocal(),
+        ...(preselectedIpid
+          ? {
+              ipid: prev.ipid,
+              pmrn: prev.pmrn,
+              patientName: prev.patientName,
+              age: prev.age,
+              gender: prev.gender,
+              wardOrDepartment: prev.wardOrDepartment,
+              bedNumber: prev.bedNumber,
+              consultantDoctor: prev.consultantDoctor
+            }
+          : {})
+      }));
       await loadAll();
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to create blood request.') });
@@ -175,14 +190,16 @@ export default function NursingBloodRequestScreen({
           </div>
 
           <form onSubmit={handleCreateRequest} className="form-grid">
-            <div className="field" style={{ gridColumn: 'span 2' }}>
-              <label>Search Admitted IP Patient *</label>
-              <IpPatientPicker
-                patients={ipPatients}
-                selectedIpid={reqForm.ipid}
-                onSelect={handleIpSelect}
-              />
-            </div>
+            {!embedded && (
+              <div className="field" style={{ gridColumn: 'span 2' }}>
+                <label>Search Admitted IP Patient *</label>
+                <IpPatientPicker
+                  patients={ipPatients}
+                  selectedIpid={reqForm.ipid}
+                  onSelect={handleIpSelect}
+                />
+              </div>
+            )}
 
             <div className="field">
               <label>Patient Name *</label>
@@ -326,7 +343,7 @@ export default function NursingBloodRequestScreen({
 
       <div className="card search-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h2 style={{ margin: 0 }}>Submitted Blood Requests ({requests.length})</h2>
+          <h2 style={{ margin: 0 }}>Submitted Blood Requests ({visibleRequests.length})</h2>
           <button type="button" className="btn outline btn-sm" onClick={loadAll} disabled={loading}>
             <RefreshCw size={14} /> Refresh
           </button>
@@ -345,7 +362,7 @@ export default function NursingBloodRequestScreen({
               </tr>
             </thead>
             <tbody>
-              {requests.length === 0 ? (
+              {visibleRequests.length === 0 ? (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', color: '#64748b' }}>
                     No blood requests found.

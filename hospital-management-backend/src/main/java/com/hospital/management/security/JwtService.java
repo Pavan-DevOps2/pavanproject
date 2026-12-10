@@ -28,7 +28,7 @@ public class JwtService {
     private final ObjectMapper objectMapper;
 
     public JwtService(
-        @Value("${app.jwt.secret}") String secret,
+        @Value("${app.jwt.secret:CarePointHmsSuperSecretJwtSigningKey2026ProductionReadyMinimum64Bytes!}") String secret,
         @Value("${app.jwt.expiration-ms:43200000}") long expirationMs,
         ObjectMapper objectMapper
     ) {

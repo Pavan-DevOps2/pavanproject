@@ -14,5 +14,21 @@ public record NursingTaskRequest(
     String priority,
     String frequency,
     LocalDateTime dueAt,
-    String assignedNurse
-) {}
+    String assignedNurse,
+    Long sourceRoundId,
+    String orderedByDoctor
+) {
+    public NursingTaskRequest(
+        String ipid,
+        Long carePlanId,
+        String taskCategory,
+        String title,
+        String instructions,
+        String priority,
+        String frequency,
+        LocalDateTime dueAt,
+        String assignedNurse
+    ) {
+        this(ipid, carePlanId, taskCategory, title, instructions, priority, frequency, dueAt, assignedNurse, null, null);
+    }
+}

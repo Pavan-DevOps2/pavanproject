@@ -444,7 +444,7 @@ export default function RadiologyWorkbenchScreen({ encounterType = 'OP', initial
           <div className="section-icon"><Search size={18} /></div>
           <div>
             <h2>{isIp ? 'IP Radiology Worklist' : 'OP Radiology Worklist'} ({ordersPage.totalElements})</h2>
-            <p>Filter orders by modality, workflow stage, STAT priority, or date range.</p>
+            <p>Filter orders by investigation, workflow stage, STAT priority, or date range.</p>
           </div>
         </div>
 
@@ -458,9 +458,9 @@ export default function RadiologyWorkbenchScreen({ encounterType = 'OP', initial
             <DateInput value={toDate} onChange={setToDate} />
           </div>
           <div className="field">
-            <label>Modality</label>
+            <label>Investigation</label>
             <select value={modalityFilter} onChange={e => setModalityFilter(e.target.value)}>
-              <option value="">All Modalities</option>
+              <option value="">All Investigations</option>
               <option value="XRAY">X-Ray</option>
               <option value="USG">USG</option>
               <option value="CT">CT</option>
@@ -585,7 +585,7 @@ export default function RadiologyWorkbenchScreen({ encounterType = 'OP', initial
               <thead>
                 <tr>
                   <th>Study</th>
-                  <th>Modality / Room</th>
+                  <th>Investigation / Room</th>
                   <th>Safety / Contrast</th>
                   <th>Status</th>
                   <th>Actions</th>
@@ -649,7 +649,7 @@ export default function RadiologyWorkbenchScreen({ encounterType = 'OP', initial
                   <input type="datetime-local" value={schedForm.scheduledAt} onChange={e => setSchedForm(f => ({ ...f, scheduledAt: e.target.value }))} />
                 </div>
                 <div className="field">
-                  <label>Modality Room</label>
+                  <label>Investigation Room</label>
                   <input value={schedForm.modalityRoom} onChange={e => setSchedForm(f => ({ ...f, modalityRoom: e.target.value }))} />
                 </div>
                 <div className="field">

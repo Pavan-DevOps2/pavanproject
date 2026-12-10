@@ -3,6 +3,7 @@ package com.hospital.management.dto;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpAdvance;
 import com.hospital.management.entity.IpCharge;
+import com.hospital.management.entity.IpDischargeSummary;
 import com.hospital.management.entity.IpFinalBill;
 import com.hospital.management.entity.Patient;
 import java.math.BigDecimal;
@@ -40,8 +41,47 @@ public record IpBillingLedgerResponse(
     BigDecimal estimatedRefundable,
     List<IpChargeDto> charges,
     List<IpAdvanceDto> advances,
-    List<IpFinalBillDto> finalBills
+    List<IpFinalBillDto> finalBills,
+    boolean billingCleared,
+    String dischargeSummaryCode,
+    String dischargeSummaryStatus
 ) {
+    public IpBillingLedgerResponse(
+        Long ipAdmissionId,
+        String ipid,
+        String pmrn,
+        String opid,
+        String patientName,
+        Integer age,
+        String ageUnit,
+        String gender,
+        String mobileNumber,
+        String status,
+        String wardName,
+        String bedNumber,
+        String bedType,
+        String specialization,
+        String doctor,
+        LocalDateTime admitDateTime,
+        BigDecimal unbilledGross,
+        BigDecimal billedGross,
+        BigDecimal totalGrossCharges,
+        BigDecimal totalAdvancesReceived,
+        BigDecimal totalRefunded,
+        BigDecimal netAdvances,
+        BigDecimal estimatedNetDue,
+        BigDecimal estimatedRefundable,
+        List<IpChargeDto> charges,
+        List<IpAdvanceDto> advances,
+        List<IpFinalBillDto> finalBills
+    ) {
+        this(
+            ipAdmissionId, ipid, pmrn, opid, patientName, age, ageUnit, gender, mobileNumber, status,
+            wardName, bedNumber, bedType, specialization, doctor, admitDateTime, unbilledGross, billedGross,
+            totalGrossCharges, totalAdvancesReceived, totalRefunded, netAdvances, estimatedNetDue,
+            estimatedRefundable, charges, advances, finalBills, false, null, null
+        );
+    }
     public record IpChargeDto(
         Long id,
         LocalDateTime chargeDate,
@@ -158,6 +198,16 @@ public record IpBillingLedgerResponse(
         List<IpAdvance> advances,
         List<IpFinalBill> bills
     ) {
+        return build(adm, charges, advances, bills, null);
+    }
+
+    public static IpBillingLedgerResponse build(
+        IpAdmission adm,
+        List<IpCharge> charges,
+        List<IpAdvance> advances,
+        List<IpFinalBill> bills,
+        IpDischargeSummary summary
+    ) {
         Patient p = adm.getPatient();
         BigDecimal unbilledGross = charges.stream()
             .filter(c -> !c.isCancelled() && c.getFinalBillId() == null)
@@ -210,7 +260,10 @@ public record IpBillingLedgerResponse(
             estRefund,
             charges.stream().map(IpChargeDto::from).toList(),
             advances.stream().map(IpAdvanceDto::from).toList(),
-            bills.stream().map(IpFinalBillDto::from).toList()
+            bills.stream().map(IpFinalBillDto::from).toList(),
+            summary != null && summary.isBillingCleared(),
+            summary != null ? summary.getSummaryCode() : null,
+            summary != null ? summary.getStatus() : null
         );
     }
 }

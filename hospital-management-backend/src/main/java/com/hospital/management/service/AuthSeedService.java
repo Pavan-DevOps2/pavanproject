@@ -60,6 +60,9 @@ public class AuthSeedService {
             new PermSeed("IP_ROUNDS", "IP", "IP Daily Rounds & Progress Notes", "Record and view inpatient daily doctor round notes"),
             new PermSeed("IP_DIET_SERVICES", "IP", "IP Diet & Ward Services", "Manage inpatient diet orders, meal sheets, and clinical service requisitions"),
             new PermSeed("IP_REPORTS", "REPORTS", "IP Admission Reports", "View and export IP admission/ward reports"),
+            new PermSeed("DOCTOR_WORKBENCH", "DOCTOR", "Doctor Workbench", "Access Doctor Dashboard, unified IP Patient Chart, and clinical orders"),
+            new PermSeed("OP_CONSULTATION", "DOCTOR", "OP Clinical Consultation (EMR)", "Document OP clinical consultation notes, vitals, diagnosis, and prescriptions"),
+            new PermSeed("DOCTOR_ORDERS", "DOCTOR", "Doctor CPOE Orders", "Prescribe IP medications, diet orders, lab tests, radiology scans, and ward services"),
             new PermSeed("NURSING_VIEW", "NURSING", "Nursing Station View", "View Nurse Dashboard, admitted ward census, vitals, MAR, and handovers"),
             new PermSeed("NURSING_CARE", "NURSING", "Nursing Care Plans, Tasks & Vitals", "Manage care plans, nursing tasks, vitals/I&O charts, and shift handovers"),
             new PermSeed("NURSING_MAR", "NURSING", "Medication Administration (MAR)", "Manage medication orders and record scheduled/PRN doses"),
@@ -153,8 +156,14 @@ public class AuthSeedService {
             new RoleSeed(
                 "DOCTOR",
                 "Consultant Doctor",
-                "View clinical registrations, admissions, daily rounds, discharge summaries, lab reports, blood requests, and analytics",
-                Set.of("OP_VIEW", "OP_REPORTS", "IP_VIEW", "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES", "NURSING_VIEW", "IP_REPORTS", "LAB_REPORTS", "BILLING_REPORTS", "BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS")
+                "Doctor Workbench, OP clinical consultations, IP daily rounds, CPOE orders, discharge summaries, lab/radiology reports, and blood requests",
+                Set.of(
+                    "DOCTOR_WORKBENCH", "OP_CONSULTATION", "DOCTOR_ORDERS",
+                    "OP_VIEW", "OP_REPORTS", "IP_VIEW", "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES",
+                    "NURSING_VIEW", "IP_REPORTS", "LAB_REPORTS", "BILLING_REPORTS",
+                    "BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS",
+                    "RAD_VIEW", "RAD_REPORTS"
+                )
             ),
             new RoleSeed(
                 "NURSE",
@@ -209,6 +218,7 @@ public class AuthSeedService {
         }
 
         syncRolePermissions(map.get("ADMIN"), perms, List.of(
+            "DOCTOR_WORKBENCH", "OP_CONSULTATION", "DOCTOR_ORDERS",
             "IP_DISCHARGE_SUMMARY", "IP_ROUNDS", "IP_DIET_SERVICES",
             "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
             "PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS",
@@ -216,7 +226,10 @@ public class AuthSeedService {
             "RAD_VIEW", "RAD_WORKBENCH", "RAD_VERIFY", "RAD_MASTERS", "RAD_REPORTS"
         ));
         syncRolePermissions(map.get("PATHOLOGIST"), perms, List.of("BB_VIEW", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_REPORTS"));
-        syncRolePermissions(map.get("DOCTOR"), perms, List.of("BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS", "RAD_VIEW", "RAD_REPORTS"));
+        syncRolePermissions(map.get("DOCTOR"), perms, List.of(
+            "DOCTOR_WORKBENCH", "OP_CONSULTATION", "DOCTOR_ORDERS",
+            "BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS", "RAD_VIEW", "RAD_REPORTS"
+        ));
         syncRolePermissions(map.get("NURSE"), perms, List.of("BB_VIEW", "BB_TRANSFUSION_NURSE", "BB_CROSSMATCH_ISSUE", "RAD_VIEW"));
         return map;
     }

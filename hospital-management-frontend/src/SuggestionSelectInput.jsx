@@ -37,7 +37,8 @@ export default function SuggestionSelectInput({
   loadingText = 'Searching...',
   clearOnSelect = true,
   filterQuery,
-  onUserChange
+  onUserChange,
+  disabled = false
 }) {
   const fallbackMaxHeight = getSuggestionListFallbackMaxHeight(visibleCount);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -91,14 +92,17 @@ export default function SuggestionSelectInput({
       <input
         type="text"
         role="combobox"
-        aria-expanded={showSuggestions && hasMinQuery}
+        aria-expanded={!disabled && showSuggestions && hasMinQuery}
         aria-autocomplete="list"
+        disabled={disabled}
         value={value}
         onFocus={() => {
+          if (disabled) return;
           setActiveIndex(0);
           setShowSuggestions(true);
         }}
         onClick={() => {
+          if (disabled) return;
           if (!showSuggestions) {
             setActiveIndex(0);
             setShowSuggestions(true);
@@ -137,7 +141,7 @@ export default function SuggestionSelectInput({
         }}
         placeholder={placeholder}
       />
-      {showSuggestions && hasMinQuery && (
+      {!disabled && showSuggestions && hasMinQuery && (
         <div
           className="suggestions-list"
           ref={listRef}
