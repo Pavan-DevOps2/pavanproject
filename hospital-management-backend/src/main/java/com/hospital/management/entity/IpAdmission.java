@@ -105,6 +105,32 @@ public class IpAdmission {
     @Column(length = 16)
     private String dataSource;
 
+    private Long modelCaseSheetId;
+
+    @Column(length = 500)
+    private String provisionalDiagnosis;
+
+    @Column(length = 500)
+    private String drugAllergies;
+
+    @Column(length = 500)
+    private String foodAllergies;
+
+    @Column(length = 20)
+    private String fallRiskLevel = "LOW";
+
+    @Column(length = 24)
+    private String isolationPrecautions = "NONE";
+
+    @Column(length = 20)
+    private String codeStatus = "FULL";
+
+    private Integer plannedStayDays;
+
+    private LocalDateTime expectedDischargeAt;
+
+    private Integer lastCaseDayApplied;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
@@ -238,6 +264,21 @@ public class IpAdmission {
     public String getState() { return state; }
     public void setState(String state) { this.state = state; }
 
+    public String getDrugAllergies() { return drugAllergies; }
+    public void setDrugAllergies(String drugAllergies) { this.drugAllergies = drugAllergies; }
+
+    public String getFoodAllergies() { return foodAllergies; }
+    public void setFoodAllergies(String foodAllergies) { this.foodAllergies = foodAllergies; }
+
+    public String getFallRiskLevel() { return fallRiskLevel; }
+    public void setFallRiskLevel(String fallRiskLevel) { this.fallRiskLevel = fallRiskLevel; }
+
+    public String getIsolationPrecautions() { return isolationPrecautions; }
+    public void setIsolationPrecautions(String isolationPrecautions) { this.isolationPrecautions = isolationPrecautions; }
+
+    public String getCodeStatus() { return codeStatus; }
+    public void setCodeStatus(String codeStatus) { this.codeStatus = codeStatus; }
+
     public String getCountry() { return country; }
     public void setCountry(String country) { this.country = country; }
 
@@ -246,6 +287,21 @@ public class IpAdmission {
 
     public String getDataSource() { return dataSource; }
     public void setDataSource(String dataSource) { this.dataSource = dataSource; }
+
+    public Long getModelCaseSheetId() { return modelCaseSheetId; }
+    public void setModelCaseSheetId(Long modelCaseSheetId) { this.modelCaseSheetId = modelCaseSheetId; }
+
+    public String getProvisionalDiagnosis() { return provisionalDiagnosis; }
+    public void setProvisionalDiagnosis(String provisionalDiagnosis) { this.provisionalDiagnosis = provisionalDiagnosis; }
+
+    public Integer getPlannedStayDays() { return plannedStayDays; }
+    public void setPlannedStayDays(Integer plannedStayDays) { this.plannedStayDays = plannedStayDays; }
+
+    public LocalDateTime getExpectedDischargeAt() { return expectedDischargeAt; }
+    public void setExpectedDischargeAt(LocalDateTime expectedDischargeAt) { this.expectedDischargeAt = expectedDischargeAt; }
+
+    public Integer getLastCaseDayApplied() { return lastCaseDayApplied; }
+    public void setLastCaseDayApplied(Integer lastCaseDayApplied) { this.lastCaseDayApplied = lastCaseDayApplied; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

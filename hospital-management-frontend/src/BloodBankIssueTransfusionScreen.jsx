@@ -10,6 +10,7 @@ import {
   getBloodBankReturns
 } from './api';
 import { extractErrorMessage } from './opUtils';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { applyPageFooters, getPrintConfig } from './pdfReportUtils';
 
 function printIssueTagPdf(issue) {
@@ -68,6 +69,8 @@ export default function BloodBankIssueTransfusionScreen({
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState({ type: '', text: '' });
+  const issuesPag = usePagination(issues, 10);
+  const returnsPag = usePagination(returnsList, 10);
 
   const [issueForm, setIssueForm] = useState({
     crossmatchId: '',
@@ -427,7 +430,7 @@ export default function BloodBankIssueTransfusionScreen({
                   </td>
                 </tr>
               ) : (
-                issues.map(i => (
+                issuesPag.pagedItems.map(i => (
                   <tr key={i.id}>
                     <td>
                       <strong>{i.issueCode}</strong>
@@ -472,6 +475,7 @@ export default function BloodBankIssueTransfusionScreen({
             </tbody>
           </table>
         </div>
+        <PaginationBar {...issuesPag.paginationProps} />
       </div>
 
       <div className="card search-card">
@@ -496,7 +500,7 @@ export default function BloodBankIssueTransfusionScreen({
                   </td>
                 </tr>
               ) : (
-                returnsList.map(rt => (
+                returnsPag.pagedItems.map(rt => (
                   <tr key={rt.id}>
                     <td><strong>{rt.returnCode}</strong></td>
                     <td>{rt.issueCode} · {rt.componentBagNumber}</td>
@@ -512,6 +516,7 @@ export default function BloodBankIssueTransfusionScreen({
             </tbody>
           </table>
         </div>
+        <PaginationBar {...returnsPag.paginationProps} />
       </div>
     </div>
   );

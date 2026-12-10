@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart3, BedDouble, LayoutDashboard, Scan, Settings, UserCheck } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { usePersistedTab } from './usePersistedTab';
 import RadiologyDashboardScreen from './RadiologyDashboardScreen';
 import RadiologyMastersScreen from './RadiologyMastersScreen';
 import RadiologyReportsScreen from './RadiologyReportsScreen';
@@ -22,7 +23,11 @@ export default function RadiologyModule() {
     return '';
   };
 
-  const [tab, setTab] = useState(firstAllowed);
+  const [tab, setTab] = usePersistedTab(
+    'hms_radiology_tab',
+    firstAllowed,
+    ['dashboard', 'op', 'ip', 'reports', 'masters']
+  );
   const [jumpOrderId, setJumpOrderId] = useState(null);
 
   useEffect(() => {

@@ -21,6 +21,17 @@ public interface BbBloodIssueRepository extends JpaRepository<BbBloodIssue, Long
         left join fetch r.ipAdmission a
         join fetch i.componentUnit u
         left join fetch i.crossmatch xm
+        where upper(r.ipid) = upper(:ipid)
+        order by i.issueDateTime asc, i.id asc
+        """)
+    List<BbBloodIssue> findByIpidOrderByIssueDateTimeAsc(@Param("ipid") String ipid);
+
+    @Query("""
+        select i from BbBloodIssue i
+        join fetch i.bloodRequest r
+        left join fetch r.ipAdmission a
+        join fetch i.componentUnit u
+        left join fetch i.crossmatch xm
         where i.id = :id
         """)
     Optional<BbBloodIssue> findDetailedById(@Param("id") Long id);

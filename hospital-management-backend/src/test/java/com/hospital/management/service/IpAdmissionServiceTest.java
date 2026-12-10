@@ -272,4 +272,16 @@ class IpAdmissionServiceTest {
         assertEquals("MED-WARD-1", status.wards().get(0).wardName());
         assertEquals("General Medicine", status.wards().get(0).specialization());
     }
+
+    @Test
+    void generatesIpidInShortDateThreeDigitSerialFormat() {
+        LocalDate date = LocalDate.of(2026, 12, 5);
+        when(admissionRepository.findMaxIpidByPrefix("IP-261205"))
+            .thenReturn(Optional.empty())
+            .thenReturn(Optional.of("IP-261205001"));
+        when(admissionRepository.existsByIpid(any())).thenReturn(false);
+
+        assertEquals("IP-261205001", service.generateNextIpid(date));
+        assertEquals("IP-261205002", service.generateNextIpid(date));
+    }
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BedDouble,
   CheckCircle2,
@@ -15,6 +15,7 @@ import {
   admitIpPatient,
   cancelIpAdmission,
   dischargeIpPatient,
+  getAdmissionAdvisedOp,
   getIpBedStatus,
   getOpDepartments,
   getOpDoctorSchedules,
@@ -22,6 +23,7 @@ import {
   searchIpAdmissions
 } from './api';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { exportIpAdmissionSlipPdf } from './pdfReportUtils';
 import {
   buildDoctorsMap,
@@ -80,17 +82,22 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
   const [form, setForm] = useState(blankAdmission);
   const [opQuery, setOpQuery] = useState('');
   const [opMatches, setOpMatches] = useState([]);
+  const [advisedQueue, setAdvisedQueue] = useState([]);
   const [bedData, setBedData] = useState({ wards: [], beds: [] });
   const [opDepartments, setOpDepartments] = useState([]);
   const [doctorSchedules, setDoctorSchedules] = useState([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [noticeType, setNoticeType] = useState('');
   const [admittedRecord, setAdmittedRecord] = useState(null);
+  const admitFormRef = useRef(null);
 
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [ipSearchQuery, setIpSearchQuery] = useState('');
   const [ipResults, setIpResults] = useState([]);
   const [now, setNow] = useState(() => new Date());
+  const opMatchesPag = usePagination(opMatches, 10);
+  const ipResultsPag = usePagination(ipResults, 10);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
@@ -107,6 +114,9 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
     getOpDoctorSchedules()
       .then(({ data }) => setDoctorSchedules(data || []))
       .catch(() => {});
+    getAdmissionAdvisedOp()
+      .then(({ data }) => setAdvisedQueue(data || []))
+      .catch(() => setAdvisedQueue([]));
   };
 
   useEffect(() => {
@@ -189,6 +199,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
       return;
     }
     setNotice('');
+    setNoticeType('');
     try {
       const { data } = await lookupOpForIp(trimmed);
       if (data.length === 0) {
@@ -207,6 +218,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
 
   const applyOpRecord = op => {
     setAdmittedRecord(null);
+    setNoticeType('');
     const nextSpec = op.specialization || 'General Medicine';
     setForm(prev => {
       const currentWardValid =
@@ -306,11 +318,13 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
     setOpQuery('');
     setOpMatches([]);
     setAdmittedRecord(null);
+    setNoticeType('');
     setNotice('Form cleared.');
   };
 
-  const handleAdmit = async e => {
-    e.preventDefault();
+  const handleAdmit = async (e, andPrint = false) => {
+    if (e) e.preventDefault();
+    setNoticeType('');
     if (!form.opid || !form.pmrn) {
       setNotice('Please fetch and select an Outpatient (OPID / UHID) first.');
       return;
@@ -350,6 +364,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
 
     setBusy(true);
     setNotice('');
+    setNoticeType('');
     try {
       const payload = {
         opid: form.opid,
@@ -386,15 +401,49 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
         mlcNumber: form.mlc ? cleanMlcNumber : null
       };
       const { data } = await admitIpPatient(payload);
-      setAdmittedRecord(data);
-      setNotice(`Patient admitted successfully. IPID: ${data.ipid} · Ward: ${data.wardName} · Bed: ${data.bedNumber}`);
+      const savedMsg = `Patient admitted successfully. IPID: ${data.ipid} · Ward: ${data.wardName} · Bed: ${data.bedNumber}`;
+      if (andPrint) {
+        setForm({ ...blankAdmission });
+        setOpQuery('');
+        setOpMatches([]);
+        setAdmittedRecord(null);
+        setNoticeType('success');
+        setNotice(savedMsg);
+        exportIpAdmissionSlipPdf({
+          admission: data,
+          action: 'print',
+          onPopupBlocked: msg => {
+            setNoticeType('');
+            setNotice(msg);
+          }
+        });
+        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      } else {
+        setAdmittedRecord(data);
+        setNoticeType('success');
+        setNotice(savedMsg);
+      }
       loadBeds();
       if (onAdmitted) onAdmitted(data);
     } catch (err) {
+      setNoticeType('');
       setNotice(extractErrorMessage(err, 'Unable to admit patient.'));
     } finally {
       setBusy(false);
     }
+  };
+
+  const triggerAdmitAndPrint = () => {
+    if (busy) return;
+    if (!form.opid || !form.pmrn) {
+      setNoticeType('');
+      setNotice('Please fetch and select an Outpatient (OPID / UHID) first.');
+      return;
+    }
+    if (admitFormRef.current && !admitFormRef.current.reportValidity()) return;
+    handleAdmit(null, true);
   };
 
   const runIpSearch = async e => {
@@ -486,7 +535,6 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
             onSelect={op => {
               applyOpRecord(op);
               setOpMatches([]);
-              setNotice('');
             }}
             placeholder="Enter min 3 characters (OPID, UHID, Outpatient Name, or Mobile)..."
             emptyText="No matching OP patients found."
@@ -495,6 +543,36 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
             <Search size={16} /> Fetch OP Patient
           </button>
         </form>
+
+        {advisedQueue.length > 0 && (
+          <div style={{ marginTop: 12, marginBottom: 14, padding: 10, borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca' }}>
+            <strong style={{ fontSize: 12.5, color: '#991b1b' }}>
+              Doctor Advised for IP Admission ({advisedQueue.length})
+            </strong>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+              {advisedQueue.slice(0, 8).map(item => (
+                <button
+                  key={item.opid}
+                  type="button"
+                  className="btn outline btn-sm"
+                  onClick={async () => {
+                    const { data } = await lookupOpForIp(item.opid);
+                    if (data && data.length > 0) {
+                      applyOpRecord(data[0]);
+                      setForm(f => ({
+                        ...f,
+                        provisionalDiagnosis: item.provisionalDiagnosis || f.provisionalDiagnosis,
+                        remarks: item.admissionAdviceNotes || f.remarks
+                      }));
+                    }
+                  }}
+                >
+                  {item.patientName} ({item.opid}) — {item.provisionalDiagnosis || item.doctor}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {opMatches.length > 0 && (
           <div className="table-wrap" style={{ marginBottom: 18 }}>
@@ -509,7 +587,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
                 </tr>
               </thead>
               <tbody>
-                {opMatches.map(op => (
+                {opMatchesPag.pagedItems.map(op => (
                   <tr key={op.opid}>
                     <td>
                       <b>{op.opid}</b>
@@ -539,16 +617,28 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
                 ))}
               </tbody>
             </table>
+            <PaginationBar {...opMatchesPag.paginationProps} />
           </div>
         )}
 
         {notice && (
-          <div className={`notice ${admittedRecord?.status === 'ADMITTED' ? 'success' : ''}`}>
-            {notice}
+          <div className={`notice ${noticeType === 'success' || admittedRecord?.status === 'ADMITTED' ? 'success' : ''}`}>
+            <span>{notice}</span>
+            <button
+              type="button"
+              className="notice-close"
+              onClick={() => {
+                setNotice('');
+                setNoticeType('');
+              }}
+              aria-label="Dismiss message"
+            >
+              ×
+            </button>
           </div>
         )}
 
-        <form onSubmit={handleAdmit}>
+        <form ref={admitFormRef} onSubmit={e => handleAdmit(e, false)}>
           <div className="id-row" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
             <div>
               <small>OPID</small>
@@ -872,8 +962,16 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
                 </button>
               </>
             )}
-            <button type="submit" className="btn primary" disabled={busy}>
+            <button type="submit" className="btn outline" disabled={busy}>
               <Save size={16} /> {busy ? 'Admitting...' : 'Admit'}
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy}
+              onClick={triggerAdmitAndPrint}
+            >
+              <Printer size={16} /> {busy ? 'Admitting...' : 'Save & Print'}
             </button>
           </div>
         </form>
@@ -914,6 +1012,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
           </form>
 
           {ipResults.length > 0 ? (
+            <>
             <div className="table-wrap">
               <table>
                 <thead>
@@ -927,7 +1026,7 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
                   </tr>
                 </thead>
                 <tbody>
-                  {ipResults.map(r => (
+                  {ipResultsPag.pagedItems.map(r => (
                     <tr key={r.id}>
                       <td>
                         <b>{r.ipid}</b>
@@ -997,6 +1096,8 @@ export default function IpAdmissionScreen({ preselectedBed = null, onAdmitted })
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...ipResultsPag.paginationProps} />
+            </>
           ) : (
             <div className="empty">No IP admissions found.</div>
           )}

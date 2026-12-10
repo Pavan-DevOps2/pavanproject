@@ -4,7 +4,9 @@ import {
   ClipboardEdit,
   FileText,
   FlaskConical,
+  PhoneCall,
   Printer,
+  RotateCcw,
   Search,
   ShieldCheck,
   Trash2
@@ -14,6 +16,8 @@ import {
   enterLabResults,
   getLabOrderById,
   getLabOrders,
+  recordLabCriticalNotify,
+  rejectLabSample,
   verifyLabTest
 } from './api';
 import { useAuth } from './AuthContext';
@@ -86,7 +90,7 @@ function parseSensitivity(jsonStr) {
   }
 }
 
-export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
+export default function LabEncounterWorkbench({ encounterType = 'OP', initialOrderId = null }) {
   const { user, hasPermission } = useAuth();
   const canVerify = hasPermission('LAB_VERIFY');
   const isIp = encounterType === 'IP';
@@ -128,6 +132,14 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
   const [notice, setNotice] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
 
+  // Sample rejection / redraw state
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  // Critical value call-back notification state
+  const [critNotifiedTo, setCritNotifiedTo] = useState('');
+  const [critNote, setCritNote] = useState('');
+
   const loadQueue = async (
     nextPage = page,
     nextSize = pageSize,
@@ -159,15 +171,14 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
   };
 
   useEffect(() => {
-    setActiveOrder(null);
-    setActiveOrderTest(null);
-    setSearch('');
-    setStatusFilter('');
-    setPriorityFilter('');
-    setBillingStatusFilter('BILLED');
     setPage(1);
     loadQueue(1, pageSize, '', '', '', 'BILLED');
   }, [encounterType]);
+
+  useEffect(() => {
+    if (!initialOrderId) return;
+    openOrderWorkspace(initialOrderId);
+  }, [initialOrderId]);
 
   useEffect(() => {
     loadQueue();
@@ -225,6 +236,60 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
     setCultureColonyCount(ot.cultureColonyCount || '');
     setAntibiotics(parseSensitivity(ot.sensitivityJson));
     setPathologistNote(ot.pathologistNote || '');
+    setCritNotifiedTo(ot.criticalNotifiedTo || activeOrder?.orderingDoctor || '');
+    setCritNote(ot.criticalNotificationNote || '');
+  };
+
+  const handleConfirmRejectSample = async e => {
+    e.preventDefault();
+    if (!rejectTarget || !rejectReason.trim()) {
+      setIsSuccess(false);
+      setNotice('Enter a sample rejection reason.');
+      return;
+    }
+    setBusy(true);
+    setNotice('');
+    try {
+      const { data } = await rejectLabSample(rejectTarget.id, {
+        reason: rejectReason.trim(),
+        rejectedBy: enteredBy
+      });
+      setRejectTarget(null);
+      setRejectReason('');
+      setIsSuccess(true);
+      setNotice(`Sample rejected for ${rejectTarget.testName}. Re-queued for phlebotomy redraw.`);
+      syncOrderUpdate(data);
+    } catch (err) {
+      setIsSuccess(false);
+      setNotice(extractErrorMessage(err, 'Failed to reject sample.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLogCriticalNotify = async () => {
+    if (!activeOrderTest || !critNotifiedTo.trim()) {
+      setIsSuccess(false);
+      setNotice('Enter the clinician or ward nurse notified for the critical result.');
+      return;
+    }
+    setBusy(true);
+    setNotice('');
+    try {
+      const { data } = await recordLabCriticalNotify(activeOrderTest.id, {
+        notifiedTo: critNotifiedTo.trim(),
+        note: critNote.trim() || null,
+        notifiedBy: actorName || enteredBy
+      });
+      setIsSuccess(true);
+      setNotice(`Critical call-back logged for ${activeOrderTest.testName}.`);
+      syncOrderUpdate(data);
+    } catch (err) {
+      setIsSuccess(false);
+      setNotice(extractErrorMessage(err, 'Failed to log critical call-back notification.'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const syncOrderUpdate = updatedOrder => {
@@ -429,6 +494,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
             placeholder={`Search by Order No, Bill Ref, ${isIp ? 'IPID' : 'OPID'}, UHID, or patient name...`}
           />
           <select
+            className="lab-filter-select"
             value={statusFilter}
             onChange={e => {
               const next = e.target.value;
@@ -436,7 +502,6 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
               setPage(1);
               loadQueue(1, pageSize, search, next, priorityFilter);
             }}
-            style={{ maxWidth: 170 }}
           >
             <option value="">All Status</option>
             <option value="ORDERED">ORDERED (Sample Pending)</option>
@@ -445,6 +510,7 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
             <option value="VERIFIED">VERIFIED</option>
           </select>
           <select
+            className="lab-filter-select"
             value={priorityFilter}
             onChange={e => {
               const next = e.target.value;
@@ -452,13 +518,13 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
               setPage(1);
               loadQueue(1, pageSize, search, statusFilter, next);
             }}
-            style={{ maxWidth: 140 }}
           >
             <option value="">All Priority</option>
             <option value="STAT">STAT</option>
             <option value="ROUTINE">ROUTINE</option>
           </select>
           <select
+            className="lab-filter-select"
             value={billingStatusFilter}
             onChange={e => {
               const next = e.target.value;
@@ -466,7 +532,6 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
               setPage(1);
               loadQueue(1, pageSize, search, statusFilter, priorityFilter, next);
             }}
-            style={{ maxWidth: 165 }}
           >
             <option value="BILLED">Billed Queue</option>
             <option value="FREE">Bulk Free (Auto)</option>
@@ -611,6 +676,17 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
                         {ot.status}
                       </span>
                       {ot.verifiedBy && <small>By {ot.verifiedBy}</small>}
+                      {(ot.sampleRejected || (ot.redrawCount || 0) > 0) && (
+                        <small style={{ color: '#b45309', fontWeight: 600 }}>
+                          {ot.sampleRejected ? 'Awaiting Redraw' : 'Recollected'} (#{ot.redrawCount || 1})
+                          {ot.sampleRejectionReason ? ` · ${ot.sampleRejectionReason}` : ''}
+                        </small>
+                      )}
+                      {ot.hasCriticalValue && (
+                        <small style={{ color: ot.criticalNotifiedTo ? '#0c8563' : '#b91c1c', fontWeight: 600 }}>
+                          {ot.criticalNotifiedTo ? `Critical Notified: ${ot.criticalNotifiedTo}` : 'Critical Call-Back Pending'}
+                        </small>
+                      )}
                     </td>
                     <td>
                       <div className="row-actions">
@@ -622,6 +698,19 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
                             onClick={() => handleCollect(ot)}
                           >
                             Collect Sample
+                          </button>
+                        )}
+                        {(ot.status === 'COLLECTED' || ot.status === 'ENTERED') && (
+                          <button
+                            type="button"
+                            className="badge-btn"
+                            disabled={busy}
+                            onClick={() => {
+                              setRejectTarget(ot);
+                              setRejectReason('');
+                            }}
+                          >
+                            <RotateCcw size={12} /> Reject / Redraw
                           </button>
                         )}
                         <button
@@ -654,6 +743,60 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
               </tbody>
             </table>
           </div>
+
+          {rejectTarget && (
+            <form
+              onSubmit={handleConfirmRejectSample}
+              className="form-section"
+              style={{ background: '#fffbeb', borderColor: '#fde68a', marginBottom: 18 }}
+            >
+              <div className="old-reg-header" style={{ marginBottom: 12, paddingBottom: 10 }}>
+                <div>
+                  <b style={{ color: '#92400e' }}>Reject Sample &amp; Request Redraw: {rejectTarget.testName}</b>
+                  <small style={{ display: 'block', color: '#475569' }}>
+                    Current Barcode: {rejectTarget.sampleBarcode} · Resetting to PENDING will generate a redraw barcode.
+                  </small>
+                </div>
+                <button type="button" className="btn light btn-sm" onClick={() => setRejectTarget(null)}>
+                  Cancel
+                </button>
+              </div>
+              <div className="actions" style={{ marginBottom: 10 }}>
+                {[
+                  'Hemolyzed specimen',
+                  'Insufficient quantity (QNS)',
+                  'Clotted sample',
+                  'Wrong tube / container',
+                  'Unlabeled / mislabeled'
+                ].map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={`badge-btn ${rejectReason === preset ? 'active' : ''}`}
+                    onClick={() => setRejectReason(preset)}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <div className="form-grid" style={{ marginBottom: 12 }}>
+                <div className="field wide">
+                  <label>Rejection Reason <b>*</b></label>
+                  <input
+                    required
+                    value={rejectReason}
+                    onChange={e => setRejectReason(e.target.value)}
+                    placeholder="Select a preset above or enter custom sample rejection reason..."
+                  />
+                </div>
+              </div>
+              <div className="form-actions" style={{ paddingTop: 10 }}>
+                <button type="submit" className="btn primary btn-sm" disabled={busy}>
+                  <RotateCcw size={13} /> Confirm Sample Rejection &amp; Redraw
+                </button>
+              </div>
+            </form>
+          )}
 
           {activeOrderTest && (
             <form ref={entryFormRef} onSubmit={handleSaveResults}>
@@ -877,6 +1020,51 @@ export default function LabEncounterWorkbench({ encounterType = 'OP' }) {
                   />
                 </div>
               </div>
+
+              {(activeOrderTest.hasCriticalValue ||
+                resultInputs.some(r => r.abnormalFlag === 'CRITICAL_LOW' || r.abnormalFlag === 'CRITICAL_HIGH')) && (
+                <div
+                  className="form-section"
+                  style={{ background: '#fef2f2', borderColor: '#fecaca', marginBottom: 16 }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
+                    <div>
+                      <b style={{ color: '#991b1b' }}>Critical Value Call-Back Notification</b>
+                      <small style={{ display: 'block', color: '#475569' }}>
+                        {activeOrderTest.criticalNotifiedTo
+                          ? `Logged: Notified ${activeOrderTest.criticalNotifiedTo} at ${activeOrderTest.criticalNotifiedAt?.replace('T', ' ').slice(0, 16) || ''}`
+                          : 'Critical threshold crossed — notify ordering clinician / ward nurse and log read-back.'}
+                      </small>
+                    </div>
+                  </div>
+                  <div className="form-grid" style={{ marginBottom: 10 }}>
+                    <div className="field">
+                      <label>Notified To (Doctor / Nurse)</label>
+                      <input
+                        value={critNotifiedTo}
+                        onChange={e => setCritNotifiedTo(e.target.value)}
+                        placeholder="e.g. Dr. Rao / ICU Duty Nurse"
+                      />
+                    </div>
+                    <div className="field span-2">
+                      <label>Call-Back / Read-Back Notes</label>
+                      <input
+                        value={critNote}
+                        onChange={e => setCritNote(e.target.value)}
+                        placeholder="e.g. Read-back verified over phone"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn outline btn-sm"
+                    disabled={busy || activeOrderTest.status === 'PENDING' || activeOrderTest.status === 'COLLECTED'}
+                    onClick={handleLogCriticalNotify}
+                  >
+                    <PhoneCall size={13} /> {activeOrderTest.criticalNotifiedTo ? 'Update Call-Back Log' : 'Log Critical Call-Back'}
+                  </button>
+                </div>
+              )}
 
               <div className="form-actions report-actions">
                 {activeOrderTest.status !== 'VERIFIED' && (

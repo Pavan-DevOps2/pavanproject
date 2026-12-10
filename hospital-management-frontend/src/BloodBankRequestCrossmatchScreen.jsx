@@ -8,6 +8,7 @@ import {
   recordBloodSampleDecision
 } from './api';
 import { extractErrorMessage, formatDateTimePayload, getCurrentDateTimeLocal } from './opUtils';
+import PaginationBar, { usePagination } from './PaginationBar';
 
 export default function BloodBankRequestCrossmatchScreen({ canEdit = false, onJumpTab }) {
   const [requests, setRequests] = useState([]);
@@ -15,6 +16,8 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, onJu
   const [availableUnits, setAvailableUnits] = useState([]);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState({ type: '', text: '' });
+  const requestsPag = usePagination(requests, 10);
+  const crossmatchesPag = usePagination(crossmatches, 10);
 
   const [sampleModalReq, setSampleModalReq] = useState(null);
   const [sampleForm, setSampleForm] = useState({
@@ -397,7 +400,7 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, onJu
                   </td>
                 </tr>
               ) : (
-                requests.map(r => (
+                requestsPag.pagedItems.map(r => (
                   <tr key={r.id}>
                     <td><strong>{r.requestCode}</strong></td>
                     <td>
@@ -466,6 +469,7 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, onJu
             </tbody>
           </table>
         </div>
+        <PaginationBar {...requestsPag.paginationProps} />
       </div>
 
       <div className="card search-card">
@@ -499,7 +503,7 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, onJu
                   </td>
                 </tr>
               ) : (
-                crossmatches.map(x => (
+                crossmatchesPag.pagedItems.map(x => (
                   <tr key={x.id}>
                     <td><strong>{x.crossmatchCode}</strong></td>
                     <td>
@@ -531,6 +535,7 @@ export default function BloodBankRequestCrossmatchScreen({ canEdit = false, onJu
             </tbody>
           </table>
         </div>
+        <PaginationBar {...crossmatchesPag.paginationProps} />
       </div>
     </div>
   );

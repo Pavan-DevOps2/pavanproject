@@ -26,6 +26,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 @Service
@@ -230,9 +231,7 @@ public class BulkAutoSchedulerService {
             manualTrigger
         );
 
-        int maxPerRun = schedule.getMaxUnitsPerRun() != null && schedule.getMaxUnitsPerRun() > 0
-            ? schedule.getMaxUnitsPerRun()
-            : 20;
+        int runCap = resolveRunCap(schedule, fraction);
         int minOldPercent = schedule.getMinOldPercent() != null
             ? Math.max(0, Math.min(100, schedule.getMinOldPercent()))
             : 25;
@@ -256,7 +255,7 @@ public class BulkAutoSchedulerService {
         }
 
         List<MutableDeptAllocation> chosen = allocateAcrossDepartments(
-            pending, maxPerRun, schedule.isSpreadAcrossDepartments()
+            pending, runCap, schedule.isSpreadAcrossDepartments()
         );
         assignNewAndOldSplits(chosen, minOldPercent);
 
@@ -388,6 +387,19 @@ public class BulkAutoSchedulerService {
         return Math.min(1.0, Math.max(0.0, (double) elapsedSeconds / windowSeconds));
     }
 
+    int resolveRunCap(BulkAutoSchedule schedule, double fraction) {
+        int maxPerRun = schedule.getMaxUnitsPerRun() != null && schedule.getMaxUnitsPerRun() > 0
+            ? schedule.getMaxUnitsPerRun()
+            : 20;
+        int minPerRun = schedule.getMinUnitsPerRun() != null && schedule.getMinUnitsPerRun() > 0
+            ? Math.min(maxPerRun, schedule.getMinUnitsPerRun())
+            : Math.max(1, (int) Math.round(maxPerRun * 0.6));
+        if (fraction >= 1.0 || minPerRun >= maxPerRun) {
+            return maxPerRun;
+        }
+        return ThreadLocalRandom.current().nextInt(minPerRun, maxPerRun + 1);
+    }
+
     private List<MutableDeptAllocation> allocateAcrossDepartments(
         List<MutableDeptAllocation> pending,
         int maxPerRun,
@@ -408,11 +420,11 @@ public class BulkAutoSchedulerService {
             return seq;
         }
 
-        // Prioritize higher pending department counts while preventing starvation across pending departments.
+        Random rng = ThreadLocalRandom.current();
         List<MutableDeptAllocation> sorted = new ArrayList<>(pending);
         sorted.sort(
             Comparator.comparingInt((MutableDeptAllocation d) -> d.pacedGap).reversed()
-                .thenComparingInt((MutableDeptAllocation d) -> d.dailyTarget).reversed()
+                .thenComparing(Comparator.comparingInt((MutableDeptAllocation d) -> d.dailyTarget).reversed())
                 .thenComparing(d -> d.item.getSpecialization())
         );
 
@@ -421,65 +433,83 @@ public class BulkAutoSchedulerService {
             for (MutableDeptAllocation d : sorted) {
                 d.allocUnits = d.pacedGap;
             }
+            Collections.shuffle(sorted, rng);
             return sorted;
         }
 
-        if (maxPerRun <= sorted.size()) {
-            List<MutableDeptAllocation> top = new ArrayList<>(sorted.subList(0, maxPerRun));
-            for (MutableDeptAllocation d : top) {
-                d.allocUnits = 1;
+        // Allocate proportional base shares without forcing a 1-unit floor on every small department,
+        // then draw remaining units randomly weighted by fractional gap so small departments rotate naturally.
+        double[] remWeights = new double[sorted.size()];
+        int assigned = 0;
+        for (int i = 0; i < sorted.size(); i++) {
+            MutableDeptAllocation d = sorted.get(i);
+            double exact = ((double) d.pacedGap * maxPerRun) / totalPending;
+            int base = Math.min(d.pacedGap, (int) Math.floor(exact));
+            d.allocUnits = base;
+            assigned += base;
+            remWeights[i] = d.allocUnits < d.pacedGap ? Math.max(0.0, exact - base) : 0.0;
+        }
+
+        int left = maxPerRun - assigned;
+        while (left > 0) {
+            int pickedIdx = pickWeightedIndex(sorted, remWeights, rng);
+            if (pickedIdx < 0) break;
+            sorted.get(pickedIdx).allocUnits++;
+            remWeights[pickedIdx] = 0.0;
+            left--;
+        }
+
+        List<MutableDeptAllocation> chosen = sorted.stream()
+            .filter(d -> d.allocUnits > 0)
+            .collect(Collectors.toCollection(ArrayList::new));
+        Collections.shuffle(chosen, rng);
+        return chosen;
+    }
+
+    private int pickWeightedIndex(List<MutableDeptAllocation> sorted, double[] remWeights, Random rng) {
+        double totalWeight = 0.0;
+        for (int i = 0; i < sorted.size(); i++) {
+            if (sorted.get(i).allocUnits < sorted.get(i).pacedGap && remWeights[i] > 0.0) {
+                totalWeight += remWeights[i];
             }
-            return top;
         }
-
-        // Give each pending department 1 seed unit, then distribute remaining cap proportionally by pending count.
-        int remaining = maxPerRun;
-        int sumSurplus = 0;
-        for (MutableDeptAllocation d : sorted) {
-            d.allocUnits = 1;
-            remaining--;
-            sumSurplus += Math.max(0, d.pacedGap - 1);
-        }
-
-        if (remaining > 0 && sumSurplus > 0) {
-            double[] remainders = new double[sorted.size()];
-            int extraAssigned = 0;
+        if (totalWeight > 0.0) {
+            double r = rng.nextDouble() * totalWeight;
+            double acc = 0.0;
+            int lastEligible = -1;
             for (int i = 0; i < sorted.size(); i++) {
-                MutableDeptAllocation d = sorted.get(i);
-                int surplus = Math.max(0, d.pacedGap - 1);
-                double exact = ((double) surplus * remaining) / sumSurplus;
-                int add = Math.min(surplus, (int) Math.floor(exact));
-                d.allocUnits += add;
-                extraAssigned += add;
-                remainders[i] = d.allocUnits < d.pacedGap ? exact - Math.floor(exact) : -1.0;
+                if (sorted.get(i).allocUnits < sorted.get(i).pacedGap && remWeights[i] > 0.0) {
+                    lastEligible = i;
+                    acc += remWeights[i];
+                    if (r <= acc) {
+                        return i;
+                    }
+                }
             }
+            return lastEligible;
+        }
 
-            int left = remaining - extraAssigned;
-            while (left > 0) {
-                int bestIdx = -1;
-                double bestScore = -1.0;
-                for (int i = 0; i < sorted.size(); i++) {
-                    MutableDeptAllocation d = sorted.get(i);
-                    if (d.allocUnits < d.pacedGap && remainders[i] > bestScore) {
-                        bestScore = remainders[i];
-                        bestIdx = i;
-                    }
-                }
-                if (bestIdx < 0) {
-                    for (int i = 0; i < sorted.size(); i++) {
-                        if (sorted.get(i).allocUnits < sorted.get(i).pacedGap) {
-                            bestIdx = i;
-                            break;
-                        }
-                    }
-                }
-                if (bestIdx < 0) break;
-                sorted.get(bestIdx).allocUnits++;
-                remainders[bestIdx] = -1.0;
-                left--;
+        int fallbackGapTotal = 0;
+        for (MutableDeptAllocation d : sorted) {
+            if (d.allocUnits < d.pacedGap) {
+                fallbackGapTotal += (d.pacedGap - d.allocUnits);
             }
         }
-        return sorted;
+        if (fallbackGapTotal <= 0) {
+            return -1;
+        }
+        int r = rng.nextInt(fallbackGapTotal);
+        int acc = 0;
+        for (int i = 0; i < sorted.size(); i++) {
+            MutableDeptAllocation d = sorted.get(i);
+            if (d.allocUnits < d.pacedGap) {
+                acc += (d.pacedGap - d.allocUnits);
+                if (r < acc) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     private void assignNewAndOldSplits(List<MutableDeptAllocation> chosen, int minOldPercent) {
@@ -676,11 +706,22 @@ public class BulkAutoSchedulerService {
             );
         }
 
+        if (r.minUnitsPerRun() != null && r.minUnitsPerRun() > r.maxUnitsPerRun()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Minimum units per run cannot exceed maximum units per run"
+            );
+        }
+
         s.setName(r.name().trim());
         s.setStartTime(r.startTime());
         s.setEndTime(r.endTime());
         s.setIntervalMinutes(r.intervalMinutes());
         s.setActiveDays(String.join(",", cleanedDays));
+        s.setMinUnitsPerRun(
+            r.minUnitsPerRun() != null
+                ? r.minUnitsPerRun()
+                : Math.max(1, (int) Math.round(r.maxUnitsPerRun() * 0.6))
+        );
         s.setMaxUnitsPerRun(r.maxUnitsPerRun());
         s.setSpreadAcrossDepartments(r.spreadAcrossDepartments() == null || r.spreadAcrossDepartments());
         s.setMinOldPercent(r.minOldPercent() != null ? Math.max(0, Math.min(100, r.minOldPercent())) : 25);

@@ -64,6 +64,7 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('16:00');
   const [intervalMinutes, setIntervalMinutes] = useState(15);
+  const [minUnitsPerRun, setMinUnitsPerRun] = useState(10);
   const [maxUnitsPerRun, setMaxUnitsPerRun] = useState(20);
   const [spreadAcrossDepartments, setSpreadAcrossDepartments] = useState(true);
   const [minOldPercent, setMinOldPercent] = useState(25);
@@ -166,6 +167,7 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
     setStartTime('09:00');
     setEndTime('16:00');
     setIntervalMinutes(15);
+    setMinUnitsPerRun(10);
     setMaxUnitsPerRun(20);
     setSpreadAcrossDepartments(true);
     setMinOldPercent(25);
@@ -180,7 +182,9 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
     setStartTime(String(s.startTime || '09:00').slice(0, 5));
     setEndTime(String(s.endTime || '16:00').slice(0, 5));
     setIntervalMinutes(s.intervalMinutes || 15);
-    setMaxUnitsPerRun(s.maxUnitsPerRun || 20);
+    const maxU = s.maxUnitsPerRun || 20;
+    setMinUnitsPerRun(s.minUnitsPerRun ?? Math.max(1, Math.round(maxU * 0.6)));
+    setMaxUnitsPerRun(maxU);
     setSpreadAcrossDepartments(s.spreadAcrossDepartments !== false);
     setMinOldPercent(s.minOldPercent ?? 25);
     setEnabled(Boolean(s.enabled));
@@ -231,6 +235,12 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
       setNotice({ type: 'error', text: 'Enter at least one department target greater than 0.' });
       return;
     }
+    const minUnits = Number(minUnitsPerRun);
+    const maxUnits = Number(maxUnitsPerRun);
+    if (!Number.isFinite(minUnits) || !Number.isFinite(maxUnits) || minUnits < 1 || maxUnits < 1 || minUnits > maxUnits) {
+      setNotice({ type: 'error', text: 'Units Per Run Min must be at least 1 and not greater than Max.' });
+      return;
+    }
 
     setSaving(true);
     setNotice({ type: '', text: '' });
@@ -241,7 +251,8 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
         endTime: `${endTime}:00`,
         intervalMinutes: Number(intervalMinutes),
         activeDays,
-        maxUnitsPerRun: Number(maxUnitsPerRun),
+        minUnitsPerRun: minUnits,
+        maxUnitsPerRun: maxUnits,
         spreadAcrossDepartments,
         minOldPercent: Number(minOldPercent),
         enabled,
@@ -384,15 +395,28 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
               </select>
             </div>
             <div className="field">
-              <label>Max Units Per Run Cap</label>
-              <input
-                type="number"
-                min={1}
-                max={200}
-                required
-                value={maxUnitsPerRun}
-                onChange={e => setMaxUnitsPerRun(e.target.value)}
-              />
+              <label>Units Per Run Range (Min – Max)</label>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  required
+                  value={minUnitsPerRun}
+                  onChange={e => setMinUnitsPerRun(e.target.value)}
+                  title="Minimum units per run when enough paced gap is pending"
+                />
+                <span>–</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  required
+                  value={maxUnitsPerRun}
+                  onChange={e => setMaxUnitsPerRun(e.target.value)}
+                  title="Maximum units per run cap"
+                />
+              </div>
             </div>
             <SpecializationSelector
               names={allSpecNames}
@@ -441,7 +465,7 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
                   onChange={e => setSpreadAcrossDepartments(e.target.checked)}
                   style={{ width: 'auto' }}
                 />
-                Spread max cap across all pending departments (prioritized by pending count)
+                Spread units proportionally across pending departments (varied order)
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
                 <input
@@ -725,7 +749,10 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
                       {(s.activeDays || []).map(d => d.slice(0, 3)).join(', ')}
                     </td>
                     <td>
-                      <strong>{s.totalDailyTarget}</strong> / cap {s.maxUnitsPerRun}
+                      <strong>{s.totalDailyTarget}</strong> / range{' '}
+                      {s.minUnitsPerRun && s.minUnitsPerRun !== s.maxUnitsPerRun
+                        ? `${s.minUnitsPerRun}–${s.maxUnitsPerRun}`
+                        : s.maxUnitsPerRun}
                       <div style={{ fontSize: 11, color: '#64748b' }}>
                         {s.spreadAcrossDepartments !== false ? 'Spread by count' : 'Sequential'} · Min Old{' '}
                         {s.minOldPercent ?? 25}%
@@ -746,44 +773,46 @@ export default function BulkAutoScheduleScreen({ opDepartments: propDepts = [], 
                     <td style={{ fontSize: 12 }}>
                       {s.lastRunAt ? String(s.lastRunAt).replace('T', ' ').slice(0, 16) : 'Never'}
                     </td>
-                    <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className="btn primary btn-sm"
-                        disabled={runningId === s.id}
-                        onClick={() => handleRunNow(s)}
-                      >
-                        <Zap size={13} /> {runningId === s.id ? 'Running...' : 'Run Now'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn outline btn-sm"
-                        onClick={() => handleToggle(s)}
-                      >
-                        {s.enabled ? <PauseCircle size={13} /> : <PlayCircle size={13} />}{' '}
-                        {s.enabled ? 'Pause' : 'Resume'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn outline btn-sm"
-                        onClick={() => startEditSchedule(s)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="btn outline btn-sm"
-                        onClick={() => loadProgress(s.id)}
-                      >
-                        Progress
-                      </button>
-                      <button
-                        type="button"
-                        className="btn outline btn-sm"
-                        onClick={() => handleDelete(s)}
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn primary btn-sm"
+                          disabled={runningId === s.id}
+                          onClick={() => handleRunNow(s)}
+                        >
+                          <Zap size={13} /> {runningId === s.id ? 'Running...' : 'Run Now'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn outline btn-sm"
+                          onClick={() => handleToggle(s)}
+                        >
+                          {s.enabled ? <PauseCircle size={13} /> : <PlayCircle size={13} />}{' '}
+                          {s.enabled ? 'Pause' : 'Resume'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn outline btn-sm"
+                          onClick={() => startEditSchedule(s)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn outline btn-sm"
+                          onClick={() => loadProgress(s.id)}
+                        >
+                          Progress
+                        </button>
+                        <button
+                          type="button"
+                          className="btn outline btn-sm"
+                          onClick={() => handleDelete(s)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

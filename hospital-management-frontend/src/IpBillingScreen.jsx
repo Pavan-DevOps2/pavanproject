@@ -5,7 +5,7 @@ import {
   FileText,
   PlusCircle,
   Printer,
-  Search,
+  ShieldCheck,
   Wallet,
   XCircle
 } from 'lucide-react';
@@ -14,13 +14,16 @@ import {
   finalizeIpBill,
   getBillingServices,
   getIpBillingLedger,
+  getPendingIpDoctorOrders,
   postIpCharge,
   postIpDailyBedRent,
   recordIpAdvance,
-  searchIpAdmissions
+  searchIpAdmissions,
+  setIpBillingDischargeClearance
 } from './api';
 import { useAuth } from './AuthContext';
-import AsyncPatientSearchInput from './AsyncPatientSearchInput';
+import IpPatientPicker from './IpPatientPicker';
+import PaginationBar, { usePagination } from './PaginationBar';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportBillingReceiptPdf } from './pdfReportUtils';
 import { extractErrorMessage, formatMoney, scrollElementIntoView } from './opUtils';
@@ -38,7 +41,9 @@ function resolveRateByWard(service, wardName = '', bedType = '') {
 export default function IpBillingScreen() {
   const { hasPermission } = useAuth();
   const canCancelCharge = hasPermission('BILLING_CANCEL');
-  const [query, setQuery] = useState('');
+  const canCloseBilling = hasPermission('BILLING_IP');
+  const [admissionFilter, setAdmissionFilter] = useState('ADMITTED');
+  const [selectedIpid, setSelectedIpid] = useState('');
   const [admissions, setAdmissions] = useState([]);
   const [ledger, setLedger] = useState(null);
   const [ledgerSeq, setLedgerSeq] = useState(0);
@@ -68,10 +73,12 @@ export default function IpBillingScreen() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+  const chargesPag = usePagination(ledger?.charges || [], 10);
+  const finalBillsPag = usePagination(ledger?.finalBills || [], 10);
 
-  const loadAdmissions = async (q = query) => {
+  const loadAdmissions = async (status = admissionFilter) => {
     try {
-      const { data } = await searchIpAdmissions(q, 'ALL');
+      const { data } = await searchIpAdmissions('', status);
       setAdmissions(data || []);
     } catch (err) {
       setIsSuccess(false);
@@ -80,11 +87,25 @@ export default function IpBillingScreen() {
   };
 
   useEffect(() => {
-    loadAdmissions('');
+    loadAdmissions(admissionFilter);
+  }, [admissionFilter]);
+
+  useEffect(() => {
     getBillingServices({ active: true, size: 300 })
       .then(({ data }) => setServices(data.content || []))
       .catch(() => {});
   }, []);
+
+  const handleSelectIp = patient => {
+    if (!patient) {
+      setSelectedIpid('');
+      setLedger(null);
+      setNotice('');
+      return;
+    }
+    setSelectedIpid(patient.ipid || '');
+    openLedger(patient.id);
+  };
 
   useEffect(() => {
     if (ledger && ledgerSeq > 0 && ledgerRef.current) {
@@ -94,10 +115,44 @@ export default function IpBillingScreen() {
 
   const openLedger = async admissionId => {
     try {
-      const { data } = await getIpBillingLedger(admissionId);
-      setLedger(data);
+      const [{ data }, pendingRes] = await Promise.all([
+        getIpBillingLedger(admissionId),
+        getPendingIpDoctorOrders(admissionId).catch(() => ({ data: [] }))
+      ]);
+      const pendingList = Array.isArray(pendingRes.data) ? pendingRes.data : [];
+      let finalLedger = data;
+      let autoPostedCount = 0;
+
+      if (pendingList.length > 0 && finalLedger?.status !== 'DISCHARGED') {
+        for (const po of pendingList) {
+          const { data: updated } = await postIpCharge({
+            ipAdmissionId: finalLedger.ipAdmissionId,
+            serviceId: po.serviceId || null,
+            itemCode: po.itemCode,
+            description: `${po.itemName} (${po.orderNo})`,
+            categoryName: po.categoryName || (po.orderType === 'LAB' ? 'Laboratory' : 'Radiology'),
+            quantity: 1,
+            unitPrice: Number(po.unitPrice || 0),
+            discountAmount: 0,
+            sourceType: po.orderType === 'LAB' ? 'LAB' : 'RADIOLOGY',
+            labTestId: po.labTestId || null,
+            priority: po.priority || 'ROUTINE',
+            labOrderId: po.orderType === 'LAB' ? po.orderId : null,
+            radiologyOrderId: po.orderType === 'RADIOLOGY' ? po.orderId : null
+          });
+          finalLedger = updated;
+          autoPostedCount++;
+        }
+      }
+
+      setLedger(finalLedger);
       setLedgerSeq(s => s + 1);
-      setNotice('');
+      if (autoPostedCount > 0) {
+        setIsSuccess(true);
+        setNotice(`Auto-posted ${autoPostedCount} pending Doctor Lab/Radiology order(s) to IP Billing ledger.`);
+      } else {
+        setNotice('');
+      }
     } catch (err) {
       setIsSuccess(false);
       setNotice(extractErrorMessage(err, 'Failed to load IP billing ledger.'));
@@ -220,6 +275,28 @@ export default function IpBillingScreen() {
     }
   };
 
+  const handleToggleBillingClearance = async nextCleared => {
+    if (!ledger) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      const { data } = await setIpBillingDischargeClearance(ledger.ipAdmissionId, nextCleared);
+      setLedger(data);
+      setIsSuccess(true);
+      const dsCode = data?.dischargeSummaryCode ? ` (${data.dischargeSummaryCode})` : '';
+      setNotice(
+        nextCleared
+          ? `IP Billing closed for ${data.ipid} and synced Billing Cleared to Discharge Summary${dsCode}.`
+          : `IP Billing reopened and clearance revoked in Discharge Summary${dsCode}.`
+      );
+    } catch (err) {
+      setIsSuccess(false);
+      setNotice(extractErrorMessage(err, 'Failed to update IP billing clearance.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const printInterimOrFinalPdf = (finalBill = null, action = 'print') => {
     if (!ledger) return;
     const rows = (ledger.charges || []).filter(
@@ -277,81 +354,46 @@ export default function IpBillingScreen() {
 
   return (
     <div className="old-reg-stack">
-      <div className="card search-card">
-        <h2>IP Billing — Find Admission</h2>
-        {notice && <div className={`notice ${isSuccess ? 'success' : ''}`} style={{ marginTop: 10 }}>{notice}</div>}
-        <form
-          className="searchbar"
-          onSubmit={e => {
-            e.preventDefault();
-            loadAdmissions(query);
-          }}
-        >
-          <AsyncPatientSearchInput
-            value={query}
-            onChange={setQuery}
-            fetchResults={q => searchIpAdmissions(q, 'ALL').then(r => r.data || [])}
-            getOptionKey={a => a.id || a.ipid}
-            renderPrimary={a => `${a.patientName} (${a.ipid})`}
-            renderSecondary={a =>
-              `UHID: ${a.pmrn || '-'} · ${a.wardName || '-'} / Bed ${a.bedNumber || '-'} · ${a.status || '-'} · Dr. ${a.doctor || '-'}`
-            }
-            onSelect={a => {
-              setQuery(a.ipid || a.patientName || '');
-              openLedger(a.id);
-            }}
-            placeholder="Enter min 3 characters (IPID, UHID, Patient Name, or Mobile)..."
-            emptyText="No matching IP admissions found."
+      <div className="card form-card">
+        <div className="section-title" style={{ marginTop: 0 }}>
+          <div className="section-icon"><BedDouble size={18} /></div>
+          <div className="section-heading-row" style={{ flex: 1 }}>
+            <div>
+              <h2>IP Billing — Select Patient</h2>
+              <p>Browse or search IP patients by Department, Name, IPID, or Bed to manage ledger, advances, charges, and final settlement.</p>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <select
+                value={admissionFilter}
+                onChange={e => setAdmissionFilter(e.target.value)}
+                style={{ width: 'auto', minHeight: 34 }}
+                title="Filter IP Admissions"
+              >
+                <option value="ADMITTED">Admitted Only</option>
+                <option value="ALL">All IP Admissions</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div className="field">
+          <label>Select IP Patient</label>
+          <IpPatientPicker
+            patients={admissions}
+            selectedIpid={selectedIpid}
+            onSelect={handleSelectIp}
+            placeholder="Click to browse or search IP patient by Name / IPID / Bed..."
           />
-          <button type="submit" className="btn primary">
-            <Search size={15} /> Find Admission
-          </button>
-        </form>
-
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>IPID / UHID</th>
-                <th>Patient</th>
-                <th>Ward / Bed</th>
-                <th>Department / Doctor</th>
-                <th>Status</th>
-                <th>Billing Ledger</th>
-              </tr>
-            </thead>
-            <tbody>
-              {admissions.slice(0, 8).map(a => (
-                <tr key={a.id} className={ledger?.ipAdmissionId === a.id ? 'highlight-row' : ''}>
-                  <td>
-                    <b>{a.ipid}</b>
-                    <small>{a.pmrn}</small>
-                  </td>
-                  <td>
-                    <b>{a.patientName}</b>
-                    <small>{a.age} / {a.gender}</small>
-                  </td>
-                  <td>{a.wardName} / {a.bedNumber}</td>
-                  <td>
-                    {a.specialization}
-                    <small>{a.doctor}</small>
-                  </td>
-                  <td>
-                    <span className={`badge ${a.status === 'ADMITTED' ? 'reg-new' : 'locked-badge'}`}>
-                      {a.status}
-                    </span>
-                  </td>
-                  <td>
-                    <button type="button" className="btn outline btn-sm" onClick={() => openLedger(a.id)}>
-                      Open Ledger
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       </div>
+
+      {notice && (
+        <div className={`notice ${isSuccess ? 'success' : ''}`}>
+          <span>{notice}</span>
+          <button type="button" className="notice-close" onClick={() => setNotice('')} aria-label="Dismiss message">
+            ×
+          </button>
+        </div>
+      )}
 
       {ledger && (
         <div ref={ledgerRef} className="old-reg-stack">
@@ -392,10 +434,25 @@ export default function IpBillingScreen() {
             <div className="old-reg-header">
               <div>
                 <span className="badge">{ledger.ipid}</span>{' '}
-                <span className="badge locked-badge">{ledger.wardName} / {ledger.bedNumber}</span>
+                <span className="badge locked-badge">{ledger.wardName} / {ledger.bedNumber}</span>{' '}
+                <span className={`badge ${ledger.billingCleared ? 'reg-new' : 'locked-badge'}`}>
+                  {ledger.billingCleared ? 'IP BILLING CLOSED' : 'IP BILLING OPEN'}
+                  {ledger.dischargeSummaryCode ? ` (${ledger.dischargeSummaryCode})` : ''}
+                </span>
                 <h2 className="selected-patient-name">{ledger.patientName}</h2>
               </div>
               <div className="row-actions">
+                {canCloseBilling && ledger.dischargeSummaryStatus !== 'FINALIZED' && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${ledger.billingCleared ? 'light' : 'primary'}`}
+                    disabled={busy}
+                    onClick={() => handleToggleBillingClearance(!ledger.billingCleared)}
+                  >
+                    <ShieldCheck size={14} />
+                    {ledger.billingCleared ? 'Reopen IP Billing' : 'Close IP Billing'}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn outline btn-sm"
@@ -530,6 +587,7 @@ export default function IpBillingScreen() {
           <div className="card search-card">
             <h3>Charges Ledger ({ledger.charges?.length || 0})</h3>
             {ledger.charges?.length > 0 ? (
+              <>
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -544,7 +602,7 @@ export default function IpBillingScreen() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ledger.charges.map(c => (
+                    {chargesPag.pagedItems.map(c => (
                       <tr key={c.id}>
                         <td>{c.chargeDate?.replace('T', ' ').slice(0, 16)}</td>
                         <td>
@@ -583,6 +641,8 @@ export default function IpBillingScreen() {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...chargesPag.paginationProps} />
+              </>
             ) : (
               <div className="empty">No charges posted yet.</div>
             )}
@@ -629,6 +689,7 @@ export default function IpBillingScreen() {
             </form>
 
             {ledger.finalBills?.length > 0 && (
+              <>
               <div className="table-wrap" style={{ marginTop: 18 }}>
                 <table>
                   <thead>
@@ -642,7 +703,7 @@ export default function IpBillingScreen() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ledger.finalBills.map(b => (
+                    {finalBillsPag.pagedItems.map(b => (
                       <tr key={b.id}>
                         <td><b>{b.billNo}</b></td>
                         <td>{b.billDate}</td>
@@ -666,6 +727,8 @@ export default function IpBillingScreen() {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...finalBillsPag.paginationProps} />
+              </>
             )}
           </div>
         </div>

@@ -36,6 +36,7 @@ public final class BulkAutoDtos {
         @NotNull(message = "End time is required") LocalTime endTime,
         @NotNull @Min(1) @Max(720) Integer intervalMinutes,
         @NotEmpty(message = "Select at least one active day") List<String> activeDays,
+        @Min(1) @Max(200) Integer minUnitsPerRun,
         @NotNull @Min(1) @Max(200) Integer maxUnitsPerRun,
         Boolean spreadAcrossDepartments,
         @Min(0) @Max(100) Integer minOldPercent,
@@ -72,6 +73,7 @@ public final class BulkAutoDtos {
         LocalTime endTime,
         Integer intervalMinutes,
         List<String> activeDays,
+        Integer minUnitsPerRun,
         Integer maxUnitsPerRun,
         boolean spreadAcrossDepartments,
         Integer minOldPercent,
@@ -90,6 +92,10 @@ public final class BulkAutoDtos {
                 .map(ScheduleItemResponse::from)
                 .toList();
             int totalTarget = itemDtos.stream().mapToInt(ScheduleItemResponse::totalTarget).sum();
+            int maxUnits = s.getMaxUnitsPerRun() != null && s.getMaxUnitsPerRun() > 0 ? s.getMaxUnitsPerRun() : 20;
+            int minUnits = s.getMinUnitsPerRun() != null && s.getMinUnitsPerRun() > 0
+                ? Math.min(maxUnits, s.getMinUnitsPerRun())
+                : Math.max(1, (int) Math.round(maxUnits * 0.6));
             return new ScheduleResponse(
                 s.getId(),
                 s.getName(),
@@ -97,7 +103,8 @@ public final class BulkAutoDtos {
                 s.getEndTime(),
                 s.getIntervalMinutes(),
                 days,
-                s.getMaxUnitsPerRun(),
+                minUnits,
+                maxUnits,
                 s.isSpreadAcrossDepartments(),
                 s.getMinOldPercent() != null ? s.getMinOldPercent() : 25,
                 s.isEnabled(),

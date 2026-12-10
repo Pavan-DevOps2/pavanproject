@@ -7,6 +7,7 @@ import {
   updateAddress
 } from './api';
 import CascadeField, { uniqueSorted } from './CascadeField';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage } from './opUtils';
 
 const emptyForm = {
@@ -245,6 +246,8 @@ export default function AddressManager({ onChanged }) {
       return hay.includes(q);
     });
   }, [addresses, filterDistrict, filterMandal, tableSearch]);
+
+  const addressesPag = usePagination(filteredAddresses, 10);
 
   return (
     <div className="old-reg-stack">
@@ -494,9 +497,9 @@ export default function AddressManager({ onChanged }) {
               </tr>
             </thead>
             <tbody>
-              {filteredAddresses.map((a, idx) => (
+              {addressesPag.pagedItems.map((a, idx) => (
                 <tr key={a.id}>
-                  <td>{idx + 1}</td>
+                  <td>{(addressesPag.page - 1) * addressesPag.pageSize + idx + 1}</td>
                   <td>{a.village || '—'}</td>
                   <td>{a.mandal || '—'}</td>
                   <td>{a.district || '—'}</td>
@@ -535,6 +538,7 @@ export default function AddressManager({ onChanged }) {
             </tbody>
           </table>
         </div>
+        <PaginationBar {...addressesPag.paginationProps} />
       </div>
     </div>
   );

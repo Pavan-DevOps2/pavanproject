@@ -18,6 +18,7 @@ import {
   updateIpWard
 } from './api';
 import CascadeField, { uniqueSorted } from './CascadeField';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage } from './opUtils';
 
 const BED_TYPES = ['GENERAL BED', 'SEMI-PRIVATE', 'PRIVATE', 'ICU', 'NICU'];
@@ -133,6 +134,9 @@ export default function IpManagementScreen() {
     if (!bedWardFilter) return overview.beds || [];
     return (overview.beds || []).filter(b => b.wardName === bedWardFilter);
   }, [overview.beds, bedWardFilter]);
+
+  const wardsPag = usePagination(overview.wards || [], 10);
+  const bedsPag = usePagination(filteredBeds, 10);
 
   const resetWardEdit = () => {
     setEditingWardId(null);
@@ -520,9 +524,9 @@ export default function IpManagementScreen() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(overview.wards || []).map((w, idx) => (
+                  {wardsPag.pagedItems.map((w, idx) => (
                     <tr key={w.id}>
-                      <td>{idx + 1}</td>
+                      <td>{(wardsPag.page - 1) * wardsPag.pageSize + idx + 1}</td>
                       <td>
                         <b>{w.wardName}</b>
                       </td>
@@ -559,6 +563,7 @@ export default function IpManagementScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...wardsPag.paginationProps} />
           </>
         )}
 
@@ -587,7 +592,7 @@ export default function IpManagementScreen() {
                 </select>
               </div>
             </div>
-            <div className="table-wrap pool-scroll">
+            <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
@@ -599,7 +604,7 @@ export default function IpManagementScreen() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredBeds.map(b => {
+                  {bedsPag.pagedItems.map(b => {
                     const isOccupied = b.status === 'OCCUPIED';
                     const isDisabled = b.status === 'DISABLED';
                     return (
@@ -648,6 +653,7 @@ export default function IpManagementScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...bedsPag.paginationProps} />
           </>
         )}
       </div>

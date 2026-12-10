@@ -42,6 +42,12 @@ public class IpDietMealLog extends LabAuditEntity {
     @Column(length = 400)
     private String notes;
 
+    @Column(length = 16)
+    private String intakePercent;
+
+    @Column(length = 400)
+    private String toleranceNotes;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -68,4 +74,10 @@ public class IpDietMealLog extends LabAuditEntity {
 
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+
+    public String getIntakePercent() { return intakePercent; }
+    public void setIntakePercent(String intakePercent) { this.intakePercent = intakePercent; }
+
+    public String getToleranceNotes() { return toleranceNotes; }
+    public void setToleranceNotes(String toleranceNotes) { this.toleranceNotes = toleranceNotes; }
 }

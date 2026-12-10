@@ -31,7 +31,7 @@ public class IpClinicalController {
     // ---- Daily Rounds ----
 
     @GetMapping("/rounds")
-    @PreAuthorize("hasAnyAuthority('IP_ROUNDS', 'IP_ADMIT', 'IP_VIEW', 'NURSING_VIEW', 'NURSING_CARE')")
+    @PreAuthorize("hasAnyAuthority('IP_ROUNDS', 'IP_ADMIT', 'IP_VIEW', 'NURSING_VIEW', 'NURSING_CARE', 'DOCTOR_WORKBENCH')")
     public List<IpRoundResponse> listRounds(
         @RequestParam(required = false) String ipid,
         @RequestParam(required = false) String wardName
@@ -41,7 +41,7 @@ public class IpClinicalController {
 
     @PostMapping("/rounds")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('IP_ROUNDS')")
+    @PreAuthorize("hasAnyAuthority('IP_ROUNDS', 'DOCTOR_WORKBENCH', 'DOCTOR_ORDERS')")
     public IpRoundResponse createRound(@Valid @RequestBody IpRoundRequest request) {
         return clinicalService.createRound(request);
     }
@@ -49,7 +49,7 @@ public class IpClinicalController {
     // ---- Diet & Meal Management ----
 
     @GetMapping("/diet-orders")
-    @PreAuthorize("hasAnyAuthority('IP_DIET_SERVICES', 'IP_ADMIT', 'IP_VIEW', 'NURSING_VIEW', 'NURSING_CARE')")
+    @PreAuthorize("hasAnyAuthority('IP_DIET_SERVICES', 'IP_ADMIT', 'IP_VIEW', 'NURSING_VIEW', 'NURSING_CARE', 'DOCTOR_WORKBENCH', 'DOCTOR_ORDERS')")
     public List<IpDietOrderResponse> listDietOrders(
         @RequestParam(required = false) String ipid,
         @RequestParam(required = false) String wardName,
@@ -60,13 +60,13 @@ public class IpClinicalController {
 
     @PostMapping("/diet-orders")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('IP_DIET_SERVICES')")
+    @PreAuthorize("hasAnyAuthority('IP_DIET_SERVICES', 'DOCTOR_ORDERS')")
     public IpDietOrderResponse createDietOrder(@Valid @RequestBody IpDietOrderRequest request) {
         return clinicalService.createDietOrder(request);
     }
 
     @PatchMapping("/diet-orders/{id}/status")
-    @PreAuthorize("hasAuthority('IP_DIET_SERVICES')")
+    @PreAuthorize("hasAnyAuthority('IP_DIET_SERVICES', 'DOCTOR_ORDERS')")
     public IpDietOrderResponse updateDietOrderStatus(
         @PathVariable Long id,
         @RequestBody Map<String, String> body
@@ -90,13 +90,19 @@ public class IpClinicalController {
         @PathVariable Long mealId,
         @RequestBody Map<String, String> body
     ) {
-        return clinicalService.updateMealStatus(mealId, body.get("status"), body.get("notes"));
+        return clinicalService.updateMealStatus(
+            mealId,
+            body.get("status"),
+            body.get("notes"),
+            body.get("intakePercent"),
+            body.get("toleranceNotes")
+        );
     }
 
     // ---- Ward Service Orders ----
 
     @GetMapping("/service-orders")
-    @PreAuthorize("hasAnyAuthority('IP_DIET_SERVICES', 'IP_ADMIT', 'IP_VIEW', 'NURSING_VIEW', 'NURSING_CARE', 'BILLING_IP')")
+    @PreAuthorize("hasAnyAuthority('IP_DIET_SERVICES', 'IP_ADMIT', 'IP_VIEW', 'NURSING_VIEW', 'NURSING_CARE', 'BILLING_IP', 'DOCTOR_WORKBENCH', 'DOCTOR_ORDERS')")
     public List<IpServiceOrderResponse> listServiceOrders(
         @RequestParam(required = false) String ipid,
         @RequestParam(required = false) String wardName,
@@ -107,7 +113,7 @@ public class IpClinicalController {
 
     @PostMapping("/service-orders")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyAuthority('IP_DIET_SERVICES', 'NURSING_CARE')")
+    @PreAuthorize("hasAnyAuthority('IP_DIET_SERVICES', 'NURSING_CARE', 'DOCTOR_ORDERS')")
     public IpServiceOrderResponse createServiceOrder(@Valid @RequestBody IpServiceOrderRequest request) {
         return clinicalService.createServiceOrder(request);
     }

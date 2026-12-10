@@ -68,6 +68,18 @@ public record LabOrderResponse(
         String sensitivityJson,
         String pathologistNote,
         boolean chargedToIp,
+        Integer tatHours,
+        boolean outsourced,
+        boolean sampleRejected,
+        String sampleRejectionReason,
+        LocalDateTime sampleRejectedAt,
+        String sampleRejectedBy,
+        int redrawCount,
+        boolean hasCriticalValue,
+        String criticalNotifiedTo,
+        LocalDateTime criticalNotifiedAt,
+        String criticalNotifiedBy,
+        String criticalNotificationNote,
         List<LabResultValueDto> values
     ) {
         public static LabOrderTestDto from(LabOrderTest ot, List<LabResultValue> values) {
@@ -88,6 +100,13 @@ public record LabOrderResponse(
             String pathSig = ot.getPathologistSignatureSnapshot() != null
                 ? ot.getPathologistSignatureSnapshot()
                 : (fallbackTemplate != null ? fallbackTemplate.getPathologistSignature() : null);
+            List<LabResultValueDto> valueDtos = values.stream().map(LabResultValueDto::from).toList();
+            boolean hasCritical = valueDtos.stream().anyMatch(
+                v -> "CRITICAL_LOW".equalsIgnoreCase(v.abnormalFlag())
+                    || "CRITICAL_HIGH".equalsIgnoreCase(v.abnormalFlag())
+            );
+            Integer tatHours = ot.getLabTest() != null ? ot.getLabTest().getTatHours() : 4;
+            boolean outsourced = ot.getLabTest() != null && ot.getLabTest().isOutsourced();
             return new LabOrderTestDto(
                 ot.getId(),
                 ot.getLabTest().getId(),
@@ -120,7 +139,19 @@ public record LabOrderResponse(
                 ot.getSensitivityJson(),
                 ot.getPathologistNote(),
                 ot.isChargedToIp(),
-                values.stream().map(LabResultValueDto::from).toList()
+                tatHours,
+                outsourced,
+                Boolean.TRUE.equals(ot.getSampleRejected()),
+                ot.getSampleRejectionReason(),
+                ot.getSampleRejectedAt(),
+                ot.getSampleRejectedBy(),
+                ot.getRedrawCount() != null ? ot.getRedrawCount() : 0,
+                hasCritical,
+                ot.getCriticalNotifiedTo(),
+                ot.getCriticalNotifiedAt(),
+                ot.getCriticalNotifiedBy(),
+                ot.getCriticalNotificationNote(),
+                valueDtos
             );
         }
     }

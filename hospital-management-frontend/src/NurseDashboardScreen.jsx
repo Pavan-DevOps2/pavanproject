@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AlertTriangle, ClipboardList, Pill, RefreshCw, UserCheck, Users, X } from 'lucide-react';
+import { Activity, AlertTriangle, BellRing, ClipboardList, FileHeart, Pill, RefreshCw, Stethoscope, UserCheck, Users, Utensils, X } from 'lucide-react';
 import { getMarSchedule, getNursingDashboard, searchIpAdmissions } from './api';
+import NursingPatientKardexDrawer from './NursingPatientKardexDrawer';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage, getTodayIso, scrollElementIntoView } from './opUtils';
 
 export default function NurseDashboardScreen({
@@ -17,6 +19,9 @@ export default function NurseDashboardScreen({
     dueMedsCount: 0,
     criticalVitalsCount: 0,
     activeNpoCount: 0,
+    unacknowledgedRoundsCount: 0,
+    unacknowledgedDietsCount: 0,
+    pendingWardServicesCount: 0,
     patients: []
   });
   const [loading, setLoading] = useState(false);
@@ -30,10 +35,11 @@ export default function NurseDashboardScreen({
   const [dischargedToday, setDischargedToday] = useState([]);
   const [dueMedsList, setDueMedsList] = useState([]);
   const [alertFilter, setAlertFilter] = useState('all');
+  const [kardexIpid, setKardexIpid] = useState('');
   const detailRef = useRef(null);
 
   const loadKpiDetail = async kpiKey => {
-    if (!kpiKey || kpiKey === 'admitted' || kpiKey === 'criticalVitalsNpo') {
+    if (!kpiKey || kpiKey === 'admitted' || kpiKey === 'criticalVitalsNpo' || kpiKey === 'doctorOrders') {
       setDetailError('');
       return;
     }
@@ -110,6 +116,12 @@ export default function NurseDashboardScreen({
     });
   }, [allPatients, alertFilter]);
 
+  const doctorOrdersPatients = useMemo(() => {
+    return allPatients.filter(
+      p => !p.latestRoundAck || !p.dietAck || (p.pendingWardServicesCount || 0) > 0
+    );
+  }, [allPatients]);
+
   const kpiMeta = {
     admitted: {
       title: `Admitted Ward Census (${allPatients.length})`,
@@ -126,6 +138,10 @@ export default function NurseDashboardScreen({
     criticalVitalsNpo: {
       title: `Critical Vitals & Active NPO Patients`,
       subtitle: 'Patients flagged with critical vitals alerts or active NPO diet status.'
+    },
+    doctorOrders: {
+      title: `New Doctor Orders, Rounds & Diet Updates (${doctorOrdersPatients.length})`,
+      subtitle: 'Patients with unacknowledged doctor round notes, unacknowledged diet changes, or pending ward services.'
     }
   };
   const departments = [...new Set(allPatients.map(p => p.specialization).filter(Boolean))].sort();
@@ -137,6 +153,12 @@ export default function NurseDashboardScreen({
       .toLowerCase()
       .includes(q);
   });
+
+  const boardPag = usePagination(filteredPatients, 10);
+  const kpiAdmittedPag = usePagination(allPatients, 10);
+  const kpiDischargedPag = usePagination(dischargedToday, 10);
+  const kpiDueMedsPag = usePagination(dueMedsList, 10);
+  const kpiAlertsPag = usePagination(criticalAndNpoPatients, 10);
 
   return (
     <div className="old-reg-stack">
@@ -162,18 +184,19 @@ export default function NurseDashboardScreen({
           </div>
 
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <select
-              value={wardName}
-              onChange={e => onWardChange(e.target.value)}
-              style={{ minWidth: 200 }}
-            >
-              <option value="">All Wards</option>
-              {wards.map(w => (
-                <option key={w.wardName} value={w.wardName}>
-                  {w.wardName} ({w.occupied} occ)
-                </option>
-              ))}
-            </select>
+            <div className="field" style={{ minWidth: 200 }}>
+              <select
+                value={wardName}
+                onChange={e => onWardChange(e.target.value)}
+              >
+                <option value="">All Wards</option>
+                {wards.map(w => (
+                  <option key={w.wardName} value={w.wardName}>
+                    {w.wardName} ({w.occupied} occ)
+                  </option>
+                ))}
+              </select>
+            </div>
             <button
               type="button"
               className="btn outline btn-sm"
@@ -202,15 +225,17 @@ export default function NurseDashboardScreen({
 
           <button
             type="button"
-            className={`stat stat-clickable ${activeKpi === 'dischargedToday' ? 'active' : ''}`}
-            onClick={() => handleSelectKpi('dischargedToday')}
+            className={`stat stat-clickable ${activeKpi === 'doctorOrders' ? 'active' : ''}`}
+            onClick={() => handleSelectKpi('doctorOrders')}
           >
-            <div className="stat-icon" style={{ background: '#e6f6f3', color: '#0f766e' }}>
-              <UserCheck />
+            <div className="stat-icon" style={{ background: '#fef3c7', color: '#b45309' }}>
+              <BellRing />
             </div>
             <div>
-              <small>Today Discharge Census</small>
-              <strong>{data.todayDischargedCount || 0}</strong>
+              <small>New Doctor Orders</small>
+              <strong>
+                {data.unacknowledgedRoundsCount || 0} Rounds · {data.unacknowledgedDietsCount || 0} Diet · {data.pendingWardServicesCount || 0} Srv
+              </strong>
             </div>
           </button>
 
@@ -244,6 +269,35 @@ export default function NurseDashboardScreen({
             </div>
           </button>
         </div>
+
+        {(data.overdueLinesCount || 0) > 0 && (
+          <div
+            style={{
+              marginTop: 12,
+              padding: '8px 12px',
+              borderRadius: 8,
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+              flexWrap: 'wrap'
+            }}
+          >
+            <span style={{ color: '#991b1b', fontSize: 13 }}>
+              <AlertTriangle size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+              <b>{data.overdueLinesCount}</b> invasive line(s)/cannula(e) overdue for replacement!
+            </span>
+            <button
+              type="button"
+              className="btn outline btn-sm"
+              onClick={() => onJumpToPatientTab('notes-lines', '')}
+            >
+              Review Lines &amp; Tubes
+            </button>
+          </div>
+        )}
       </div>
 
       {notice && (
@@ -289,20 +343,21 @@ export default function NurseDashboardScreen({
                 (allPatients.length === 0 ? (
                   <div className="empty">No active admitted patients in this ward.</div>
                 ) : (
+                  <>
                   <div className="table-wrap">
-                    <table>
+                    <table className="data-table fit-page-table">
                       <thead>
                         <tr>
-                          <th>Ward / Bed</th>
-                          <th>Patient / IPID</th>
-                          <th>Consultant</th>
-                          <th>Latest Vitals</th>
-                          <th>Tasks / Meds</th>
-                          <th>Actions</th>
+                          <th style={{ width: '13%' }}>Ward / Bed</th>
+                          <th style={{ width: '19%' }}>Patient / IPID</th>
+                          <th style={{ width: '16%' }}>Consultant</th>
+                          <th style={{ width: '21%' }}>Latest Vitals</th>
+                          <th style={{ width: '15%' }}>Tasks / Meds</th>
+                          <th style={{ width: '16%' }}>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {allPatients.map(p => (
+                        {kpiAdmittedPag.pagedItems.map(p => (
                           <tr key={p.admissionId}>
                             <td>
                               <b>{p.bedNumber}</b>
@@ -341,25 +396,28 @@ export default function NurseDashboardScreen({
                       </tbody>
                     </table>
                   </div>
+                  <PaginationBar {...kpiAdmittedPag.paginationProps} />
+                  </>
                 ))}
 
               {activeKpi === 'dischargedToday' &&
                 (dischargedToday.length === 0 ? (
                   <div className="empty">No patients discharged today in this ward scope.</div>
                 ) : (
+                  <>
                   <div className="table-wrap">
-                    <table>
+                    <table className="data-table fit-page-table">
                       <thead>
                         <tr>
-                          <th>IPID / UHID</th>
-                          <th>Patient</th>
-                          <th>Ward / Bed</th>
-                          <th>Doctor</th>
-                          <th>Discharged At</th>
+                          <th style={{ width: '19%' }}>IPID / UHID</th>
+                          <th style={{ width: '23%' }}>Patient</th>
+                          <th style={{ width: '20%' }}>Ward / Bed</th>
+                          <th style={{ width: '20%' }}>Doctor</th>
+                          <th style={{ width: '18%' }}>Discharged At</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {dischargedToday.map(a => (
+                        {kpiDischargedPag.pagedItems.map(a => (
                           <tr key={a.id || a.ipid}>
                             <td>
                               <b>{a.ipid}</b>
@@ -380,30 +438,33 @@ export default function NurseDashboardScreen({
                       </tbody>
                     </table>
                   </div>
+                  <PaginationBar {...kpiDischargedPag.paginationProps} />
+                  </>
                 ))}
 
               {activeKpi === 'dueMeds' &&
                 (dueMedsList.length === 0 ? (
                   <div className="empty">No due medication doses remaining for today.</div>
                 ) : (
+                  <>
                   <div className="table-wrap">
-                    <table>
+                    <table className="data-table fit-page-table">
                       <thead>
                         <tr>
-                          <th>Time</th>
-                          <th>Bed / Patient</th>
-                          <th>Medication</th>
-                          <th>Route / Frequency</th>
-                          <th>Status</th>
-                          <th>Action</th>
+                          <th style={{ width: '11%' }}>Time</th>
+                          <th style={{ width: '22%' }}>Bed / Patient</th>
+                          <th style={{ width: '24%' }}>Medication</th>
+                          <th style={{ width: '17%' }}>Route / Frequency</th>
+                          <th style={{ width: '12%' }}>Status</th>
+                          <th style={{ width: '14%' }}>Action</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {dueMedsList.map(s => (
+                        {kpiDueMedsPag.pagedItems.map(s => (
                           <tr key={s.id}>
                             <td>
                               <b>{s.scheduledTimeLabel}</b>
-                              {s.prn && <span className="pill" style={{ marginLeft: 4 }}>PRN</span>}
+                              {s.prn && <span className="pill" style={{ marginLeft: 4 }}>SOS</span>}
                             </td>
                             <td>
                               <b>{s.bedNumber}</b> · {s.patientName}
@@ -420,6 +481,78 @@ export default function NurseDashboardScreen({
                               >
                                 <Pill size={13} /> Open MAR
                               </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <PaginationBar {...kpiDueMedsPag.paginationProps} />
+                  </>
+                ))}
+
+              {activeKpi === 'doctorOrders' &&
+                (doctorOrdersPatients.length === 0 ? (
+                  <div className="empty">All doctor round notes, diet orders, and ward services are acknowledged/completed.</div>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="data-table fit-page-table">
+                      <thead>
+                        <tr>
+                          <th style={{ width: '12%' }}>Ward / Bed</th>
+                          <th style={{ width: '17%' }}>Patient / IPID</th>
+                          <th style={{ width: '23%' }}>Latest Doctor Round</th>
+                          <th style={{ width: '18%' }}>Diet / Allergies</th>
+                          <th style={{ width: '14%' }}>Pending Services</th>
+                          <th style={{ width: '16%' }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {doctorOrdersPatients.map(p => (
+                          <tr key={p.admissionId}>
+                            <td>
+                              <b>{p.bedNumber}</b>
+                              <small>{p.wardName}</small>
+                            </td>
+                            <td>
+                              <b>{p.patientName}</b>
+                              <small>{p.ipid}</small>
+                            </td>
+                            <td>
+                              {p.latestRoundCode ? (
+                                <>
+                                  <b>{p.latestRoundCode}</b>{' '}
+                                  {!p.latestRoundAck && <span className="pill amber">Ack Pending</span>}
+                                  <small style={{ display: 'block' }}>{p.latestRoundPlan}</small>
+                                </>
+                              ) : (
+                                <small>No round notes</small>
+                              )}
+                            </td>
+                            <td>
+                              {p.npo ? <span className="pill red">NPO</span> : <b>{p.activeDietType || 'None'}</b>}
+                              {!p.dietAck && <span className="pill amber" style={{ marginLeft: 4 }}>Ack Pending</span>}
+                              {p.dietAllergies && <small style={{ display: 'block', color: '#b91c1c' }}>Allergies: {p.dietAllergies}</small>}
+                              {p.dietInstructions && <small style={{ display: 'block' }}>{p.dietInstructions}</small>}
+                            </td>
+                            <td><b>{p.pendingWardServicesCount || 0}</b></td>
+                            <td>
+                              <div className="row-actions" style={{ gap: 5 }}>
+                                <button
+                                  type="button"
+                                  className="btn primary btn-sm"
+                                  onClick={() => onJumpToPatientTab('rounds', p.ipid)}
+                                >
+                                  <Stethoscope size={13} /> Rounds
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn outline btn-sm"
+                                  onClick={() => onJumpToPatientTab('diet-services', p.ipid)}
+                                >
+                                  <Utensils size={13} /> Diet
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -457,19 +590,20 @@ export default function NurseDashboardScreen({
                   {criticalAndNpoPatients.length === 0 ? (
                     <div className="empty">No patients match this alert filter.</div>
                   ) : (
+                    <>
                     <div className="table-wrap">
-                      <table>
+                      <table className="data-table fit-page-table">
                         <thead>
                           <tr>
-                            <th>Ward / Bed</th>
-                            <th>Patient / IPID</th>
-                            <th>Alert / NPO</th>
-                            <th>Latest Vitals</th>
-                            <th>Actions</th>
+                            <th style={{ width: '14%' }}>Ward / Bed</th>
+                            <th style={{ width: '20%' }}>Patient / IPID</th>
+                            <th style={{ width: '25%' }}>Alert / NPO</th>
+                            <th style={{ width: '23%' }}>Latest Vitals</th>
+                            <th style={{ width: '18%' }}>Actions</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {criticalAndNpoPatients.map(p => (
+                          {kpiAlertsPag.pagedItems.map(p => (
                             <tr key={p.admissionId}>
                               <td>
                                 <b>{p.bedNumber}</b>
@@ -500,6 +634,8 @@ export default function NurseDashboardScreen({
                         </tbody>
                       </table>
                     </div>
+                    <PaginationBar {...kpiAlertsPag.paginationProps} />
+                    </>
                   )}
                 </>
               )}
@@ -523,37 +659,39 @@ export default function NurseDashboardScreen({
             Active Inpatient Monitoring Board ({filteredPatients.length} / {allPatients.length})
           </h2>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', flex: '0 1 460px' }}>
-            <select
-              value={deptFilter}
-              onChange={e => setDeptFilter(e.target.value)}
-              style={{ maxWidth: 185 }}
-            >
-              <option value="">All Depts ({allPatients.length})</option>
-              {departments.map(d => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-            <input
-              value={patientQuery}
-              onChange={e => setPatientQuery(e.target.value)}
-              placeholder="Search Name, IPID, or Bed..."
-              style={{ flex: 1, minWidth: 180 }}
-            />
+            <div className="field" style={{ maxWidth: 185, minWidth: 150 }}>
+              <select
+                value={deptFilter}
+                onChange={e => setDeptFilter(e.target.value)}
+              >
+                <option value="">All Depts ({allPatients.length})</option>
+                {departments.map(d => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field" style={{ flex: 1, minWidth: 180 }}>
+              <input
+                value={patientQuery}
+                onChange={e => setPatientQuery(e.target.value)}
+                placeholder="Search Name, IPID, or Bed..."
+              />
+            </div>
           </div>
         </div>
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table nursing-board-table" style={{ width: '100%', tableLayout: 'fixed' }}>
             <thead>
               <tr>
-                <th>Ward / Bed</th>
-                <th>Patient / IPID</th>
-                <th>Consultant</th>
-                <th>Diet / NPO</th>
-                <th>Latest Vitals</th>
-                <th>Tasks / Meds</th>
-                <th>Quick Actions</th>
+                <th style={{ width: '11%' }}>Ward / Bed</th>
+                <th style={{ width: '14%' }}>Patient / IPID</th>
+                <th style={{ width: '17%' }}>Latest Doctor Round</th>
+                <th style={{ width: '14%' }}>Diet / Allergies</th>
+                <th style={{ width: '18%' }}>Latest Vitals</th>
+                <th style={{ width: '9%' }}>Tasks / Meds</th>
+                <th style={{ width: '17%' }}>Quick Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -564,7 +702,7 @@ export default function NurseDashboardScreen({
                   </td>
                 </tr>
               ) : (
-                filteredPatients.map(p => (
+                boardPag.pagedItems.map(p => (
                   <tr key={p.admissionId}>
                     <td>
                       <b>{p.bedNumber}</b>
@@ -577,60 +715,116 @@ export default function NurseDashboardScreen({
                       <small style={{ display: 'block' }}>
                         {p.ipid} · {p.age || '-'}y / {p.gender || '-'}
                       </small>
+                      <small style={{ display: 'block', color: '#64748b' }}>{p.doctor}</small>
                     </td>
                     <td>
-                      {p.doctor}
-                      <small style={{ display: 'block', color: '#64748b' }}>{p.specialization}</small>
-                    </td>
-                    <td>
-                      {p.npo ? (
-                        <span className="pill red" style={{ fontWeight: 700 }}>
-                          NPO
-                        </span>
-                      ) : p.activeDietType ? (
-                        <span className="pill">{p.activeDietType}</span>
+                      {p.latestRoundCode ? (
+                        <div>
+                          <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <b>{p.latestRoundCode}</b>
+                            {!p.latestRoundAck && <span className="pill amber">New Round</span>}
+                          </div>
+                          <small style={{ display: 'block', color: '#334155' }}>
+                            {(p.latestRoundPlan || '').slice(0, 70)}
+                            {(p.latestRoundPlan || '').length > 70 ? '...' : ''}
+                          </small>
+                        </div>
                       ) : (
-                        <small style={{ color: '#94a3b8' }}>Not ordered</small>
+                        <small style={{ color: '#94a3b8' }}>No rounds yet</small>
                       )}
                     </td>
-                    <td style={{ maxWidth: 230 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <td>
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+                        {p.npo ? (
+                          <span className="pill red" style={{ fontWeight: 700 }}>
+                            NPO
+                          </span>
+                        ) : p.activeDietType ? (
+                          <span className="pill">{p.activeDietType}</span>
+                        ) : (
+                          <small style={{ color: '#94a3b8' }}>Not ordered</small>
+                        )}
+                        {!p.dietAck && <span className="pill amber">Ack</span>}
+                      </div>
+                      {p.dietAllergies && (
+                        <small style={{ display: 'block', color: '#b91c1c', fontWeight: 600 }}>
+                          Allergy: {p.dietAllergies}
+                        </small>
+                      )}
+                      {p.dietInstructions && (
+                        <small style={{ display: 'block', color: '#475569' }}>{p.dietInstructions}</small>
+                      )}
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                         {p.latestAlertFlag === 'CRITICAL' && (
                           <span className="pill red">CRITICAL</span>
                         )}
                         {p.latestAlertFlag === 'WARNING' && (
                           <span className="pill amber">WARNING</span>
                         )}
-                        <small>{p.latestVitalsSummary}</small>
+                        <small style={{ marginTop: 0 }}>{p.latestVitalsSummary}</small>
                       </div>
                     </td>
                     <td>
                       <span>
                         <b>{p.openTasksCount}</b> tasks · <b>{p.dueMedsTodayCount}</b> meds
                       </span>
+                      {(p.pendingWardServicesCount || 0) > 0 && (
+                        <small style={{ display: 'block', color: '#0f766e' }}>
+                          <b>{p.pendingWardServicesCount}</b> ward srv
+                        </small>
+                      )}
                     </td>
                     <td>
-                      <div className="row-actions" style={{ flexWrap: 'wrap', gap: 5 }}>
+                      <div className="row-actions" style={{ flexWrap: 'wrap', gap: 4 }}>
+                        <button
+                          type="button"
+                          className="btn primary btn-sm"
+                          style={{ padding: '4px 7px', fontSize: 11 }}
+                          onClick={() => setKardexIpid(p.ipid)}
+                        >
+                          <FileHeart size={12} /> Kardex
+                        </button>
                         <button
                           type="button"
                           className="btn outline btn-sm"
+                          style={{ padding: '4px 7px', fontSize: 11 }}
+                          onClick={() => onJumpToPatientTab('rounds', p.ipid)}
+                        >
+                          <Stethoscope size={12} /> Rounds
+                        </button>
+                        <button
+                          type="button"
+                          className="btn outline btn-sm"
+                          style={{ padding: '4px 7px', fontSize: 11 }}
+                          onClick={() => onJumpToPatientTab('diet-services', p.ipid)}
+                        >
+                          <Utensils size={12} /> Diet
+                        </button>
+                        <button
+                          type="button"
+                          className="btn outline btn-sm"
+                          style={{ padding: '4px 7px', fontSize: 11 }}
                           onClick={() => onJumpToPatientTab('vitals', p.ipid)}
                         >
-                          <Activity size={13} /> Vitals
+                          <Activity size={12} /> Vitals
                         </button>
                         <button
                           type="button"
                           className="btn outline btn-sm"
+                          style={{ padding: '4px 7px', fontSize: 11 }}
                           onClick={() => onJumpToPatientTab('mar', p.ipid)}
                         >
-                          <Pill size={13} /> MAR
+                          <Pill size={12} /> MAR
                         </button>
                         <button
                           type="button"
                           className="btn outline btn-sm"
+                          style={{ padding: '4px 7px', fontSize: 11 }}
                           onClick={() => onJumpToPatientTab('tasks', p.ipid)}
                         >
-                          <ClipboardList size={13} /> Care
+                          <ClipboardList size={12} /> Care
                         </button>
                       </div>
                     </td>
@@ -640,7 +834,17 @@ export default function NurseDashboardScreen({
             </tbody>
           </table>
         </div>
+        <PaginationBar {...boardPag.paginationProps} />
       </div>
+
+      {kardexIpid && (
+        <NursingPatientKardexDrawer
+          ipid={kardexIpid}
+          onClose={() => setKardexIpid('')}
+          onJumpToPatientTab={onJumpToPatientTab}
+          onChanged={loadDashboard}
+        />
+      )}
     </div>
   );
 }

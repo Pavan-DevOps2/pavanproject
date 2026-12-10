@@ -8,6 +8,7 @@ import {
   saveBloodBankLabTest
 } from './api';
 import { extractErrorMessage, formatDateTimePayload, getCurrentDateTimeLocal } from './opUtils';
+import PaginationBar, { usePagination } from './PaginationBar';
 
 const COMPONENT_DEFAULTS = {
   WHOLE_BLOOD: { vol: 450, equip: 'Blood Centre Fridge #1 (2-6°C)', days: 35 },
@@ -69,6 +70,8 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
 
   const [labForm, setLabForm] = useState(EMPTY_LAB_FORM);
   const [savingLab, setSavingLab] = useState(false);
+  const labTestsPag = usePagination(labTests, 10);
+  const componentsPag = usePagination(components, 10);
 
   const nowLocal = getCurrentDateTimeLocal();
   const [compForm, setCompForm] = useState({
@@ -592,7 +595,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
                   </td>
                 </tr>
               ) : (
-                labTests.map(t => (
+                labTestsPag.pagedItems.map(t => (
                   <tr key={t.id}>
                     <td>
                       <strong>{t.donationCode}</strong>
@@ -635,6 +638,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
             </tbody>
           </table>
         </div>
+        <PaginationBar {...labTestsPag.paginationProps} />
       </div>
 
       <div className="card search-card">
@@ -661,7 +665,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
                   </td>
                 </tr>
               ) : (
-                components.slice(0, 20).map(u => (
+                componentsPag.pagedItems.map(u => (
                   <tr key={u.id}>
                     <td><strong>{u.componentBagNumber}</strong></td>
                     <td>{u.donationCode}</td>
@@ -679,6 +683,7 @@ export default function BloodBankLabComponentScreen({ canEdit = false, user }) {
             </tbody>
           </table>
         </div>
+        <PaginationBar {...componentsPag.paginationProps} />
       </div>
     </div>
   );

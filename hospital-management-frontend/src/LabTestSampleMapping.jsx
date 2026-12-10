@@ -11,6 +11,7 @@ import {
   toggleLabTestSampleMappingStatus
 } from './api';
 import { extractErrorMessage } from './opUtils';
+import PaginationBar, { usePagination } from './PaginationBar';
 
 export default function LabTestSampleMapping() {
   const [departments, setDepartments] = useState([]);
@@ -64,6 +65,7 @@ export default function LabTestSampleMapping() {
   const visibleMappings = testId
     ? mappings.filter(m => String(m.testId) === String(testId))
     : mappings;
+  const mappingsPag = usePagination(visibleMappings, 10);
 
   const handleAdd = async e => {
     e.preventDefault();
@@ -236,6 +238,7 @@ export default function LabTestSampleMapping() {
       <div className="card search-card">
         <h2>Configured Test Sample Mappings ({visibleMappings.length})</h2>
         {visibleMappings.length > 0 ? (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -250,7 +253,7 @@ export default function LabTestSampleMapping() {
                 </tr>
               </thead>
               <tbody>
-                {visibleMappings.map(m => (
+                {mappingsPag.pagedItems.map(m => (
                   <tr key={m.id}>
                     <td>{m.departmentName}</td>
                     <td>
@@ -307,6 +310,8 @@ export default function LabTestSampleMapping() {
               </tbody>
             </table>
           </div>
+          <PaginationBar {...mappingsPag.paginationProps} />
+          </>
         ) : (
           <div className="empty">No sample mappings found for this selection.</div>
         )}

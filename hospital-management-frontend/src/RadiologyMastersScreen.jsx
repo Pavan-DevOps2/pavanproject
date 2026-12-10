@@ -16,6 +16,7 @@ import {
   updateRadiologyTemplate
 } from './api';
 import { extractErrorMessage, formatMoney } from './opUtils';
+import PaginationBar, { usePagination } from './PaginationBar';
 
 const MODALITY_TYPES = ['XRAY', 'USG', 'CT', 'MRI', 'ECG', 'ECHO', 'MAMMO', 'FLUORO'];
 
@@ -27,6 +28,9 @@ export default function RadiologyMastersScreen() {
   const [modalities, setModalities] = useState([]);
   const [studies, setStudies] = useState([]);
   const [templates, setTemplates] = useState([]);
+  const modalitiesPag = usePagination(modalities, 10);
+  const studiesPag = usePagination(studies, 10);
+  const templatesPag = usePagination(templates, 10);
 
   const [editModId, setEditModId] = useState(null);
   const [modForm, setModForm] = useState({
@@ -94,16 +98,16 @@ export default function RadiologyMastersScreen() {
       };
       if (editModId) {
         await updateRadiologyModality(editModId, payload);
-        setNotice({ type: 'success', text: 'Modality updated.' });
+        setNotice({ type: 'success', text: 'Investigation updated.' });
       } else {
         await createRadiologyModality(payload);
-        setNotice({ type: 'success', text: 'Modality created.' });
+        setNotice({ type: 'success', text: 'Investigation created.' });
       }
       setEditModId(null);
       setModForm({ modalityCode: '', modalityName: '', modalityType: 'XRAY', roomLocation: '', defaultTatHours: '4' });
       await loadAll();
     } catch (err) {
-      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to save modality.') });
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to save investigation.') });
     } finally {
       setBusy(false);
     }
@@ -194,7 +198,7 @@ export default function RadiologyMastersScreen() {
           <Scan size={15} /> Study &amp; Tariff Master ({studies.length})
         </button>
         <button type="button" className={subTab === 'modalities' ? 'selected' : ''} onClick={() => setSubTab('modalities')}>
-          <Settings size={15} /> Modality Master ({modalities.length})
+          <Settings size={15} /> Investigation Master ({modalities.length})
         </button>
         <button type="button" className={subTab === 'templates' ? 'selected' : ''} onClick={() => setSubTab('templates')}>
           <FileText size={15} /> Report Template Master ({templates.length})
@@ -209,21 +213,21 @@ export default function RadiologyMastersScreen() {
             <div className="section-title" style={{ marginTop: 0 }}>
               <div className="section-icon"><Settings size={18} /></div>
               <div>
-                <h2>{editModId ? 'Edit Imaging Modality' : 'Add Imaging Modality'}</h2>
+                <h2>{editModId ? 'Edit Imaging Investigation' : 'Add Imaging Investigation'}</h2>
                 <p>Configure imaging equipment rooms and default turnaround time (TAT) SLAs.</p>
               </div>
             </div>
             <div className="five-col-grid">
               <div className="field">
-                <label>Modality Code <b>*</b></label>
+                <label>Investigation Code <b>*</b></label>
                 <input required value={modForm.modalityCode} onChange={e => setModForm(f => ({ ...f, modalityCode: e.target.value }))} placeholder="MOD-CT" />
               </div>
               <div className="field">
-                <label>Modality Name <b>*</b></label>
+                <label>Investigation Name <b>*</b></label>
                 <input required value={modForm.modalityName} onChange={e => setModForm(f => ({ ...f, modalityName: e.target.value }))} placeholder="64-Slice CT" />
               </div>
               <div className="field">
-                <label>Modality Type <b>*</b></label>
+                <label>Investigation Type <b>*</b></label>
                 <select value={modForm.modalityType} onChange={e => setModForm(f => ({ ...f, modalityType: e.target.value }))}>
                   {MODALITY_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
@@ -244,7 +248,7 @@ export default function RadiologyMastersScreen() {
                 </button>
               )}
               <button type="submit" className="btn primary" disabled={busy}>
-                <PlusCircle size={15} /> {editModId ? 'Update Modality' : 'Save Modality'}
+                <PlusCircle size={15} /> {editModId ? 'Update Investigation' : 'Save Investigation'}
               </button>
             </div>
           </form>
@@ -255,7 +259,7 @@ export default function RadiologyMastersScreen() {
                 <thead>
                   <tr>
                     <th>Code</th>
-                    <th>Modality Name</th>
+                    <th>Investigation Name</th>
                     <th>Type</th>
                     <th>Room</th>
                     <th>TAT (Hrs)</th>
@@ -264,7 +268,7 @@ export default function RadiologyMastersScreen() {
                   </tr>
                 </thead>
                 <tbody>
-                  {modalities.map(m => (
+                  {modalitiesPag.pagedItems.map(m => (
                     <tr key={m.id}>
                       <td><b>{m.modalityCode}</b></td>
                       <td>{m.modalityName}</td>
@@ -294,6 +298,7 @@ export default function RadiologyMastersScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...modalitiesPag.paginationProps} />
           </div>
         </>
       )}
@@ -330,9 +335,9 @@ export default function RadiologyMastersScreen() {
                 <input required value={studyForm.studyName} onChange={e => setStudyForm(f => ({ ...f, studyName: e.target.value }))} placeholder="CT Brain Plain" />
               </div>
               <div className="field">
-                <label>Modality <b>*</b></label>
+                <label>Investigation <b>*</b></label>
                 <select required value={studyForm.modalityId} onChange={e => setStudyForm(f => ({ ...f, modalityId: e.target.value }))}>
-                  <option value="">Select modality</option>
+                  <option value="">Select investigation</option>
                   {modalities.filter(m => m.active).map(m => (
                     <option key={m.id} value={m.id}>{m.modalityName} ({m.modalityType})</option>
                   ))}
@@ -396,7 +401,7 @@ export default function RadiologyMastersScreen() {
                   <tr>
                     <th>Code</th>
                     <th>Study Name</th>
-                    <th>Modality</th>
+                    <th>Investigation</th>
                     <th>Safety Flags</th>
                     <th>OP / IP Gen / ICU</th>
                     <th>Status</th>
@@ -404,7 +409,7 @@ export default function RadiologyMastersScreen() {
                   </tr>
                 </thead>
                 <tbody>
-                  {studies.map(s => (
+                  {studiesPag.pagedItems.map(s => (
                     <tr key={s.id}>
                       <td><b>{s.studyCode}</b></td>
                       <td>
@@ -448,6 +453,7 @@ export default function RadiologyMastersScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...studiesPag.paginationProps} />
           </div>
         </>
       )}
@@ -472,7 +478,7 @@ export default function RadiologyMastersScreen() {
                 <input required value={tplForm.templateName} onChange={e => setTplForm(f => ({ ...f, templateName: e.target.value }))} placeholder="Normal Chest X-Ray PA" />
               </div>
               <div className="field">
-                <label>Modality Type <b>*</b></label>
+                <label>Investigation Type <b>*</b></label>
                 <select value={tplForm.modalityType} onChange={e => setTplForm(f => ({ ...f, modalityType: e.target.value }))}>
                   {MODALITY_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
@@ -516,14 +522,14 @@ export default function RadiologyMastersScreen() {
                   <tr>
                     <th>Code</th>
                     <th>Template Name</th>
-                    <th>Modality</th>
+                    <th>Investigation</th>
                     <th>Linked Study</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {templates.map(t => (
+                  {templatesPag.pagedItems.map(t => (
                     <tr key={t.id}>
                       <td><b>{t.templateCode}</b></td>
                       <td>{t.templateName}</td>
@@ -554,6 +560,7 @@ export default function RadiologyMastersScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...templatesPag.paginationProps} />
           </div>
         </>
       )}

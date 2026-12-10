@@ -21,7 +21,10 @@ public record IpDietOrderResponse(
     LocalDateTime endDateTime,
     String status,
     String instructions,
-    String createdBy
+    String createdBy,
+    boolean nurseAcknowledged,
+    String acknowledgedByNurse,
+    LocalDateTime acknowledgedAt
 ) {
     public static IpDietOrderResponse from(IpDietOrder d) {
         IpAdmission adm = d.getIpAdmission();
@@ -45,7 +48,10 @@ public record IpDietOrderResponse(
             d.getEndDateTime(),
             d.getStatus(),
             d.getInstructions(),
-            d.getCreatedBy()
+            d.getCreatedBy(),
+            d.isNurseAcknowledged(),
+            d.getAcknowledgedByNurse(),
+            d.getAcknowledgedAt()
         );
     }
 }

@@ -6,13 +6,22 @@ import com.hospital.management.dto.IpDischargeWorklistItemResponse;
 import com.hospital.management.dto.IpDischargeWorklistPageResponse;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpCharge;
+import com.hospital.management.entity.IpDailyRoundNote;
+import com.hospital.management.entity.IpDietOrder;
 import com.hospital.management.entity.IpDischargeSummary;
 import com.hospital.management.entity.IpFinalBill;
+import com.hospital.management.entity.IpServiceOrder;
+import com.hospital.management.entity.MedicationOrder;
 import com.hospital.management.repository.IpAdmissionRepository;
 import com.hospital.management.repository.IpChargeRepository;
+import com.hospital.management.repository.IpDailyRoundNoteRepository;
+import com.hospital.management.repository.IpDietOrderRepository;
 import com.hospital.management.repository.IpDischargeSummaryRepository;
 import com.hospital.management.repository.IpFinalBillRepository;
+import com.hospital.management.repository.IpServiceOrderRepository;
+import com.hospital.management.repository.MedicationOrderRepository;
 import com.hospital.management.security.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -52,6 +61,10 @@ public class IpDischargeSummaryService {
     private final IpChargeRepository chargeRepository;
     private final IpFinalBillRepository finalBillRepository;
     private final IpAdmissionService ipAdmissionService;
+    private IpDailyRoundNoteRepository roundRepository;
+    private IpServiceOrderRepository serviceOrderRepository;
+    private MedicationOrderRepository medicationOrderRepository;
+    private IpDietOrderRepository dietOrderRepository;
 
     public IpDischargeSummaryService(
         IpDischargeSummaryRepository summaryRepository,
@@ -66,6 +79,11 @@ public class IpDischargeSummaryService {
         this.finalBillRepository = finalBillRepository;
         this.ipAdmissionService = ipAdmissionService;
     }
+
+    @Autowired(required = false) public void setRoundRepository(IpDailyRoundNoteRepository r) { this.roundRepository = r; }
+    @Autowired(required = false) public void setServiceOrderRepository(IpServiceOrderRepository r) { this.serviceOrderRepository = r; }
+    @Autowired(required = false) public void setMedicationOrderRepository(MedicationOrderRepository r) { this.medicationOrderRepository = r; }
+    @Autowired(required = false) public void setDietOrderRepository(IpDietOrderRepository r) { this.dietOrderRepository = r; }
 
     @Transactional(readOnly = true)
     public List<IpDischargeSummaryResponse> search(String query, String status) {
@@ -138,6 +156,70 @@ public class IpDischargeSummaryService {
             ));
         IpDischargeSummary existing = summaryRepository.findByIpidWithAdmission(admission.getIpid()).orElse(null);
         return toResponse(admission, existing);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Map<String, String> buildAutoDraft(String ipid) {
+        IpAdmission admission = admissionRepository.findByIpidWithPatient(ipid.trim())
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "IP admission not found for IPID: " + ipid
+            ));
+        String resolvedIpid = admission.getIpid();
+
+        StringBuilder course = new StringBuilder();
+        if (roundRepository != null) {
+            List<IpDailyRoundNote> rounds = roundRepository.search(resolvedIpid, null).stream()
+                .sorted(java.util.Comparator.comparing(
+                    (IpDailyRoundNote r) -> r.getRoundDateTime() != null ? r.getRoundDateTime() : LocalDateTime.MIN
+                ))
+                .toList();
+            for (IpDailyRoundNote r : rounds) {
+                String dt = r.getRoundDateTime() != null ? r.getRoundDateTime().toLocalDate().toString() : "";
+                course.append("[").append(dt).append(" ").append(r.getRoundType()).append(" - ").append(r.getDoctorName()).append("] ");
+                if (trimToNull(r.getAssessment()) != null) {
+                    course.append(r.getAssessment().trim()).append(". ");
+                }
+                if (trimToNull(r.getPlanAndAdvice()) != null) {
+                    course.append("Plan: ").append(r.getPlanAndAdvice().trim());
+                }
+                course.append("\n");
+            }
+        }
+
+        String procedures = "";
+        if (serviceOrderRepository != null) {
+            procedures = serviceOrderRepository.search(resolvedIpid, null, "COMPLETED").stream()
+                .map(s -> s.getServiceName() + (s.getQuantity() > 1 ? " (x" + s.getQuantity() + ")" : ""))
+                .collect(java.util.stream.Collectors.joining(", "));
+        }
+
+        String meds = "";
+        if (medicationOrderRepository != null) {
+            meds = medicationOrderRepository.search(resolvedIpid, null, "ACTIVE").stream()
+                .map(m -> m.getDrugName() + " " + m.getDose() + " " + m.getRoute() + " " + m.getFrequency()
+                    + (trimToNull(m.getInstructions()) != null ? " (" + m.getInstructions().trim() + ")" : ""))
+                .collect(java.util.stream.Collectors.joining("\n"));
+        }
+
+        String dietAdvice = "";
+        if (dietOrderRepository != null) {
+            List<IpDietOrder> diets = dietOrderRepository.findByIpAdmissionIdAndStatusIgnoreCase(admission.getId(), "ACTIVE");
+            if (!diets.isEmpty()) {
+                IpDietOrder d = diets.get(0);
+                dietAdvice = (d.isNpo() ? "NPO" : d.getDietType())
+                    + (trimToNull(d.getAllergiesAndRestrictions()) != null ? " | Restrictions: " + d.getAllergiesAndRestrictions().trim() : "")
+                    + (trimToNull(d.getInstructions()) != null ? " | " + d.getInstructions().trim() : "");
+            }
+        }
+
+        java.util.Map<String, String> draft = new java.util.LinkedHashMap<>();
+        draft.put("admissionDiagnosis", admission.getProvisionalDiagnosis() != null ? admission.getProvisionalDiagnosis() : "");
+        draft.put("finalDiagnosis", admission.getProvisionalDiagnosis() != null ? admission.getProvisionalDiagnosis() : "");
+        draft.put("hospitalCourse", course.toString().trim());
+        draft.put("proceduresPerformed", procedures);
+        draft.put("dischargeMedications", meds);
+        draft.put("dietAndActivityAdvice", dietAdvice);
+        return draft;
     }
 
     @Transactional
@@ -235,6 +317,61 @@ public class IpDischargeSummaryService {
         }
 
         return toResponse(admission, saved);
+    }
+
+    @Transactional
+    public synchronized IpDischargeSummary getOrCreateDraftSummary(IpAdmission admission) {
+        return summaryRepository.findByIpidWithAdmission(admission.getIpid())
+            .orElseGet(() -> {
+                IpDischargeSummary ds = new IpDischargeSummary();
+                ds.setSummaryCode(generateNextSummaryCode(LocalDate.now()));
+                ds.setIpAdmission(admission);
+                ds.setIpid(admission.getIpid());
+                ds.setPmrn(admission.getPmrn());
+                ds.setStatus("DRAFT");
+                ds.setAdmissionDiagnosis(admission.getProvisionalDiagnosis());
+                return summaryRepository.save(ds);
+            });
+    }
+
+    @Transactional
+    public synchronized IpDischargeSummary syncBillingClearance(IpAdmission admission, boolean cleared, String actor) {
+        IpDischargeSummary ds = prepareMutableDraft(admission);
+        ds.setBillingCleared(cleared);
+        if (cleared) {
+            ds.setBillingClearedBy(actor);
+            ds.setBillingClearedAt(LocalDateTime.now());
+        } else {
+            ds.setBillingClearedBy(null);
+            ds.setBillingClearedAt(null);
+        }
+        return updateReadyStatusAndSave(ds);
+    }
+
+    @Transactional
+    public synchronized IpDischargeSummary syncPharmacyClearance(IpAdmission admission, boolean cleared) {
+        IpDischargeSummary ds = prepareMutableDraft(admission);
+        ds.setPharmacyCleared(cleared);
+        return updateReadyStatusAndSave(ds);
+    }
+
+    private IpDischargeSummary prepareMutableDraft(IpAdmission admission) {
+        IpDischargeSummary ds = getOrCreateDraftSummary(admission);
+        if ("FINALIZED".equalsIgnoreCase(ds.getStatus())) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Cannot modify clearance on a finalized discharge summary"
+            );
+        }
+        return ds;
+    }
+
+    private IpDischargeSummary updateReadyStatusAndSave(IpDischargeSummary ds) {
+        ds.setStatus(
+            ds.isNursingCleared() && ds.isBillingCleared() && ds.isPharmacyCleared()
+                ? "READY_FOR_DISCHARGE"
+                : "DRAFT"
+        );
+        return summaryRepository.save(ds);
     }
 
     private void applyFields(IpDischargeSummary s, IpDischargeSummaryRequest r, String actor) {

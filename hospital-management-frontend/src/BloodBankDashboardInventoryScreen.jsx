@@ -20,6 +20,7 @@ import {
   getBloodBankRequests,
   updateBloodBankInventoryStatus
 } from './api';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage, getTodayIso, scrollElementIntoView } from './opUtils';
 
 const COMPONENT_COLUMNS = [
@@ -80,6 +81,11 @@ export default function BloodBankDashboardInventoryScreen({
   const [detailIssues, setDetailIssues] = useState([]);
   const [detailRequests, setDetailRequests] = useState([]);
   const detailRef = useRef(null);
+  const detailUnitsPag = usePagination(detailUnits, 10);
+  const detailCollectionsPag = usePagination(detailCollections, 10);
+  const detailIssuesPag = usePagination(detailIssues, 10);
+  const detailRequestsPag = usePagination(detailRequests, 10);
+  const inventoryPag = usePagination(inventory, 10);
 
   const loadKpiDetail = async kpiKey => {
     if (!kpiKey) return;
@@ -497,6 +503,7 @@ export default function BloodBankDashboardInventoryScreen({
                   (detailUnits.length === 0 ? (
                     <div className="empty">No blood component units found for this metric.</div>
                   ) : (
+                    <>
                     <div className="table-wrap">
                       <table>
                         <thead>
@@ -512,7 +519,7 @@ export default function BloodBankDashboardInventoryScreen({
                           </tr>
                         </thead>
                         <tbody>
-                          {detailUnits.map(u => {
+                          {detailUnitsPag.pagedItems.map(u => {
                             const badge = STOCK_BADGE_STYLE[u.stockStatus] || {
                               background: '#f1f5f9',
                               color: '#334155'
@@ -545,12 +552,15 @@ export default function BloodBankDashboardInventoryScreen({
                         </tbody>
                       </table>
                     </div>
+                    <PaginationBar {...detailUnitsPag.paginationProps} />
+                    </>
                   ))}
 
                 {activeKpi === 'todaysCollection' &&
                   (detailCollections.length === 0 ? (
                     <div className="empty">No donor blood collections recorded today.</div>
                   ) : (
+                    <>
                     <div className="table-wrap">
                       <table>
                         <thead>
@@ -565,7 +575,7 @@ export default function BloodBankDashboardInventoryScreen({
                           </tr>
                         </thead>
                         <tbody>
-                          {detailCollections.map(c => (
+                          {detailCollectionsPag.pagedItems.map(c => (
                             <tr key={c.id}>
                               <td><b>{c.donationCode}</b></td>
                               <td>
@@ -586,12 +596,15 @@ export default function BloodBankDashboardInventoryScreen({
                         </tbody>
                       </table>
                     </div>
+                    <PaginationBar {...detailCollectionsPag.paginationProps} />
+                    </>
                   ))}
 
                 {activeKpi === 'todaysIssue' &&
                   (detailIssues.length === 0 ? (
                     <div className="empty">No blood units issued today.</div>
                   ) : (
+                    <>
                     <div className="table-wrap">
                       <table>
                         <thead>
@@ -604,7 +617,7 @@ export default function BloodBankDashboardInventoryScreen({
                           </tr>
                         </thead>
                         <tbody>
-                          {detailIssues.map(i => (
+                          {detailIssuesPag.pagedItems.map(i => (
                             <tr key={i.id}>
                               <td>
                                 <b>{i.issueCode}</b>
@@ -625,12 +638,15 @@ export default function BloodBankDashboardInventoryScreen({
                         </tbody>
                       </table>
                     </div>
+                    <PaginationBar {...detailIssuesPag.paginationProps} />
+                    </>
                   ))}
 
                 {activeKpi === 'pendingRequests' &&
                   (detailRequests.length === 0 ? (
                     <div className="empty">No pending blood requests.</div>
                   ) : (
+                    <>
                     <div className="table-wrap">
                       <table>
                         <thead>
@@ -645,7 +661,7 @@ export default function BloodBankDashboardInventoryScreen({
                           </tr>
                         </thead>
                         <tbody>
-                          {detailRequests.map(r => (
+                          {detailRequestsPag.pagedItems.map(r => (
                             <tr key={r.id}>
                               <td><b>{r.requestCode}</b></td>
                               <td>
@@ -668,6 +684,8 @@ export default function BloodBankDashboardInventoryScreen({
                         </tbody>
                       </table>
                     </div>
+                    <PaginationBar {...detailRequestsPag.paginationProps} />
+                    </>
                   ))}
               </>
             )}
@@ -931,7 +949,7 @@ export default function BloodBankDashboardInventoryScreen({
                   </td>
                 </tr>
               ) : (
-                inventory.map(u => {
+                inventoryPag.pagedItems.map(u => {
                   const badge = STOCK_BADGE_STYLE[u.stockStatus] || { background: '#f1f5f9', color: '#334155' };
                   return (
                     <tr key={u.id}>
@@ -1001,6 +1019,7 @@ export default function BloodBankDashboardInventoryScreen({
             </tbody>
           </table>
         </div>
+        <PaginationBar {...inventoryPag.paginationProps} />
       </div>
     </div>
   );

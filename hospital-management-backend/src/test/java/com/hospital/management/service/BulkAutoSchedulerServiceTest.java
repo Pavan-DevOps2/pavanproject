@@ -1,5 +1,6 @@
 package com.hospital.management.service;
 
+import com.hospital.management.dto.BulkAutoDtos;
 import com.hospital.management.dto.BulkGenerationRequest;
 import com.hospital.management.dto.BulkGenerationResponse;
 import com.hospital.management.entity.BulkAutoRunLog;
@@ -15,12 +16,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -56,6 +60,7 @@ class BulkAutoSchedulerServiceTest {
         s.setEndTime(LocalTime.of(17, 0));
         s.setIntervalMinutes(15);
         s.setActiveDays("MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY,SATURDAY");
+        s.setMinUnitsPerRun(maxCap);
         s.setMaxUnitsPerRun(maxCap);
         s.setEnabled(true);
 
@@ -257,5 +262,73 @@ class BulkAutoSchedulerServiceTest {
         BulkGenerationRequest.SpecializationCount item = captor.getValue().items().get(0);
         assertEquals(10, item.totalCount());
         assertEquals(0, item.oldMaleCount() + item.oldFemaleCount(), "Zero Old when configured Old target is 0");
+    }
+
+    @Test
+    void usesRangeBetweenMinAndMaxUnitsPerRunAndVariesOrderWithoutForcingAllSmallDepts() {
+        BulkAutoSchedule s = sampleSchedule(0, 0, 0, 0, 15);
+        s.setMinUnitsPerRun(8);
+        s.setMaxUnitsPerRun(15);
+        s.setSpreadAcrossDepartments(true);
+        s.setItems(List.of(
+            deptItem(s, 1L, "General Medicine", 30, 30, 10, 10),   // 80 -> 50% = 40
+            deptItem(s, 2L, "General Surgery", 30, 30, 10, 10),    // 80 -> 50% = 40
+            deptItem(s, 3L, "Pediatrics", 8, 8, 2, 2),             // 20 -> 50% = 10
+            deptItem(s, 4L, "Orthopedics", 8, 8, 2, 2),            // 20 -> 50% = 10
+            deptItem(s, 5L, "Ophthalmology", 4, 4, 1, 1),          // 10 -> 50% = 5
+            deptItem(s, 6L, "Obstetrics", 4, 4, 1, 1),             // 10 -> 50% = 5
+            deptItem(s, 7L, "Gynecology", 2, 2, 1, 1),             // 6 -> 50% = 3
+            deptItem(s, 8L, "Dermatology", 2, 2, 1, 1),            // 6 -> 50% = 3
+            deptItem(s, 9L, "Psychiatry", 1, 1, 0, 0),             // 2 -> 50% = 1
+            deptItem(s, 10L, "Dentistry", 1, 1, 0, 0),             // 2 -> 50% = 1
+            deptItem(s, 11L, "ENT", 1, 1, 0, 0),                   // 2 -> 50% = 1
+            deptItem(s, 12L, "Emergency Medicine", 1, 1, 0, 0)     // 2 -> 50% = 1
+        ));
+        LocalDateTime noon = LocalDateTime.of(2026, 12, 8, 13, 0); // 50% pace -> total gap = 120
+
+        when(consultationRepository.countGroupedBySpecializationAndSource(noon.toLocalDate())).thenReturn(List.of());
+        when(scheduleRepository.save(any(BulkAutoSchedule.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(runLogRepository.save(any(BulkAutoRunLog.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(bulkRegistrationService.generateBulkPatients(any(BulkGenerationRequest.class))).thenAnswer(inv -> {
+            BulkGenerationRequest req = inv.getArgument(0);
+            int total = req.items().stream().mapToInt(BulkGenerationRequest.SpecializationCount::totalCount).sum();
+            return new BulkGenerationResponse(total, total, 0, total, 0, "SYSTEM", List.of());
+        });
+
+        Set<Integer> observedTotals = new HashSet<>();
+        Set<List<String>> observedOrders = new HashSet<>();
+        for (int run = 0; run < 15; run++) {
+            BulkAutoRunLog logRow = service.executeScheduleInternal(s, noon, false);
+            assertTrue(logRow.getGeneratedTotal() >= 8 && logRow.getGeneratedTotal() <= 15);
+            observedTotals.add(logRow.getGeneratedTotal());
+        }
+
+        ArgumentCaptor<BulkGenerationRequest> captor = ArgumentCaptor.forClass(BulkGenerationRequest.class);
+        verify(bulkRegistrationService, times(15)).generateBulkPatients(captor.capture());
+        for (BulkGenerationRequest req : captor.getAllValues()) {
+            assertTrue(req.items().size() < 12, "Small-count departments must not all be forced into every run");
+            observedOrders.add(req.items().stream().map(BulkGenerationRequest.SpecializationCount::specialization).toList());
+        }
+        assertTrue(observedTotals.size() > 1, "Run counts should vary within [minUnitsPerRun, maxUnitsPerRun]");
+        assertTrue(observedOrders.size() > 1, "Department order should vary across runs");
+    }
+
+    @Test
+    void rejectsMinUnitsGreaterThanMaxUnits() {
+        BulkAutoDtos.ScheduleRequest req = new BulkAutoDtos.ScheduleRequest(
+            "Bad Range",
+            LocalTime.of(9, 0),
+            LocalTime.of(16, 0),
+            15,
+            List.of("MONDAY"),
+            18,
+            10,
+            true,
+            25,
+            true,
+            List.of(new BulkAutoDtos.ScheduleItemRequest("Cardiology", 5, 5, 0, 0))
+        );
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.createSchedule(req));
+        assertEquals(400, ex.getStatusCode().value());
     }
 }

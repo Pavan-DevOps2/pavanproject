@@ -25,6 +25,7 @@ public record NursingVitalsResponse(
     Integer intakeMl,
     Integer outputMl,
     String alertFlag,
+    Integer mewsScore,
     String recordedByNurse,
     String notes
 ) {
@@ -53,6 +54,7 @@ public record NursingVitalsResponse(
             v.getIntakeMl(),
             v.getOutputMl(),
             v.getAlertFlag(),
+            v.getMewsScore(),
             v.getRecordedByNurse(),
             v.getNotes()
         );

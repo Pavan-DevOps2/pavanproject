@@ -8,8 +8,9 @@ import {
   UserCheck,
   Users
 } from 'lucide-react';
-import { generateBulkIpAdmissions, getBulkIpSummary } from './api';
+import { generateBulkIpAdmissions, getBulkIpSummary, getModelCaseSheets } from './api';
 import SpecializationSelector, { usePersistedSpecializations } from './SpecializationSelector';
+import PaginationBar, { usePagination } from './PaginationBar';
 import {
   extractErrorMessage,
   formatDateTimePayload,
@@ -25,11 +26,14 @@ export default function BulkIpRegistrationScreen() {
     departments: []
   });
   const [counts, setCounts] = useState({});
+  const [caseSheets, setCaseSheets] = useState([]);
+  const [selectedCaseSheets, setSelectedCaseSheets] = useState({});
   const [admitDateTime, setAdmitDateTime] = useState(getCurrentDateTimeLocal);
   const [maxDateTimeLocal, setMaxDateTimeLocal] = useState(getCurrentDateTimeLocal);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [result, setResult] = useState(null);
+  const admittedPag = usePagination(result?.admittedPatients || [], 10);
 
   const selectedAdmitDate = admitDateTime ? admitDateTime.slice(0, 10) : '';
 
@@ -53,6 +57,12 @@ export default function BulkIpRegistrationScreen() {
   useEffect(() => {
     loadSummary(selectedAdmitDate);
   }, [selectedAdmitDate]);
+
+  useEffect(() => {
+    getModelCaseSheets({ activeOnly: true })
+      .then(({ data }) => setCaseSheets(data || []))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => setMaxDateTimeLocal(getCurrentDateTimeLocal()), 30000);
@@ -133,7 +143,8 @@ export default function BulkIpRegistrationScreen() {
         items: visibleDeptRows.map(d => ({
           department: d.department,
           maleCount: counts[d.department]?.maleCount || 0,
-          femaleCount: counts[d.department]?.femaleCount || 0
+          femaleCount: counts[d.department]?.femaleCount || 0,
+          modelCaseSheetId: selectedCaseSheets[d.department] ? Number(selectedCaseSheets[d.department]) : null
         }))
       };
       const { data } = await generateBulkIpAdmissions(payload);
@@ -243,6 +254,7 @@ export default function BulkIpRegistrationScreen() {
               <thead>
                 <tr>
                   <th>Department</th>
+                  <th>Model Case Sheet (Treatment)</th>
                   <th>Available Beds</th>
                   <th>Male Patients</th>
                   <th>Female Patients</th>
@@ -252,7 +264,7 @@ export default function BulkIpRegistrationScreen() {
               <tbody>
                 {visibleDeptRows.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="empty">
+                    <td colSpan={6} className="empty">
                       No specialization selected. Click required departments above to enter counts.
                     </td>
                   </tr>
@@ -260,6 +272,9 @@ export default function BulkIpRegistrationScreen() {
                 visibleDeptRows.map(d => {
                   const row = counts[d.department] || { maleCount: 0, femaleCount: 0 };
                   const rowTotal = row.maleCount + row.femaleCount;
+                  const deptSheets = caseSheets.filter(
+                    cs => String(cs.specialization || '').toLowerCase() === String(d.department || '').toLowerCase()
+                  );
                   return (
                     <tr key={d.department}>
                       <td>
@@ -267,6 +282,22 @@ export default function BulkIpRegistrationScreen() {
                         {d.department === 'Pediatrics' && (
                           <small className="doc-list">Age limit: up to 14 years</small>
                         )}
+                      </td>
+                      <td>
+                        <select
+                          value={selectedCaseSheets[d.department] || ''}
+                          onChange={e =>
+                            setSelectedCaseSheets(prev => ({ ...prev, [d.department]: e.target.value }))
+                          }
+                          style={{ minWidth: 190 }}
+                        >
+                          <option value="">Auto-match by Dept / Age / Gender</option>
+                          {deptSheets.map(cs => (
+                            <option key={cs.id} value={cs.id}>
+                              {cs.caseSheetCode} · {cs.diagnosisName} ({cs.minStayDays}-{cs.maxStayDays}d)
+                            </option>
+                          ))}
+                        </select>
                       </td>
                       <td>
                         <b>{d.availableTotalBeds}</b>{' '}
@@ -303,7 +334,7 @@ export default function BulkIpRegistrationScreen() {
               </tbody>
               <tfoot>
                 <tr className="matrix-total-row">
-                  <td colSpan="2">
+                  <td colSpan="3">
                     <b>Batch Totals</b>
                   </td>
                   <td>
@@ -361,7 +392,7 @@ export default function BulkIpRegistrationScreen() {
                 </tr>
               </thead>
               <tbody>
-                {(result.admittedPatients || []).map(a => (
+                {admittedPag.pagedItems.map(a => (
                   <tr key={a.id || a.ipid}>
                     <td>
                       <b>{a.ipid}</b>
@@ -403,6 +434,7 @@ export default function BulkIpRegistrationScreen() {
               </tbody>
             </table>
           </div>
+          <PaginationBar {...admittedPag.paginationProps} />
         </div>
       )}
     </div>

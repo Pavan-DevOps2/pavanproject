@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import {
   Activity,
   Archive,
@@ -10,6 +10,7 @@ import {
   UserPlus
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { usePersistedTab } from './usePersistedTab';
 import BloodBankDashboardInventoryScreen from './BloodBankDashboardInventoryScreen';
 import BloodBankDonorCollectionScreen from './BloodBankDonorCollectionScreen';
 import BloodBankIssueTransfusionScreen from './BloodBankIssueTransfusionScreen';
@@ -46,7 +47,11 @@ export default function BloodBankModule() {
     return '';
   };
 
-  const [tab, setTab] = useState(firstAllowed);
+  const [tab, setTab] = usePersistedTab(
+    'hms_bloodbank_tab',
+    firstAllowed,
+    ['dashboard', 'donor', 'lab', 'inventory', 'requests', 'issue', 'reports']
+  );
 
   useEffect(() => {
     const allowedMap = {

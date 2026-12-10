@@ -102,13 +102,20 @@ export default function SpecializationSelector({
   onSelectAll,
   onClearAll,
   label = 'Required Specializations',
-  inGrid = false
+  inGrid = false,
+  searchable = false,
+  itemNoun = 'specializations',
+  emptyPlaceholder = 'Select required specializations...'
 }) {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
   const wrapRef = useRef(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setSearch('');
+      return;
+    }
     const handleOutside = e => {
       if (wrapRef.current && !wrapRef.current.contains(e.target)) {
         setOpen(false);
@@ -132,12 +139,14 @@ export default function SpecializationSelector({
   const selectedNames = names.filter(n => selectedSet.has(n));
   const summaryText =
     selectedNames.length === 0
-      ? 'Select required specializations...'
+      ? emptyPlaceholder
       : selectedNames.length === names.length
-        ? `All Specializations (${names.length})`
+        ? `All (${names.length})`
         : selectedNames.length <= 2
           ? selectedNames.join(', ')
-          : `${selectedNames.length} of ${names.length} specializations selected`;
+          : `${selectedNames.length} of ${names.length} ${itemNoun} selected`;
+  const q = searchable ? search.trim().toLowerCase() : '';
+  const visibleNames = q ? names.filter(n => n.toLowerCase().includes(q)) : names;
 
   return (
     <div
@@ -199,29 +208,38 @@ export default function SpecializationSelector({
                 background: '#f8fafc',
                 borderBottom: '1px solid #e1e8f0',
                 padding: '8px 10px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 8
+                display: 'grid',
+                gap: 6
               }}
             >
-              <span style={{ fontSize: 11, fontWeight: 600, color: '#486581' }}>
-                {selectedNames.length} / {names.length} selected
-              </span>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button type="button" className="btn light btn-sm" onClick={onSelectAll}>
-                  All
-                </button>
-                <button type="button" className="btn light btn-sm" onClick={onClearAll}>
-                  Clear
-                </button>
-                <button type="button" className="btn primary btn-sm" onClick={() => setOpen(false)}>
-                  Done
-                </button>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: '#486581' }}>
+                  {selectedNames.length} / {names.length} selected
+                </span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button type="button" className="btn light btn-sm" onClick={onSelectAll}>
+                    All
+                  </button>
+                  <button type="button" className="btn light btn-sm" onClick={onClearAll}>
+                    Clear
+                  </button>
+                  <button type="button" className="btn primary btn-sm" onClick={() => setOpen(false)}>
+                    Done
+                  </button>
+                </div>
               </div>
+              {searchable && (
+                <input
+                  type="text"
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder={`Filter ${itemNoun}...`}
+                  style={{ width: '100%', padding: '5px 8px', fontSize: 12 }}
+                />
+              )}
             </div>
 
-            {names.map(name => {
+            {visibleNames.map(name => {
               const active = selectedSet.has(name);
               return (
                 <button

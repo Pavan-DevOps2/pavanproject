@@ -19,6 +19,7 @@ import {
   updateLabTestReportMapping
 } from './api';
 import { exportLabReportPdf } from './pdfReportUtils';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage } from './opUtils';
 
 export default function LabTestReportMapping() {
@@ -34,6 +35,7 @@ export default function LabTestReportMapping() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+  const mappingsPag = usePagination(mappings, 10);
 
   const loadMasters = async () => {
     try {
@@ -337,6 +339,7 @@ export default function LabTestReportMapping() {
           Mapped Report Templates{selectedTest ? ` — ${selectedTest.testName}` : ''} ({mappings.length})
         </h2>
         {mappings.length > 0 ? (
+          <>
           <div className="table-wrap">
             <table>
               <thead>
@@ -350,7 +353,7 @@ export default function LabTestReportMapping() {
                 </tr>
               </thead>
               <tbody>
-                {mappings.map(m => (
+                {mappingsPag.pagedItems.map(m => (
                   <tr key={m.id}>
                     <td>
                       <b>{m.templateCode}</b>
@@ -424,6 +427,8 @@ export default function LabTestReportMapping() {
               </tbody>
             </table>
           </div>
+          <PaginationBar {...mappingsPag.paginationProps} />
+          </>
         ) : (
           <div className="empty">No report templates mapped to this test yet.</div>
         )}

@@ -11,6 +11,7 @@ import {
   updatePharmacySupplier
 } from './api';
 import { useAuth } from './AuthContext';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage, formatMoney, scrollElementIntoView } from './opUtils';
 
 const CATEGORIES = ['TABLET', 'CAPSULE', 'INJECTION', 'SYRUP', 'IV_FLUID', 'OINTMENT', 'DROPS', 'SURGICAL'];
@@ -66,6 +67,8 @@ export default function PharmacyMasterScreen() {
   const [supForm, setSupForm] = useState(EMPTY_SUPPLIER);
   const [supBusy, setSupBusy] = useState(false);
   const supFormRef = useRef(null);
+  const medsPag = usePagination(meds, 10);
+  const supsPag = usePagination(suppliers, 10);
 
   const loadMedicines = async (q = medQuery, cat = medCategory) => {
     try {
@@ -448,7 +451,7 @@ export default function PharmacyMasterScreen() {
                     <tr>
                       <td colSpan={canEdit ? 9 : 8} className="empty">No medicines matched the selected filter.</td>
                     </tr>
-                  ) : meds.map(m => (
+                  ) : medsPag.pagedItems.map(m => (
                     <tr key={m.id}>
                       <td><b>{m.itemCode}</b></td>
                       <td>
@@ -492,6 +495,7 @@ export default function PharmacyMasterScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...medsPag.paginationProps} />
           </div>
         </>
       )}
@@ -640,7 +644,7 @@ export default function PharmacyMasterScreen() {
                     <tr>
                       <td colSpan={canEdit ? 7 : 6} className="empty">No suppliers found.</td>
                     </tr>
-                  ) : suppliers.map(s => (
+                  ) : supsPag.pagedItems.map(s => (
                     <tr key={s.id}>
                       <td><b>{s.supplierCode}</b></td>
                       <td>
@@ -678,6 +682,7 @@ export default function PharmacyMasterScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...supsPag.paginationProps} />
           </div>
         </>
       )}

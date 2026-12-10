@@ -6,17 +6,31 @@ import com.hospital.management.dto.IpChargeRequest;
 import com.hospital.management.dto.IpFinalizeBillRequest;
 import com.hospital.management.dto.LabOrderCreateRequest;
 import com.hospital.management.dto.LabPageResponse;
+import com.hospital.management.dto.PendingDiagnosticBillingItem;
 import com.hospital.management.dto.RadiologyDtos;
 import com.hospital.management.entity.IpAdmission;
 import com.hospital.management.entity.IpAdvance;
 import com.hospital.management.entity.IpCharge;
+import com.hospital.management.entity.IpDischargeSummary;
 import com.hospital.management.entity.IpFinalBill;
+import com.hospital.management.entity.LabOrder;
+import com.hospital.management.entity.LabOrderTest;
+import com.hospital.management.entity.Patient;
+import com.hospital.management.entity.RadiologyOrder;
+import com.hospital.management.entity.RadiologyOrderItem;
+import com.hospital.management.entity.RadiologyStudy;
 import com.hospital.management.entity.ServiceMaster;
 import com.hospital.management.repository.IpAdmissionRepository;
 import com.hospital.management.repository.IpAdvanceRepository;
 import com.hospital.management.repository.IpChargeRepository;
+import com.hospital.management.repository.IpDischargeSummaryRepository;
 import com.hospital.management.repository.IpFinalBillRepository;
+import com.hospital.management.repository.LabOrderRepository;
+import com.hospital.management.repository.LabOrderTestRepository;
+import com.hospital.management.repository.RadiologyOrderItemRepository;
+import com.hospital.management.repository.RadiologyOrderRepository;
 import com.hospital.management.repository.ServiceMasterRepository;
+import com.hospital.management.security.SecurityUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -47,6 +61,12 @@ public class IpBillingService {
     private final ServiceMasterRepository serviceRepository;
     private ObjectProvider<LabOrderService> labOrderServiceProvider;
     private ObjectProvider<RadiologyOrderService> radiologyOrderServiceProvider;
+    private LabOrderRepository labOrderRepository;
+    private LabOrderTestRepository labOrderTestRepository;
+    private RadiologyOrderRepository radiologyOrderRepository;
+    private RadiologyOrderItemRepository radiologyOrderItemRepository;
+    private IpDischargeSummaryRepository dischargeSummaryRepository;
+    private IpDischargeSummaryService dischargeSummaryService;
 
     public IpBillingService(
         IpAdmissionRepository admissionRepository,
@@ -70,6 +90,124 @@ public class IpBillingService {
     @Autowired(required = false)
     public void setRadiologyOrderServiceProvider(ObjectProvider<RadiologyOrderService> radiologyOrderServiceProvider) {
         this.radiologyOrderServiceProvider = radiologyOrderServiceProvider;
+    }
+
+    @Autowired(required = false)
+    public void setLabOrderRepository(LabOrderRepository labOrderRepository) {
+        this.labOrderRepository = labOrderRepository;
+    }
+
+    @Autowired(required = false)
+    public void setLabOrderTestRepository(LabOrderTestRepository labOrderTestRepository) {
+        this.labOrderTestRepository = labOrderTestRepository;
+    }
+
+    @Autowired(required = false)
+    public void setRadiologyOrderRepository(RadiologyOrderRepository radiologyOrderRepository) {
+        this.radiologyOrderRepository = radiologyOrderRepository;
+    }
+
+    @Autowired(required = false)
+    public void setRadiologyOrderItemRepository(RadiologyOrderItemRepository radiologyOrderItemRepository) {
+        this.radiologyOrderItemRepository = radiologyOrderItemRepository;
+    }
+
+    @Autowired(required = false)
+    public void setDischargeSummaryRepository(IpDischargeSummaryRepository dischargeSummaryRepository) {
+        this.dischargeSummaryRepository = dischargeSummaryRepository;
+    }
+
+    @Autowired(required = false)
+    public void setDischargeSummaryService(IpDischargeSummaryService dischargeSummaryService) {
+        this.dischargeSummaryService = dischargeSummaryService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<PendingDiagnosticBillingItem> getPendingDoctorOrders(Long admissionId) {
+        IpAdmission adm = admissionRepository.findById(admissionId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found: " + admissionId));
+        List<PendingDiagnosticBillingItem> out = new java.util.ArrayList<>();
+        Patient p = adm.getPatient();
+        String pName = p != null ? (p.getFirstName() + " " + (p.getLastName() != null ? p.getLastName() : "")).trim() : "";
+
+        if (labOrderRepository != null && labOrderTestRepository != null) {
+            for (LabOrder lo : labOrderRepository.findUnbilledOrders("IP", null, adm.getIpid(), null)) {
+                for (LabOrderTest ot : labOrderTestRepository.findByLabOrderIdOrdered(lo.getId())) {
+                    ServiceMaster svc = serviceRepository.findByLabTestId(ot.getLabTest().getId()).orElse(null);
+                    BigDecimal rate = svc != null
+                        ? resolveIpTierRate(svc, adm.getWardName(), adm.getBedType())
+                        : (ot.getLabTest().getTestPrice() != null ? ot.getLabTest().getTestPrice() : BigDecimal.ZERO);
+                    out.add(new PendingDiagnosticBillingItem(
+                        "LAB",
+                        lo.getId(),
+                        lo.getLabOrderNo(),
+                        "IP",
+                        adm.getOpid(),
+                        adm.getIpid(),
+                        p != null ? p.getId() : null,
+                        pName,
+                        adm.getPmrn(),
+                        lo.getOrderingDoctor(),
+                        lo.getOrderDateTime(),
+                        lo.getPriority(),
+                        svc != null ? svc.getId() : null,
+                        svc != null ? svc.getCode() : ot.getTestCodeSnapshot(),
+                        svc != null ? svc.getName() : ot.getTestNameSnapshot(),
+                        svc != null && svc.getCategory() != null ? svc.getCategory().getName() : "Laboratory",
+                        ot.getLabTest().getId(),
+                        null,
+                        rate != null ? rate : BigDecimal.ZERO
+                    ));
+                }
+            }
+        }
+
+        if (radiologyOrderRepository != null && radiologyOrderItemRepository != null) {
+            List<RadiologyOrder> radOrders = radiologyOrderRepository.findUnbilledOrders("IP", null, adm.getIpid(), null);
+            if (!radOrders.isEmpty()) {
+                var byOrder = radiologyOrderItemRepository.findByOrderIds(radOrders.stream().map(RadiologyOrder::getId).toList())
+                    .stream().collect(java.util.stream.Collectors.groupingBy(it -> it.getRadOrder().getId()));
+                for (RadiologyOrder ro : radOrders) {
+                    for (RadiologyOrderItem item : byOrder.getOrDefault(ro.getId(), List.of())) {
+                        if ("CANCELLED".equalsIgnoreCase(item.getItemStatus())) continue;
+                        RadiologyStudy study = item.getStudy();
+                        ServiceMaster svc = serviceRepository.findByRadiologyStudyId(study.getId()).orElse(null);
+                        BigDecimal rate = svc != null
+                            ? resolveIpTierRate(svc, adm.getWardName(), adm.getBedType())
+                            : resolveRadStudyIpRate(study, adm.getWardName(), adm.getBedType());
+                        out.add(new PendingDiagnosticBillingItem(
+                            "RADIOLOGY",
+                            ro.getId(),
+                            ro.getRadOrderNo(),
+                            "IP",
+                            adm.getOpid(),
+                            adm.getIpid(),
+                            p != null ? p.getId() : null,
+                            pName,
+                            adm.getPmrn(),
+                            ro.getOrderingDoctor(),
+                            ro.getOrderDateTime(),
+                            ro.getPriority(),
+                            svc != null ? svc.getId() : null,
+                            svc != null ? svc.getCode() : item.getStudyCode(),
+                            svc != null ? svc.getName() : item.getStudyName(),
+                            svc != null && svc.getCategory() != null ? svc.getCategory().getName() : "Radiology",
+                            null,
+                            study.getId(),
+                            rate != null ? rate : BigDecimal.ZERO
+                        ));
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private BigDecimal resolveRadStudyIpRate(RadiologyStudy study, String wardName, String bedType) {
+        String combined = ((wardName != null ? wardName : "") + " " + (bedType != null ? bedType : "")).toUpperCase();
+        if (combined.contains("ICU") || combined.contains("NICU")) return study.getIpIcuRate();
+        if (combined.contains("SEMI") || combined.contains("SPECIAL") || combined.contains("PRIVATE")) return study.getIpSpecialRate();
+        return study.getIpGeneralRate();
     }
 
     @Transactional(readOnly = true)
@@ -146,8 +284,23 @@ public class IpBillingService {
         charge.setLabTestId(resolvedLabTestId);
         IpCharge savedCharge = chargeRepository.save(charge);
 
-        boolean createdFromLabOrder = savedCharge.getDescription() != null
-            && savedCharge.getDescription().contains("(IPL-");
+        if (request.labOrderId() != null && labOrderRepository != null) {
+            labOrderRepository.findById(request.labOrderId()).ifPresent(lo -> {
+                lo.setBillingStatus("BILLED");
+                lo.setBillRefNo("CHG-" + savedCharge.getId());
+                labOrderRepository.save(lo);
+            });
+        }
+        if (request.radiologyOrderId() != null && radiologyOrderRepository != null) {
+            radiologyOrderRepository.findById(request.radiologyOrderId()).ifPresent(ro -> {
+                ro.setBillingStatus("BILLED");
+                ro.setBillRefNo("CHG-" + savedCharge.getId());
+                radiologyOrderRepository.save(ro);
+            });
+        }
+
+        boolean createdFromLabOrder = request.labOrderId() != null || (savedCharge.getDescription() != null
+            && savedCharge.getDescription().contains("(IPL-"));
         if (resolvedLabTestId != null && !createdFromLabOrder && labOrderServiceProvider != null) {
             LabOrderService labOrderService = labOrderServiceProvider.getIfAvailable();
             if (labOrderService != null) {
@@ -168,8 +321,8 @@ public class IpBillingService {
             }
         }
 
-        boolean createdFromWardSrv = savedCharge.getDescription() != null
-            && (savedCharge.getDescription().contains("(SRV-") || savedCharge.getDescription().contains("(RAD-"));
+        boolean createdFromWardSrv = request.radiologyOrderId() != null || (savedCharge.getDescription() != null
+            && (savedCharge.getDescription().contains("(SRV-") || savedCharge.getDescription().contains("(RAD-")));
         if (service != null && service.getRadiologyStudy() != null && !createdFromWardSrv && radiologyOrderServiceProvider != null) {
             RadiologyOrderService radOrderService = radiologyOrderServiceProvider.getIfAvailable();
             if (radOrderService != null) {
@@ -352,12 +505,45 @@ public class IpBillingService {
         return buildLedger(admission);
     }
 
+    @Transactional
+    public synchronized IpBillingLedgerResponse setDischargeBillingCleared(Long admissionId, boolean cleared) {
+        IpAdmission admission = admissionRepository.findById(admissionId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found"));
+
+        if (cleared) {
+            List<IpCharge> unbilled = chargeRepository.findActiveUnbilledByAdmissionId(admission.getId());
+            if (!unbilled.isEmpty()) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Finalize active unbilled charges before closing IP Billing."
+                );
+            }
+            IpBillingLedgerResponse snapshot = buildLedger(admission);
+            if (snapshot.estimatedNetDue().compareTo(BigDecimal.ZERO) > 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Remaining net due ₹" + snapshot.estimatedNetDue() + " must be settled before closing IP Billing."
+                );
+            }
+        }
+
+        if (dischargeSummaryService == null) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Discharge summary service unavailable");
+        }
+        dischargeSummaryService.syncBillingClearance(admission, cleared, SecurityUtils.currentUsernameOrSystem());
+        return buildLedger(admission);
+    }
+
     private IpBillingLedgerResponse buildLedger(IpAdmission adm) {
+        IpDischargeSummary summary = dischargeSummaryRepository != null
+            ? dischargeSummaryRepository.findByIpidWithAdmission(adm.getIpid()).orElse(null)
+            : null;
         return IpBillingLedgerResponse.build(
             adm,
             chargeRepository.findByAdmissionIdOrdered(adm.getId()),
             advanceRepository.findByIpAdmissionIdOrderByReceivedAtDescIdDesc(adm.getId()),
-            finalBillRepository.findByIpAdmissionIdOrderByIdDesc(adm.getId())
+            finalBillRepository.findByIpAdmissionIdOrderByIdDesc(adm.getId()),
+            summary
         );
     }
 

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Droplet, ExternalLink, RefreshCw, Search, UserCheck, UserPlus, X } from 'lucide-react';
 import AddressFilterInput from './AddressFilterInput';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
+import PaginationBar, { usePagination } from './PaginationBar';
 import {
   createBloodBankCollection,
   createBloodBankDonor,
@@ -93,6 +94,9 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
   const [opSearching, setOpSearching] = useState(false);
   const [opHasSearched, setOpHasSearched] = useState(false);
   const [linkedOpPatient, setLinkedOpPatient] = useState(null);
+  const opResultsPag = usePagination(opPatientResults, 10);
+  const donorsPag = usePagination(donors, 10);
+  const collectionsPag = usePagination(collections, 10);
 
   const loadAll = async () => {
     setLoading(true);
@@ -132,7 +136,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
     setOpHasSearched(true);
     try {
       const { data } = await searchPatients(trimmed);
-      setOpPatientResults((data || []).slice(0, 15));
+      setOpPatientResults(data || []);
     } catch (err) {
       setOpPatientResults([]);
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to search OP patients.') });
@@ -340,6 +344,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
             </form>
 
             {opPatientResults.length > 0 ? (
+              <>
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -352,7 +357,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                     </tr>
                   </thead>
                   <tbody>
-                    {opPatientResults.map(p => {
+                    {opResultsPag.pagedItems.map(p => {
                       const latest = getLatestConsultation(p);
                       return (
                         <tr key={p.id}>
@@ -383,6 +388,8 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...opResultsPag.paginationProps} />
+              </>
             ) : (
               opHasSearched &&
               !opSearching && (
@@ -945,7 +952,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                   </td>
                 </tr>
               ) : (
-                donors.map(d => (
+                donorsPag.pagedItems.map(d => (
                   <tr key={d.id}>
                     <td><strong>{d.donorCode}</strong></td>
                     <td>
@@ -1025,6 +1032,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
             </tbody>
           </table>
         </div>
+        <PaginationBar {...donorsPag.paginationProps} />
       </div>
 
       <div className="card search-card">
@@ -1051,7 +1059,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
                   </td>
                 </tr>
               ) : (
-                collections.map(c => (
+                collectionsPag.pagedItems.map(c => (
                   <tr key={c.id}>
                     <td><strong>{c.donationCode}</strong></td>
                     <td>
@@ -1091,6 +1099,7 @@ export default function BloodBankDonorCollectionScreen({ canEdit = false, user }
             </tbody>
           </table>
         </div>
+        <PaginationBar {...collectionsPag.paginationProps} />
       </div>
     </div>
   );

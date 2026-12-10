@@ -42,6 +42,14 @@ public interface PharmacySaleRepository extends JpaRepository<PharmacySale, Long
     @Query("""
         select s from PharmacySale s
         left join fetch s.patient p
+        where upper(s.opid) = upper(:opid)
+        order by s.billDate desc, s.id desc
+        """)
+    List<PharmacySale> findByOpidOrderByDesc(@Param("opid") String opid);
+
+    @Query("""
+        select s from PharmacySale s
+        left join fetch s.patient p
         where upper(s.ipid) = upper(:ipid)
         order by s.billDate desc, s.id desc
         """)

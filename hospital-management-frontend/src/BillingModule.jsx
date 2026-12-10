@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { BarChart3, BedDouble, Receipt, Tags } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { usePersistedTab } from './usePersistedTab';
 import BillingReportsScreen from './BillingReportsScreen';
 import IpBillingScreen from './IpBillingScreen';
 import OpBillingScreen from './OpBillingScreen';
@@ -21,7 +22,11 @@ export default function BillingModule() {
     return '';
   };
 
-  const [billingTab, setBillingTab] = useState(firstAllowed);
+  const [billingTab, setBillingTab] = usePersistedTab(
+    'hms_billing_tab',
+    firstAllowed,
+    ['op', 'ip', 'tariff', 'op-report', 'ip-report']
+  );
 
   useEffect(() => {
     const allowedMap = {

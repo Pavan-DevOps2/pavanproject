@@ -8,6 +8,7 @@ import {
   transferIpBed
 } from './api';
 import IpPatientPicker from './IpPatientPicker';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { extractErrorMessage } from './opUtils';
 
 const BED_TYPES = ['GENERAL BED', 'SEMI-PRIVATE', 'PRIVATE', 'ICU', 'NICU'];
@@ -36,6 +37,7 @@ export default function IpTransferScreen({ preselectedIpid = '', onTransferred }
   });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const transfersPag = usePagination(transfers, 10);
 
   const loadReferenceData = () => {
     searchIpAdmissions('', 'ADMITTED')
@@ -182,7 +184,7 @@ export default function IpTransferScreen({ preselectedIpid = '', onTransferred }
               patients={admittedList}
               selectedIpid={admission?.ipid || ''}
               showDepartmentFilter={false}
-              placeholder="Enter min 3 characters to search admitted patient by Name or IPID..."
+              placeholder="Click to browse or search admitted patient by Name or IPID..."
               onSelect={patient => {
                 if (patient) {
                   setIpidQuery(patient.ipid);
@@ -370,7 +372,7 @@ export default function IpTransferScreen({ preselectedIpid = '', onTransferred }
                 </tr>
               </thead>
               <tbody>
-                {transfers.map(t => (
+                {transfersPag.pagedItems.map(t => (
                   <tr key={t.id}>
                     <td>{t.transferredAt?.replace('T', ' ').slice(0, 16)}</td>
                     <td>
@@ -390,6 +392,7 @@ export default function IpTransferScreen({ preselectedIpid = '', onTransferred }
               </tbody>
             </table>
           </div>
+          <PaginationBar {...transfersPag.paginationProps} />
         </div>
       )}
     </div>

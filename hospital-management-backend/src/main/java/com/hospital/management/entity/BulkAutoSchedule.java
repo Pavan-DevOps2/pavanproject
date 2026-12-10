@@ -34,6 +34,8 @@ public class BulkAutoSchedule {
     @Column(nullable = false, length = 64)
     private String activeDays = "MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY,SATURDAY";
 
+    private Integer minUnitsPerRun;
+
     @Column(nullable = false)
     private Integer maxUnitsPerRun = 20;
 
@@ -90,6 +92,9 @@ public class BulkAutoSchedule {
 
     public String getActiveDays() { return activeDays; }
     public void setActiveDays(String activeDays) { this.activeDays = activeDays; }
+
+    public Integer getMinUnitsPerRun() { return minUnitsPerRun; }
+    public void setMinUnitsPerRun(Integer minUnitsPerRun) { this.minUnitsPerRun = minUnitsPerRun; }
 
     public Integer getMaxUnitsPerRun() { return maxUnitsPerRun; }
     public void setMaxUnitsPerRun(Integer maxUnitsPerRun) { this.maxUnitsPerRun = maxUnitsPerRun; }

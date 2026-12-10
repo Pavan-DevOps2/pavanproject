@@ -1,9 +1,11 @@
 package com.hospital.management.service;
 
 import com.hospital.management.dto.IpChargeRequest;
+import com.hospital.management.dto.LabCriticalNotifyRequest;
 import com.hospital.management.dto.LabOrderCreateRequest;
 import com.hospital.management.dto.LabOrderResponse;
 import com.hospital.management.dto.LabPageResponse;
+import com.hospital.management.dto.LabRejectSampleRequest;
 import com.hospital.management.dto.LabResultEntryRequest;
 import com.hospital.management.dto.LabVerifyTestRequest;
 import com.hospital.management.entity.IpAdmission;
@@ -275,6 +277,24 @@ public class LabOrderService {
         );
     }
 
+    public record AutoParamOverride(
+        Long parameterId,
+        String parameterName,
+        String resultValue,
+        String abnormalFlag,
+        String remarks
+    ) {}
+
+    public record AutoOrderTestOverride(
+        Long testId,
+        List<AutoParamOverride> paramOverrides,
+        String descriptiveFindings,
+        String descriptiveImpression,
+        String cultureOrganism,
+        String cultureColonyCount,
+        String pathologistNote
+    ) {}
+
     @Transactional
     public LabOrderResponse createAutoVerifiedFreeOrder(
         String encounterType,
@@ -286,6 +306,26 @@ public class LabOrderService {
         String enteredBy,
         String verifiedBy,
         List<Long> testIds,
+        LocalDateTime entryDateTime
+    ) {
+        return createAutoVerifiedFreeOrderWithOverrides(
+            encounterType, patient, consultation, admission, orderingDoctor,
+            billRefNo, enteredBy, verifiedBy, testIds, null, entryDateTime
+        );
+    }
+
+    @Transactional
+    public LabOrderResponse createAutoVerifiedFreeOrderWithOverrides(
+        String encounterType,
+        Patient patient,
+        OpConsultation consultation,
+        IpAdmission admission,
+        String orderingDoctor,
+        String billRefNo,
+        String enteredBy,
+        String verifiedBy,
+        List<Long> testIds,
+        Map<Long, AutoOrderTestOverride> overridesByTestId,
         LocalDateTime entryDateTime
     ) {
         String encounter = normalizeEncounter(encounterType);
@@ -321,6 +361,8 @@ public class LabOrderService {
             LabTest test = testRepository.findDetailedById(testId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lab test not found: " + testId));
 
+            AutoOrderTestOverride ov = overridesByTestId != null ? overridesByTestId.get(testId) : null;
+
             LabOrderTest ot = buildOrderTestSnapshot(savedOrder, test);
             ot.setChargedToIp(false);
             ot.setCollectedAt(now);
@@ -332,25 +374,79 @@ public class LabOrderService {
             ot.setStatus("VERIFIED");
 
             if ("CULTURE".equalsIgnoreCase(ot.getTestTypeSnapshot()) || "CULTURE".equalsIgnoreCase(ot.getTemplateTypeSnapshot())) {
-                ot.setCultureOrganism("No pathogenic organism isolated");
-                ot.setCultureColonyCount("No significant growth after 48 hours of aerobic incubation");
-                ot.setPathologistNote("Sterile culture. Correlate clinically.");
+                ot.setCultureOrganism(
+                    ov != null && trimToNull(ov.cultureOrganism()) != null
+                        ? ov.cultureOrganism().trim()
+                        : "No pathogenic organism isolated"
+                );
+                ot.setCultureColonyCount(
+                    ov != null && trimToNull(ov.cultureColonyCount()) != null
+                        ? ov.cultureColonyCount().trim()
+                        : "No significant growth after 48 hours of aerobic incubation"
+                );
+                ot.setPathologistNote(
+                    ov != null && trimToNull(ov.pathologistNote()) != null
+                        ? ov.pathologistNote().trim()
+                        : "Sterile culture. Correlate clinically."
+                );
             } else if ("DESCRIPTIVE".equalsIgnoreCase(ot.getTestTypeSnapshot()) || "DESCRIPTIVE".equalsIgnoreCase(ot.getTemplateTypeSnapshot())) {
-                ot.setDescriptiveFindings("Routine examination performed. Architecture and morphology are within normal physiological limits.");
-                ot.setDescriptiveImpression("Normal study - no significant abnormality detected.");
-                ot.setPathologistNote("Auto-processed normal report.");
+                ot.setDescriptiveFindings(
+                    ov != null && trimToNull(ov.descriptiveFindings()) != null
+                        ? ov.descriptiveFindings().trim()
+                        : "Routine examination performed. Architecture and morphology are within normal physiological limits."
+                );
+                ot.setDescriptiveImpression(
+                    ov != null && trimToNull(ov.descriptiveImpression()) != null
+                        ? ov.descriptiveImpression().trim()
+                        : "Normal study - no significant abnormality detected."
+                );
+                ot.setPathologistNote(
+                    ov != null && trimToNull(ov.pathologistNote()) != null
+                        ? ov.pathologistNote().trim()
+                        : "Auto-processed normal report."
+                );
             } else {
-                ot.setPathologistNote("All parameters within normal reference limits.");
+                ot.setPathologistNote(
+                    ov != null && trimToNull(ov.pathologistNote()) != null
+                        ? ov.pathologistNote().trim()
+                        : "Verified report."
+                );
             }
 
             LabOrderTest savedOt = orderTestRepository.save(ot);
             savedOt.setSampleBarcode("AUTO-" + String.format("%06d", savedOt.getId()));
             savedOt = orderTestRepository.save(savedOt);
 
+            Map<Long, AutoParamOverride> byParamId = new HashMap<>();
+            Map<String, AutoParamOverride> byParamName = new HashMap<>();
+            if (ov != null && ov.paramOverrides() != null) {
+                for (AutoParamOverride p : ov.paramOverrides()) {
+                    if (p == null || trimToNull(p.resultValue()) == null) continue;
+                    if (p.parameterId() != null) byParamId.put(p.parameterId(), p);
+                    if (trimToNull(p.parameterName()) != null) byParamName.put(p.parameterName().trim().toLowerCase(), p);
+                }
+            }
+
             List<LabResultValue> resultRows = buildResultValueRows(savedOt, test, ageDays, patientGender);
             for (LabResultValue rv : resultRows) {
-                rv.setResultValue(generateNormalResultValue(rv));
-                rv.setAbnormalFlag("NORMAL");
+                AutoParamOverride matched = rv.getParameterId() != null ? byParamId.get(rv.getParameterId()) : null;
+                if (matched == null && rv.getParameterNameSnapshot() != null) {
+                    matched = byParamName.get(rv.getParameterNameSnapshot().trim().toLowerCase());
+                }
+                if (matched != null && trimToNull(matched.resultValue()) != null) {
+                    String rawVal = matched.resultValue().trim();
+                    rv.setResultValue(rawVal);
+                    rv.setRemarks(trimToNull(matched.remarks()));
+                    String customFlag = trimToNull(matched.abnormalFlag());
+                    if (customFlag != null && !"AUTO".equalsIgnoreCase(customFlag)) {
+                        rv.setAbnormalFlag(customFlag.toUpperCase());
+                    } else {
+                        rv.setAbnormalFlag(computeFlag(rv, rawVal));
+                    }
+                } else {
+                    rv.setResultValue(generateNormalResultValue(rv));
+                    rv.setAbnormalFlag("NORMAL");
+                }
             }
             List<LabResultValue> savedRows = resultRows.isEmpty() ? List.of() : resultValueRepository.saveAll(resultRows);
             testDtos.add(LabOrderResponse.LabOrderTestDto.from(savedOt, savedRows));
@@ -438,6 +534,7 @@ public class LabOrderService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Verified test cannot revert to sample collection");
         }
         ot.setCollectedAt(LocalDateTime.now());
+        ot.setSampleRejected(false);
         if (ot.getSampleBarcode() == null || ot.getSampleBarcode().isBlank()) {
             ot.setSampleBarcode("SMP-" + String.format("%06d", ot.getId()));
         }
@@ -449,6 +546,62 @@ public class LabOrderService {
         LabOrder order = ot.getLabOrder();
         recomputeOrderStatus(order);
         return toOrderResponse(order);
+    }
+
+    @Transactional
+    public LabOrderResponse rejectSample(Long orderTestId, LabRejectSampleRequest request) {
+        LabOrderTest ot = orderTestRepository.findDetailedById(orderTestId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ordered test not found"));
+        if ("VERIFIED".equals(ot.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Verified test sample cannot be rejected");
+        }
+        String reason = trimToNull(request.reason());
+        if (reason == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rejection reason is required");
+        }
+        int nextRedraw = (ot.getRedrawCount() != null ? ot.getRedrawCount() : 0) + 1;
+        String authName = com.hospital.management.security.SecurityUtils.currentDisplayNameOrUsername();
+        ot.setSampleRejected(true);
+        ot.setSampleRejectionReason(reason);
+        ot.setSampleRejectedAt(LocalDateTime.now());
+        ot.setSampleRejectedBy(
+            trimToNull(request.rejectedBy()) != null
+                ? request.rejectedBy().trim()
+                : (authName != null ? authName : "Lab Technician")
+        );
+        ot.setRedrawCount(nextRedraw);
+        ot.setCollectedAt(null);
+        ot.setEnteredAt(null);
+        ot.setEnteredBy(null);
+        ot.setStatus("PENDING");
+        ot.setSampleBarcode("SMP-" + String.format("%06d", ot.getId()) + "-R" + nextRedraw);
+        orderTestRepository.save(ot);
+
+        LabOrder order = ot.getLabOrder();
+        recomputeOrderStatus(order);
+        return toOrderResponse(order);
+    }
+
+    @Transactional
+    public LabOrderResponse recordCriticalNotification(Long orderTestId, LabCriticalNotifyRequest request) {
+        LabOrderTest ot = orderTestRepository.findDetailedById(orderTestId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ordered test not found"));
+        String notifiedTo = trimToNull(request.notifiedTo());
+        if (notifiedTo == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Notified clinician / recipient is required");
+        }
+        String authName = com.hospital.management.security.SecurityUtils.currentDisplayNameOrUsername();
+        ot.setCriticalNotifiedTo(notifiedTo);
+        ot.setCriticalNotifiedAt(LocalDateTime.now());
+        ot.setCriticalNotifiedBy(
+            trimToNull(request.notifiedBy()) != null
+                ? request.notifiedBy().trim()
+                : (authName != null ? authName : "Lab Staff")
+        );
+        ot.setCriticalNotificationNote(trimToNull(request.note()));
+        orderTestRepository.save(ot);
+
+        return toOrderResponse(ot.getLabOrder());
     }
 
     @Transactional
@@ -810,9 +963,20 @@ public class LabOrderService {
     private String nextOrderNo(String encounter, LocalDate date) {
         String prefix = ("IP".equals(encounter) ? "IPL-" : "OPL-") + date.format(DATE_FMT);
         int nextSeq = orderRepository.findMaxOrderNoByPrefix(prefix)
-            .map(max -> Integer.parseInt(max.substring(prefix.length())) + 1)
+            .map(max -> {
+                try {
+                    return Integer.parseInt(max.substring(prefix.length())) + 1;
+                } catch (NumberFormatException ignored) {
+                    return 1;
+                }
+            })
             .orElse(1);
-        return prefix + String.format("%04d", nextSeq);
+        String candidate = prefix + String.format("%04d", nextSeq);
+        while (orderRepository.existsByLabOrderNo(candidate)) {
+            nextSeq++;
+            candidate = prefix + String.format("%04d", nextSeq);
+        }
+        return candidate;
     }
 
     private String trimToNull(String value) {

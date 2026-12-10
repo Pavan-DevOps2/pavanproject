@@ -31,5 +31,23 @@ public record IpChargeRequest(
 
     String sourceType,
     Long labTestId,
-    String priority
-) {}
+    String priority,
+    Long labOrderId,
+    Long radiologyOrderId
+) {
+    public IpChargeRequest(
+        Long ipAdmissionId,
+        Long serviceId,
+        String description,
+        String itemCode,
+        String categoryName,
+        Integer quantity,
+        BigDecimal unitPrice,
+        BigDecimal discountAmount,
+        String sourceType,
+        Long labTestId,
+        String priority
+    ) {
+        this(ipAdmissionId, serviceId, description, itemCode, categoryName, quantity, unitPrice, discountAmount, sourceType, labTestId, priority, null, null);
+    }
+}

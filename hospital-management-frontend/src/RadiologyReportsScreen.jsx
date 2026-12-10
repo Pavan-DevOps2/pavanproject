@@ -3,6 +3,7 @@ import { BarChart3, Download, Printer, Search } from 'lucide-react';
 import { fetchRadiologyReportSummary } from './api';
 import { useAuth } from './AuthContext';
 import DateInput from './DateInput';
+import PaginationBar, { usePagination } from './PaginationBar';
 import { exportRadiologyReportPdf, exportTablePdf } from './pdfReportUtils';
 import { extractErrorMessage, getTodayIso } from './opUtils';
 
@@ -22,6 +23,8 @@ export default function RadiologyReportsScreen() {
   const [report, setReport] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const groupedPag = usePagination(report?.groupedBreakdown || [], 10);
+  const ordersPag = usePagination(report?.orders || [], 10);
 
   const load = async () => {
     setBusy(true);
@@ -79,7 +82,7 @@ export default function RadiologyReportsScreen() {
           <div className="section-heading-row" style={{ flex: 1 }}>
             <div>
               <h2>Radiology Analytics &amp; Imaging Register</h2>
-              <p>Modality, study, doctor, and TAT performance analytics across OP &amp; IP imaging orders.</p>
+              <p>Investigation, study, doctor, and TAT performance analytics across OP &amp; IP imaging orders.</p>
             </div>
             <div className="actions">
               <button type="button" className="btn outline btn-sm" onClick={() => exportRegisterPdf('print')} disabled={!report}>
@@ -110,9 +113,9 @@ export default function RadiologyReportsScreen() {
             </select>
           </div>
           <div className="field">
-            <label>Modality</label>
+            <label>Investigation</label>
             <select value={modalityType} onChange={e => setModalityType(e.target.value)}>
-              <option value="">All Modalities</option>
+              <option value="">All Investigations</option>
               <option value="XRAY">X-Ray</option>
               <option value="USG">USG</option>
               <option value="CT">CT</option>
@@ -143,7 +146,7 @@ export default function RadiologyReportsScreen() {
           <div className="field">
             <label>Group Analytics By</label>
             <select value={groupBy} onChange={e => setGroupBy(e.target.value)}>
-              <option value="modality">Modality Wise</option>
+              <option value="modality">Investigation Wise</option>
               <option value="study">Study / Procedure Wise</option>
               <option value="doctor">Ordering Doctor Wise</option>
               <option value="status">Status Wise</option>
@@ -200,7 +203,7 @@ export default function RadiologyReportsScreen() {
                 <tbody>
                   {!report.groupedBreakdown || report.groupedBreakdown.length === 0 ? (
                     <tr><td colSpan={6} className="empty">No data for selected filters.</td></tr>
-                  ) : report.groupedBreakdown.map(g => (
+                  ) : groupedPag.pagedItems.map(g => (
                     <tr key={g.groupKey}>
                       <td><b>{g.groupKey}</b></td>
                       <td>{g.orderCount}</td>
@@ -213,6 +216,7 @@ export default function RadiologyReportsScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...groupedPag.paginationProps} />
           </div>
 
           <div className="card search-card">
@@ -233,7 +237,7 @@ export default function RadiologyReportsScreen() {
                 <tbody>
                   {!report.orders || report.orders.length === 0 ? (
                     <tr><td colSpan={7} className="empty">No radiology orders found.</td></tr>
-                  ) : report.orders.map(o => (
+                  ) : ordersPag.pagedItems.map(o => (
                     <tr key={o.id}>
                       <td><b>{o.radOrderNo}</b><small>{o.accessionNo}</small></td>
                       <td><span className="badge locked-badge">{o.encounterType}</span></td>
@@ -255,6 +259,7 @@ export default function RadiologyReportsScreen() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar {...ordersPag.paginationProps} />
           </div>
         </>
       )}

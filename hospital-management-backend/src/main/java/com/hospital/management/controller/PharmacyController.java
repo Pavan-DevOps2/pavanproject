@@ -73,7 +73,7 @@ public class PharmacyController {
     // ---- Medicines ----
 
     @GetMapping("/medicines")
-    @PreAuthorize("hasAnyAuthority('PHARMACY_MASTER', 'PHARMACY_STOCK', 'PHARMACY_DISPENSE', 'PHARMACY_REPORTS')")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_MASTER', 'PHARMACY_STOCK', 'PHARMACY_DISPENSE', 'PHARMACY_REPORTS', 'DOCTOR_WORKBENCH', 'OP_CONSULTATION', 'DOCTOR_ORDERS')")
     public List<MedicineMasterResponse> listMedicines(
         @RequestParam(required = false) String q,
         @RequestParam(required = false) String category,
@@ -144,6 +144,16 @@ public class PharmacyController {
     }
 
     // ---- Dispense / OP & Walk-In Billing / Returns ----
+
+    @GetMapping("/op-prescriptions")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_DISPENSE', 'PHARMACY_REPORTS')")
+    public List<OpPharmacyPrescriptionResponse> getOpPrescriptionsForBilling(
+        @RequestParam(required = false) String opid,
+        @RequestParam(required = false) String pmrn,
+        @RequestParam(required = false) Long patientId
+    ) {
+        return billingService.getOpPrescriptionsForBilling(opid, pmrn, patientId);
+    }
 
     @PostMapping("/sales")
     @ResponseStatus(HttpStatus.CREATED)

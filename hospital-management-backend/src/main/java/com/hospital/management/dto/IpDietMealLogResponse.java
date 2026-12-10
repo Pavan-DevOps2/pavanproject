@@ -22,7 +22,9 @@ public record IpDietMealLogResponse(
     String deliveryStatus,
     LocalDateTime servedAt,
     String servedBy,
-    String notes
+    String notes,
+    String intakePercent,
+    String toleranceNotes
 ) {
     public static IpDietMealLogResponse from(IpDietMealLog m) {
         IpDietOrder d = m.getDietOrder();
@@ -46,7 +48,9 @@ public record IpDietMealLogResponse(
             m.getDeliveryStatus(),
             m.getServedAt(),
             m.getServedBy(),
-            m.getNotes()
+            m.getNotes(),
+            m.getIntakePercent(),
+            m.getToleranceNotes()
         );
     }
 }

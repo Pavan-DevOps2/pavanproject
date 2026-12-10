@@ -24,6 +24,11 @@ public record BulkIpGenerationRequest(
         int maleCount,
         @Min(value = 0, message = "Female count cannot be negative")
         @Max(value = 500, message = "Female count cannot exceed 500")
-        int femaleCount
-    ) {}
+        int femaleCount,
+        Long modelCaseSheetId
+    ) {
+        public DepartmentGenderCount(String department, int maleCount, int femaleCount) {
+            this(department, maleCount, femaleCount, null);
+        }
+    }
 }

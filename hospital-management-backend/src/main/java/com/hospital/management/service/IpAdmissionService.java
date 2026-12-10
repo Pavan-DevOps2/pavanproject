@@ -40,7 +40,7 @@ import java.util.stream.Collectors;
 
 @Service
 public class IpAdmissionService {
-    private static final DateTimeFormatter DATE = DateTimeFormatter.BASIC_ISO_DATE;
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyMMdd");
 
     private final IpAdmissionRepository admissionRepository;
     private final WardBedRepository wardBedRepository;
@@ -450,19 +450,19 @@ public class IpAdmissionService {
         String prefix = "IP-" + date.format(DATE);
         if (sequenceService != null) {
             long serial = sequenceService.nextSequence("IPID:" + prefix, () -> extractSuffix(admissionRepository.findMaxIpidByPrefix(prefix), prefix));
-            String candidate = prefix + String.format("%04d", serial);
+            String candidate = prefix + String.format("%03d", serial);
             while (admissionRepository.existsByIpid(candidate)) {
                 serial = sequenceService.nextSequence("IPID:" + prefix, () -> 0L);
-                candidate = prefix + String.format("%04d", serial);
+                candidate = prefix + String.format("%03d", serial);
             }
             return candidate;
         }
         synchronized (this) {
             long serial = extractSuffix(admissionRepository.findMaxIpidByPrefix(prefix), prefix) + 1;
-            String candidate = prefix + String.format("%04d", serial);
+            String candidate = prefix + String.format("%03d", serial);
             while (admissionRepository.existsByIpid(candidate)) {
                 serial++;
-                candidate = prefix + String.format("%04d", serial);
+                candidate = prefix + String.format("%03d", serial);
             }
             return candidate;
         }

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { generateBulkPatients, getBulkPoolSummary, getOpDepartments } from './api';
 import SpecializationSelector, { usePersistedSpecializations } from './SpecializationSelector';
+import PaginationBar, { usePagination } from './PaginationBar';
 import {
   extractErrorMessage,
   formatAgeDisplay,
@@ -38,6 +39,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [result, setResult] = useState(null);
+  const generatedPag = usePagination(result?.generatedPatients || [], 10);
 
   const allSpecNames = useMemo(() => departments.map(d => d.name), [departments]);
   const {
@@ -396,7 +398,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
                 </tr>
               </thead>
               <tbody>
-                {(result.generatedPatients || []).map(r => (
+                {generatedPag.pagedItems.map(r => (
                   <tr key={r.consultationId || r.opid}>
                     <td>
                       <b>{r.pmrn}</b>
@@ -441,6 +443,7 @@ export default function BulkRegistration({ opDepartments: propDepts = [], onGene
               </tbody>
             </table>
           </div>
+          <PaginationBar {...generatedPag.paginationProps} />
         </div>
       )}
     </div>

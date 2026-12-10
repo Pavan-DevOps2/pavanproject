@@ -11,6 +11,7 @@ import {
   HeartPulse,
   KeyRound,
   Layers,
+  LayoutDashboard,
   LogOut,
   Menu,
   Pill,
@@ -29,7 +30,6 @@ import {
 } from 'lucide-react';
 import {
   changeMyPassword,
-  fetchRegistrationReport,
   getAddresses,
   getOpDepartments,
   getOpDoctorSchedules,
@@ -42,6 +42,7 @@ import AdminModule from './AdminModule';
 import BillingModule from './BillingModule';
 import BloodBankModule from './BloodBankModule';
 import BulkModule from './BulkModule';
+import DoctorModule from './DoctorModule';
 import IpModule from './IpModule';
 import LabModule from './LabModule';
 import NursingModule from './NursingModule';
@@ -49,8 +50,11 @@ import PharmacyModule from './PharmacyModule';
 import RadiologyModule from './RadiologyModule';
 import LoginScreen from './LoginScreen';
 import OldRegistration from './OldRegistration';
+import OpDashboardScreen from './OpDashboardScreen';
 import Reports from './Reports';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
+import PaginationBar, { usePagination } from './PaginationBar';
+import { usePersistedTab } from './usePersistedTab';
 import { measureSuggestionListMaxHeight } from './SuggestionSelectInput';
 import {
   buildDoctorsMap,
@@ -118,13 +122,6 @@ const blank = {
   mlcNumber: ''
 };
 
-function getDefaultSpecialization(opDepartments = []) {
-  if (!opDepartments.length) return '';
-  return (
-    opDepartments.find(d => d.name === 'General Medicine')?.name || opDepartments[0].name
-  );
-}
-
 function Field({ label, required, children, wide = false, span2 = false, error = false }) {
   return (
     <div
@@ -157,6 +154,11 @@ const pageMeta = {
     title: 'Search Patient Records',
     subtitle: 'Find existing patients by Name, UHID, or OPID and review previous OP visits.'
   },
+  opDashboard: {
+    crumb: 'OP Dashboard',
+    title: 'OP Registration Dashboard',
+    subtitle: 'Monitor New/Old & gender-wise registrations, OP collections, counter reconciliation, and doctor roster load.'
+  },
   reports: {
     crumb: 'Reports',
     title: 'OP Registration Reports',
@@ -176,6 +178,11 @@ const pageMeta = {
     crumb: 'Admissions Module',
     title: 'Inpatient Admissions & Bed Management',
     subtitle: 'Admit outpatients to wards, transfer beds, view available/occupied beds, and run IP reports.'
+  },
+  doctor: {
+    crumb: 'Doctor Workbench',
+    title: 'Doctor Clinical Workbench',
+    subtitle: 'OP clinical consultations, unified IP patient charts, daily SOAP rounds, CPOE orders, and discharge summaries.'
   },
   lab: {
     crumb: 'Central Laboratory',
@@ -205,7 +212,7 @@ const pageMeta = {
   radiology: {
     crumb: 'Radiology & Imaging',
     title: 'Radiology & Imaging Management',
-    subtitle: 'Manage live imaging dashboard, modality queues, contrast/safety screening, scan acquisition, reporting, and radiology masters.'
+    subtitle: 'Manage live imaging dashboard, investigation queues, contrast/safety screening, scan acquisition, reporting, and radiology masters.'
   }
 };
 
@@ -235,9 +242,14 @@ function AppShell() {
     'IP_ADMIT',
     'IP_VIEW',
     'IP_DISCHARGE_SUMMARY',
-    'IP_ROUNDS',
-    'IP_DIET_SERVICES',
     'IP_REPORTS'
+  );
+  const canDoctor = hasAnyPermission(
+    'DOCTOR_WORKBENCH',
+    'OP_CONSULTATION',
+    'DOCTOR_ORDERS',
+    'IP_ROUNDS',
+    'IP_DISCHARGE_SUMMARY'
   );
   const canNursing = hasAnyPermission('NURSING_VIEW', 'NURSING_CARE', 'NURSING_MAR', 'NURSING_REPORTS');
   const canBulk = hasPermission('BULK_OPERATIONS');
@@ -414,11 +426,10 @@ function AppShell() {
   }, []);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
-  const [totalPatients, setTotalPatients] = useState(0);
-  const [oldVisits, setOldVisits] = useState(0);
-  const [totalVisits, setTotalVisits] = useState(0);
-  const [tab, setTab] = useState('register');
+  const searchResultsPag = usePagination(results, 10);
+  const [tab, setTab] = usePersistedTab('hms_active_tab', 'register', Object.keys(pageMeta));
   const [oldPatient, setOldPatient] = useState(null);
+  const [reportsFilterPreset, setReportsFilterPreset] = useState(null);
 
   useEffect(() => {
     setNotice('');
@@ -465,7 +476,16 @@ function AppShell() {
           const nextSpec =
             prev.specialization && list.some(d => d.name === prev.specialization)
               ? prev.specialization
-              : getDefaultSpecialization(list);
+              : '';
+          if (!nextSpec) {
+            return {
+              ...prev,
+              specialization: '',
+              doctor: '',
+              unitName: '',
+              consultationFee: prev.feeType === 'Free' ? '0' : ''
+            };
+          }
           const roster = resolveDepartmentDayRoster({
             schedules: scheds,
             specialization: nextSpec,
@@ -496,22 +516,6 @@ function AppShell() {
       .catch(() => {});
   };
 
-  const refreshCounts = () => {
-    const todayIso = getTodayIso();
-    fetchRegistrationReport({
-      type: 'ALL',
-      source: 'ALL',
-      fromDate: todayIso,
-      toDate: todayIso
-    })
-      .then(({ data }) => {
-        setTotalPatients(data?.newCount || 0);
-        setOldVisits(data?.oldCount || 0);
-        setTotalVisits(data?.totalCount || 0);
-      })
-      .catch(() => {});
-  };
-
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
@@ -521,15 +525,16 @@ function AppShell() {
     if (!user) return;
     loadOpDepartments();
     loadSavedAddresses();
-    if (canOpReports) refreshCounts();
     if (user.mustChangePassword) setShowPwdModal(true);
 
     const allowedTabs = {
       register: canOpReg,
       old: canOpReg,
       search: canOpSearch,
+      opDashboard: canOpReports,
       reports: canOpReports,
       ip: canIp,
+      doctor: canDoctor,
       bulk: canBulk,
       admin: canAdmin,
       lab: canLab,
@@ -541,9 +546,10 @@ function AppShell() {
     };
     if (!allowedTabs[tab]) {
       const next =
+        (canDoctor && 'doctor') ||
         (canOpReg && 'register') ||
         (canOpSearch && 'search') ||
-        (canOpReports && 'reports') ||
+        (canOpReports && 'opDashboard') ||
         (canIp && 'ip') ||
         (canNursing && 'nursing') ||
         (canBilling && 'billing') ||
@@ -556,7 +562,7 @@ function AppShell() {
         'register';
       setTab(next);
     }
-  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canBloodBank, canRadiology]);
+  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canDoctor, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canBloodBank, canRadiology]);
 
   const todayDay = getTodayDayOfWeek();
   const doctorsMap = buildDoctorsMap(opDepartments);
@@ -573,6 +579,16 @@ function AppShell() {
   const availableUnits = roster.availableUnits;
 
   const applySpecialization = nextSpec => {
+    if (!nextSpec) {
+      setForm(f => ({
+        ...f,
+        specialization: '',
+        doctor: '',
+        unitName: '',
+        consultationFee: f.feeType === 'Free' ? '0' : ''
+      }));
+      return;
+    }
     const nextRoster = resolveDepartmentDayRoster({
       schedules: opDoctorSchedules,
       specialization: nextSpec,
@@ -663,20 +679,8 @@ function AppShell() {
   };
 
   const clear = () => {
-    const today = getTodayDayOfWeek();
-    const defaultSpec = getDefaultSpecialization(opDepartments);
-    const nextRoster = resolveDepartmentDayRoster({
-      schedules: opDoctorSchedules,
-      specialization: defaultSpec,
-      dayOfWeek: today,
-      departmentDoctors: doctorsMap[defaultSpec] || []
-    });
     setForm({
-      ...blank,
-      specialization: defaultSpec,
-      doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
-      unitName: nextRoster.autoUnit,
-      consultationFee: nextRoster.autoFee
+      ...blank
     });
     setAddressQuery('');
     setShowAddressSuggestions(false);
@@ -781,7 +785,12 @@ function AppShell() {
       return;
     }
     if (!form.specialization) {
-      showErrorNotice('No active OP specialization found in OP_department.', 'specialization');
+      showErrorNotice(
+        opDepartments.length === 0
+          ? 'No active OP specialization found in OP_department.'
+          : 'Specialization is required.',
+        'specialization'
+      );
       return;
     }
     if ((configuredDoctors.length > 0 || roster.hasDayRoster) && !(form.doctor || '').trim()) {
@@ -871,7 +880,6 @@ function AppShell() {
       };
       const { data } = await registerPatient(payload);
       setRegistered(data);
-      refreshCounts();
       setNoticeType('success');
       setNotice('Patient registered successfully.');
       if (andPrint) {
@@ -880,21 +888,8 @@ function AppShell() {
           setNotice(msg);
         });
       }
-      const today = getTodayDayOfWeek();
-      const defaultSpec = getDefaultSpecialization(opDepartments);
-      const nextRoster = resolveDepartmentDayRoster({
-        schedules: opDoctorSchedules,
-        specialization: defaultSpec,
-        dayOfWeek: today,
-        departmentDoctors: doctorsMap[defaultSpec] || [],
-        preferredFeeType: blank.feeType
-      });
       setForm({
-        ...blank,
-        specialization: defaultSpec,
-        doctor: nextRoster.hasDayRoster ? nextRoster.autoDoctor : '',
-        unitName: nextRoster.autoUnit,
-        consultationFee: nextRoster.autoFee
+        ...blank
       });
       setAddressQuery('');
       setShowAddressSuggestions(false);
@@ -1159,9 +1154,15 @@ function AppShell() {
             }
           }}
         >
-          {opts.map(o => (
-            <option key={o}>{o}</option>
-          ))}
+          {opts.map(o => {
+            const optValue = typeof o === 'object' ? o.value : o;
+            const optLabel = typeof o === 'object' ? o.label : o;
+            return (
+              <option key={optValue} value={optValue}>
+                {optLabel}
+              </option>
+            );
+          })}
         </select>
       ) : (
         <input name={name} value={form[name]} onChange={update} />
@@ -1214,7 +1215,7 @@ function AppShell() {
         <div className="nav-caption">Main Menu</div>
         {canOpReg && (
           <button
-            className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' || tab === 'reports' ? 'active' : ''}`}
+            className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' || tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
             onClick={() => setTab('register')}
           >
             <UserPlus size={18} /> OP Registration
@@ -1222,10 +1223,26 @@ function AppShell() {
         )}
         {!canOpReg && canOpSearch && (
           <button
-            className={`nav-item ${tab === 'search' ? 'active' : ''}`}
+            className={`nav-item ${tab === 'search' || tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
             onClick={() => setTab('search')}
           >
             <Search size={18} /> Patient Search
+          </button>
+        )}
+        {!canOpReg && !canOpSearch && canOpReports && (
+          <button
+            className={`nav-item ${tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
+            onClick={() => setTab('opDashboard')}
+          >
+            <LayoutDashboard size={18} /> OP Dashboard
+          </button>
+        )}
+        {canDoctor && (
+          <button
+            className={`nav-item ${tab === 'doctor' ? 'active' : ''}`}
+            onClick={() => setTab('doctor')}
+          >
+            <Stethoscope size={18} /> Doctor Workbench
           </button>
         )}
         {canIp && (
@@ -1382,6 +1399,8 @@ function AppShell() {
                   <UserCheck size={25} />
                 ) : tab === 'search' ? (
                   <Search size={25} />
+                ) : tab === 'opDashboard' ? (
+                  <LayoutDashboard size={25} />
                 ) : tab === 'reports' ? (
                   <BarChart3 size={25} />
                 ) : tab === 'admin' ? (
@@ -1394,6 +1413,8 @@ function AppShell() {
                   <Activity size={25} />
                 ) : tab === 'billing' ? (
                   <Receipt size={25} />
+                ) : tab === 'doctor' ? (
+                  <Stethoscope size={25} />
                 ) : tab === 'nursing' ? (
                   <Stethoscope size={25} />
                 ) : tab === 'pharmacy' ? (
@@ -1419,39 +1440,17 @@ function AppShell() {
             </div>
           </div>
 
-          {(tab === 'register' || tab === 'old' || tab === 'search' || tab === 'reports') && (
+          {(tab === 'register' || tab === 'old' || tab === 'search' || tab === 'opDashboard' || tab === 'reports') && (
             <>
-              <div className="stats">
-                <div className="stat">
-                  <div className="stat-icon blue">
-                    <Users />
-                  </div>
-                  <div>
-                    <small>Registered patients</small>
-                    <strong>{totalPatients}</strong>
-                  </div>
-                </div>
-                <div className="stat">
-                  <div className="stat-icon purple">
-                    <UserCheck />
-                  </div>
-                  <div>
-                    <small>Follow-up visits today</small>
-                    <strong>{oldVisits}</strong>
-                  </div>
-                </div>
-                <div className="stat">
-                  <div className="stat-icon green">
-                    <UserPlus />
-                  </div>
-                  <div>
-                    <small>Total OP consultations</small>
-                    <strong>{totalVisits}</strong>
-                  </div>
-                </div>
-              </div>
-
               <div className="tabs">
+                {canOpReports && (
+                  <button
+                    className={tab === 'opDashboard' ? 'selected' : ''}
+                    onClick={() => setTab('opDashboard')}
+                  >
+                    <LayoutDashboard size={16} /> Dashboard
+                  </button>
+                )}
                 {canOpReg && (
                   <>
                     <button className={tab === 'register' ? 'selected' : ''} onClick={() => setTab('register')}>
@@ -1629,14 +1628,14 @@ function AppShell() {
                 {control('fatherName', getGuardianLabel(form.title))}
                 {control('patientType', 'Patient type', patientTypes)}
                 {control('maritalStatus', 'Marital Status', [
-                  '',
+                  { value: '', label: '-- Select Marital Status --' },
                   'Single',
                   'Married',
                   'Widowed',
                   'Divorced'
                 ])}
                 {control('religion', 'Religion', [
-                  '',
+                  { value: '', label: '-- Select Religion --' },
                   'Hindu',
                   'Muslim',
                   'Christian',
@@ -1786,7 +1785,11 @@ function AppShell() {
                     value={form.specialization}
                     onChange={e => applySpecialization(e.target.value)}
                   >
-                    {opDepartments.length === 0 && <option value="">Loading specializations...</option>}
+                    <option value="">
+                      {opDepartments.length === 0
+                        ? 'Loading specializations...'
+                        : '-- Select Specialization --'}
+                    </option>
                     {opDepartments.map(dept => (
                       <option key={dept.id} value={dept.name}>
                         {dept.name}
@@ -1973,12 +1976,6 @@ function AppShell() {
                   </div>
                 </Field>
                 {control('locality', 'Locality')}
-                {control('village', 'Village')}
-                {control('mandal', 'Mandal')}
-                {control('district', 'District')}
-                {control('state', 'State')}
-                {control('country', 'Country')}
-                {control('pin', 'Pin')}
                 <Field label="Remarks / patient background" span2>
                   <textarea
                     name="remarks"
@@ -2052,17 +2049,28 @@ function AppShell() {
               initialPatient={oldPatient}
               opDepartments={opDepartments}
               opDoctorSchedules={opDoctorSchedules}
-              onConsultationCreated={() => {
-                refreshCounts();
+            />
+          )}
+
+          {tab === 'bulk' && <BulkModule opDepartments={opDepartments} />}
+
+          {tab === 'opDashboard' && (
+            <OpDashboardScreen
+              opDepartments={opDepartments}
+              onOpenReports={preset => {
+                setReportsFilterPreset(preset);
+                setTab('reports');
               }}
             />
           )}
 
-          {tab === 'bulk' && (
-            <BulkModule opDepartments={opDepartments} onOpGenerated={() => refreshCounts()} />
+          {tab === 'reports' && (
+            <Reports
+              opDepartments={opDepartments}
+              initialFilterPreset={reportsFilterPreset}
+              onPresetApplied={() => setReportsFilterPreset(null)}
+            />
           )}
-
-          {tab === 'reports' && <Reports opDepartments={opDepartments} />}
 
           {tab === 'admin' && (
             <AdminModule
@@ -2070,6 +2078,8 @@ function AppShell() {
               onAddressesChanged={loadSavedAddresses}
             />
           )}
+
+          {tab === 'doctor' && <DoctorModule />}
 
           {tab === 'ip' && <IpModule />}
 
@@ -2286,7 +2296,7 @@ function AppShell() {
                       >
                         {['', 'Single', 'Married', 'Widowed', 'Divorced'].map(m => (
                           <option key={m} value={m}>
-                            {m || 'Select'}
+                            {m || '-- Select Marital Status --'}
                           </option>
                         ))}
                       </select>
@@ -2298,7 +2308,7 @@ function AppShell() {
                       >
                         {['', 'Hindu', 'Muslim', 'Christian', 'Other', 'Prefer not to say'].map(r => (
                           <option key={r} value={r}>
-                            {r || 'Select'}
+                            {r || '-- Select Religion --'}
                           </option>
                         ))}
                       </select>
@@ -2507,6 +2517,7 @@ function AppShell() {
               )}
 
               {results.length > 0 ? (
+                <>
                 <div className="table-wrap">
                   <table>
                     <thead>
@@ -2520,7 +2531,7 @@ function AppShell() {
                       </tr>
                     </thead>
                     <tbody>
-                      {results.map(p => {
+                      {searchResultsPag.pagedItems.map(p => {
                         const latest = getLatestConsultation(p);
                         const visits = p.consultations || [];
                         const isExpanded = expandedPatientId === p.id;
@@ -2641,6 +2652,8 @@ function AppShell() {
                     </tbody>
                   </table>
                 </div>
+                <PaginationBar {...searchResultsPag.paginationProps} />
+                </>
               ) : (
                 <div className="empty">No results yet. Enter a search term above.</div>
               )}

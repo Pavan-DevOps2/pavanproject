@@ -30,7 +30,9 @@ import {
   settlePharmacyIpSummary
 } from './api';
 import { useAuth } from './AuthContext';
+import { calculateRxQuantity, normalizeFrequencyOption } from './clinicalOptions';
 import IpPatientPicker from './IpPatientPicker';
+import PaginationBar, { usePagination } from './PaginationBar';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import {
   exportPharmacyBillPdf,
@@ -93,6 +95,11 @@ export default function PharmacyIpIssueScreen() {
   const [returnTarget, setReturnTarget] = useState(null);
   const [returnQtys, setReturnQtys] = useState({});
   const [returnRemarks, setReturnRemarks] = useState('');
+  const advancesPag = usePagination(ipContext?.advances || [], 10);
+  const marOrdersPag = usePagination(ipContext?.activeMarOrders || [], 10);
+  const roundMedsPag = usePagination(ipContext?.roundMedications || [], 10);
+  const issuedSalesPag = usePagination(ipContext?.issuedSales || [], 10);
+  const consolidatedPag = usePagination(ipSummary?.consolidatedItems || [], 10);
 
   const loadLookups = async (statusFilter = admissionFilter) => {
     try {
@@ -111,7 +118,15 @@ export default function PharmacyIpIssueScreen() {
     loadLookups(admissionFilter);
   }, [admissionFilter]);
 
-  const loadIpData = async ipid => {
+  const computeInclusiveMarDays = (startDate, endDate) => {
+    if (!startDate || !endDate) return 1;
+    const s = new Date(`${startDate}T00:00:00`);
+    const e = new Date(`${endDate}T00:00:00`);
+    const diff = Math.round((e - s) / 86400000) + 1;
+    return Number.isFinite(diff) && diff >= 1 ? diff : 1;
+  };
+
+  const loadIpData = async (ipid, autoPopulateMar = false) => {
     if (!ipid) {
       setIpContext(null);
       setIpSummary(null);
@@ -123,8 +138,46 @@ export default function PharmacyIpIssueScreen() {
         getPharmacyIpContext(ipid),
         getPharmacyIpSummary(ipid)
       ]);
-      setIpContext(ctxRes.data);
+      const ctx = ctxRes.data;
+      setIpContext(ctx);
       setIpSummary(sumRes.data);
+
+      if (autoPopulateMar && ctx && ctx.admissionStatus !== 'DISCHARGED') {
+        const activeOrders = ctx.activeMarOrders || [];
+        const issuedDrugNames = new Set(
+          (ctx.issuedSales || [])
+            .filter(s => s.status !== 'CANCELLED')
+            .flatMap(s => (s.items || []).map(it => (it.medicineName || '').trim().toLowerCase()))
+        );
+        let currentMeds = medicines;
+        if (currentMeds.length === 0) {
+          try {
+            const mRes = await getPharmacyMedicines({ activeOnly: true });
+            currentMeds = mRes.data || [];
+          } catch {
+            currentMeds = [];
+          }
+        }
+        let addedCount = 0;
+        for (const o of activeOrders) {
+          const q = (o.drugName || '').trim().toLowerCase();
+          const match = currentMeds.find(m => m.name.toLowerCase() === q)
+            || currentMeds.find(m => m.name.toLowerCase().includes(q) || (m.genericName || '').toLowerCase().includes(q));
+          if (match && Number(match.totalAvailableQty || 0) > 0 && !issuedDrugNames.has(match.name.trim().toLowerCase())) {
+            const days = computeInclusiveMarDays(o.startDate, o.endDate);
+            const qty = calculateRxQuantity(o.frequency, days);
+            await addMedLine(match, qty);
+            issuedDrugNames.add(match.name.trim().toLowerCase());
+            addedCount++;
+          }
+        }
+        if (addedCount > 0) {
+          setNotice({
+            type: 'success',
+            text: `Auto-loaded ${addedCount} un-issued active MAR medication(s) into IP Pharmacy Billing.`
+          });
+        }
+      }
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load IP patient pharmacy context.') });
     } finally {
@@ -145,7 +198,7 @@ export default function PharmacyIpIssueScreen() {
     setAdvanceManuallyEdited(false);
     setPaidAmount('0.00');
     setPaidManuallyEdited(false);
-    loadIpData(ipid);
+    loadIpData(ipid, true);
   };
 
   const availableAdvance = Number(ipContext?.availableAdvanceBalance || 0);
@@ -196,7 +249,7 @@ export default function PharmacyIpIssueScreen() {
     setLines(prev => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   };
 
-  const addMedLine = async med => {
+  const addMedLine = async (med, initialQty = 1) => {
     if (!med) return;
     let validBatches = [];
     try {
@@ -217,7 +270,7 @@ export default function PharmacyIpIssueScreen() {
         unitName: med.unitName || 'TAB',
         availableQty: med.totalAvailableQty || 0,
         batchId: '',
-        quantity: 1,
+        quantity: Math.max(1, Number(initialQty || 1)),
         unitPrice: fefoRate,
         gstPercent: fefoGst,
         batches: validBatches
@@ -240,7 +293,7 @@ export default function PharmacyIpIssueScreen() {
     }
   };
 
-  const quickMatchMarDrug = drugName => {
+  const quickMatchMarDrug = (drugName, initialQty = 1) => {
     const q = (drugName || '').trim().toLowerCase();
     const firstWord = q.split(/\s+/)[0] || '';
     const match =
@@ -256,7 +309,7 @@ export default function PharmacyIpIssueScreen() {
       });
       return;
     }
-    addMedLine(match);
+    addMedLine(match, initialQty);
   };
 
   const submitIpAdvance = async e => {
@@ -455,9 +508,12 @@ export default function PharmacyIpIssueScreen() {
     try {
       const res = await setPharmacyDischargeClearance(ipContext.ipid, nextCleared);
       setIpContext(res.data);
+      const dsCode = res.data?.dischargeSummaryCode ? ` (${res.data.dischargeSummaryCode})` : '';
       setNotice({
         type: 'success',
-        text: `Pharmacy discharge clearance ${nextCleared ? 'marked CLEARED' : 'revoked'} for ${ipContext.ipid}.`
+        text: nextCleared
+          ? `IP Pharmacy Billing closed for ${ipContext.ipid} and synced Pharmacy Cleared to Discharge Summary${dsCode}.`
+          : `IP Pharmacy Billing reopened and clearance revoked in Discharge Summary${dsCode}.`
       });
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Unable to update pharmacy discharge clearance.') });
@@ -528,7 +584,7 @@ export default function PharmacyIpIssueScreen() {
             patients={admissions}
             selectedIpid={selectedIpid}
             onSelect={handleSelectIp}
-            placeholder="Enter min 3 characters to search IP patient by Name / IPID / Bed..."
+            placeholder="Click to browse or search IP patient by Name / IPID / Bed..."
           />
         </div>
       </div>
@@ -576,24 +632,19 @@ export default function PharmacyIpIssueScreen() {
                     </button>
                   </>
                 )}
-                {ipContext.dischargeSummaryCode ? (
-                  <>
-                    <span className={`badge ${ipContext.pharmacyCleared ? 'source-actual' : 'source-system'}`}>
-                      {ipContext.pharmacyCleared ? 'PHARMACY CLEARED' : 'CLEARANCE PENDING'} ({ipContext.dischargeSummaryCode})
-                    </span>
-                    {canDispense && ipContext.dischargeSummaryStatus !== 'FINALIZED' && (
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${ipContext.pharmacyCleared ? 'light' : 'primary'}`}
-                        onClick={() => toggleClearance(!ipContext.pharmacyCleared)}
-                      >
-                        <ShieldCheck size={14} />
-                        {ipContext.pharmacyCleared ? 'Revoke Clearance' : 'Mark Pharmacy Cleared'}
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <span className="badge locked-badge">No Discharge Summary Draft Yet</span>
+                <span className={`badge ${ipContext.pharmacyCleared ? 'source-actual' : 'source-system'}`}>
+                  {ipContext.pharmacyCleared ? 'PHARMACY BILLING CLOSED' : 'PHARMACY BILLING OPEN'}
+                  {ipContext.dischargeSummaryCode ? ` (${ipContext.dischargeSummaryCode})` : ''}
+                </span>
+                {canDispense && ipContext.dischargeSummaryStatus !== 'FINALIZED' && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${ipContext.pharmacyCleared ? 'light' : 'primary'}`}
+                    onClick={() => toggleClearance(!ipContext.pharmacyCleared)}
+                  >
+                    <ShieldCheck size={14} />
+                    {ipContext.pharmacyCleared ? 'Reopen Pharmacy Billing' : 'Close Pharmacy Billing'}
+                  </button>
                 )}
               </div>
             </div>
@@ -970,6 +1021,7 @@ export default function PharmacyIpIssueScreen() {
             {!ipContext.advances || ipContext.advances.length === 0 ? (
               <div className="empty">No IP Pharmacy advances recorded yet for {ipContext.ipid}.</div>
             ) : (
+              <>
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -984,7 +1036,7 @@ export default function PharmacyIpIssueScreen() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ipContext.advances.map(a => (
+                    {advancesPag.pagedItems.map(a => (
                       <tr key={a.id} style={a.cancelled ? { opacity: 0.55 } : undefined}>
                         <td><b>{a.receiptNo}</b></td>
                         <td style={{ fontSize: 12 }}>{a.receivedAt ? String(a.receivedAt).replace('T', ' ').slice(0, 16) : '-'}</td>
@@ -1025,6 +1077,8 @@ export default function PharmacyIpIssueScreen() {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...advancesPag.paginationProps} />
+              </>
             )}
           </div>
 
@@ -1041,6 +1095,7 @@ export default function PharmacyIpIssueScreen() {
             {!ipContext.activeMarOrders || ipContext.activeMarOrders.length === 0 ? (
               <div className="empty">No active medication orders on Nursing MAR for this patient.</div>
             ) : (
+              <>
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -1053,21 +1108,21 @@ export default function PharmacyIpIssueScreen() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ipContext.activeMarOrders.map(o => (
+                    {marOrdersPag.pagedItems.map(o => (
                       <tr key={o.id}>
                         <td><b>{o.orderCode}</b></td>
                         <td>
                           <b>{o.drugName}</b>
                           <small>{o.scheduleTimes} {o.instructions ? `· ${o.instructions}` : ''}</small>
                         </td>
-                        <td>{o.dose} · {o.route} · {o.frequency}</td>
+                        <td>{o.dose} · {o.route} · {normalizeFrequencyOption(o.frequency)}</td>
                         <td>{o.orderedByDoctor || '-'}</td>
                         {canDispense && (
                           <td>
                             <button
                               type="button"
                               className="btn outline btn-sm"
-                              onClick={() => quickMatchMarDrug(o.drugName)}
+                              onClick={() => quickMatchMarDrug(o.drugName, calculateRxQuantity(o.frequency, computeInclusiveMarDays(o.startDate, o.endDate)))}
                             >
                               <Plus size={13} /> Match &amp; Add
                             </button>
@@ -1078,6 +1133,8 @@ export default function PharmacyIpIssueScreen() {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...marOrdersPag.paginationProps} />
+              </>
             )}
           </div>
 
@@ -1091,7 +1148,7 @@ export default function PharmacyIpIssueScreen() {
                 </div>
               </div>
               <div style={{ display: 'grid', gap: 10 }}>
-                {ipContext.roundMedications.map(r => (
+                {roundMedsPag.pagedItems.map(r => (
                   <div key={r.id} className="readonly-grid" style={{ padding: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#6d8095' }}>
                       <b>{r.roundCode} · {r.roundType} · Dr. {r.doctorName}</b>
@@ -1101,6 +1158,7 @@ export default function PharmacyIpIssueScreen() {
                   </div>
                 ))}
               </div>
+              <PaginationBar {...roundMedsPag.paginationProps} />
             </div>
           )}
 
@@ -1219,6 +1277,7 @@ export default function PharmacyIpIssueScreen() {
             {!ipContext.issuedSales || ipContext.issuedSales.length === 0 ? (
               <div className="empty">No pharmacy bills recorded yet for {ipContext.ipid}.</div>
             ) : (
+              <>
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -1233,7 +1292,7 @@ export default function PharmacyIpIssueScreen() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ipContext.issuedSales.map(s => (
+                    {issuedSalesPag.pagedItems.map(s => (
                       <tr key={s.id}>
                         <td><b>{s.billNo}</b></td>
                         <td>{s.billDate}</td>
@@ -1303,6 +1362,8 @@ export default function PharmacyIpIssueScreen() {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...issuedSalesPag.paginationProps} />
+              </>
             )}
           </div>
 
@@ -1354,7 +1415,7 @@ export default function PharmacyIpIssueScreen() {
                     {!ipSummary.consolidatedItems || ipSummary.consolidatedItems.length === 0 ? (
                       <tr><td colSpan={9} className="empty">No active billed pharmacy items for {ipSummary.ipid}.</td></tr>
                     ) : (
-                      ipSummary.consolidatedItems.map((it, idx) => (
+                      consolidatedPag.pagedItems.map((it, idx) => (
                         <tr key={`${it.billNo}-${it.itemCode}-${it.batchNo}-${idx}`}>
                           <td><b>{it.billNo}</b></td>
                           <td>{it.billDate}</td>
@@ -1371,8 +1432,9 @@ export default function PharmacyIpIssueScreen() {
                   </tbody>
                 </table>
               </div>
+              <PaginationBar {...consolidatedPag.paginationProps} />
 
-              <div className="id-row" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: 16 }}>
+              <div className="id-row" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginTop: 16, marginBottom: 16 }}>
                 <div>
                   <small>GROSS / TAX / DISC</small>
                   <strong>

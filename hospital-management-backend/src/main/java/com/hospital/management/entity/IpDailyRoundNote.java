@@ -61,6 +61,17 @@ public class IpDailyRoundNote extends LabAuditEntity {
     @Column(length = 2000)
     private String medications;
 
+    @Column(nullable = false)
+    private boolean nurseAcknowledged = false;
+
+    @Column(length = 80)
+    private String acknowledgedByNurse;
+
+    private LocalDateTime acknowledgedAt;
+
+    @Column(length = 600)
+    private String acknowledgementNotes;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -102,4 +113,16 @@ public class IpDailyRoundNote extends LabAuditEntity {
 
     public String getMedications() { return medications; }
     public void setMedications(String medications) { this.medications = medications; }
+
+    public boolean isNurseAcknowledged() { return nurseAcknowledged; }
+    public void setNurseAcknowledged(boolean nurseAcknowledged) { this.nurseAcknowledged = nurseAcknowledged; }
+
+    public String getAcknowledgedByNurse() { return acknowledgedByNurse; }
+    public void setAcknowledgedByNurse(String acknowledgedByNurse) { this.acknowledgedByNurse = acknowledgedByNurse; }
+
+    public LocalDateTime getAcknowledgedAt() { return acknowledgedAt; }
+    public void setAcknowledgedAt(LocalDateTime acknowledgedAt) { this.acknowledgedAt = acknowledgedAt; }
+
+    public String getAcknowledgementNotes() { return acknowledgementNotes; }
+    public void setAcknowledgementNotes(String acknowledgementNotes) { this.acknowledgementNotes = acknowledgementNotes; }
 }

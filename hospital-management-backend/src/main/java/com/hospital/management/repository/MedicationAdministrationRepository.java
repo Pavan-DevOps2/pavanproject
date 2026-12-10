@@ -19,6 +19,16 @@ public interface MedicationAdministrationRepository extends JpaRepository<Medica
         join fetch l.medicationOrder mo
         join fetch l.ipAdmission a
         join fetch a.patient pt
+        where upper(l.ipid) = upper(:ipid)
+        order by l.scheduledDate asc, l.scheduledTimeLabel asc, l.id asc
+        """)
+    List<MedicationAdministration> findByIpidOrdered(@Param("ipid") String ipid);
+
+    @Query("""
+        select l from MedicationAdministration l
+        join fetch l.medicationOrder mo
+        join fetch l.ipAdmission a
+        join fetch a.patient pt
         where l.scheduledDate = :scheduledDate
           and (:ipid is null or trim(:ipid) = '' or upper(l.ipid) = upper(:ipid))
           and (:wardName is null or trim(:wardName) = '' or upper(a.wardName) = upper(:wardName))

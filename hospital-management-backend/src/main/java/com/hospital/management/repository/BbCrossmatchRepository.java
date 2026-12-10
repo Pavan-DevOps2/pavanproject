@@ -18,6 +18,15 @@ public interface BbCrossmatchRepository extends JpaRepository<BbCrossmatch, Long
         select x from BbCrossmatch x
         join fetch x.bloodRequest r
         join fetch x.componentUnit u
+        where upper(r.ipid) = upper(:ipid)
+        order by x.resultDateTime asc, x.id asc
+        """)
+    List<BbCrossmatch> findByIpidOrderByIdAsc(@Param("ipid") String ipid);
+
+    @Query("""
+        select x from BbCrossmatch x
+        join fetch x.bloodRequest r
+        join fetch x.componentUnit u
         where x.id = :id
         """)
     Optional<BbCrossmatch> findDetailedById(@Param("id") Long id);

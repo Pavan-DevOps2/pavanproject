@@ -22,7 +22,11 @@ public record IpRoundResponse(
     String planAndAdvice,
     String medications,
     String createdBy,
-    LocalDateTime createdAt
+    LocalDateTime createdAt,
+    boolean nurseAcknowledged,
+    String acknowledgedByNurse,
+    LocalDateTime acknowledgedAt,
+    String acknowledgementNotes
 ) {
     public static IpRoundResponse from(IpDailyRoundNote n) {
         IpAdmission adm = n.getIpAdmission();
@@ -47,7 +51,11 @@ public record IpRoundResponse(
             n.getPlanAndAdvice(),
             n.getMedications(),
             n.getCreatedBy(),
-            n.getCreatedAt()
+            n.getCreatedAt(),
+            n.isNurseAcknowledged(),
+            n.getAcknowledgedByNurse(),
+            n.getAcknowledgedAt(),
+            n.getAcknowledgementNotes()
         );
     }
 }

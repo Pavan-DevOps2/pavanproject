@@ -1,13 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, ClipboardCheck, ClipboardList, Droplets, HeartHandshake, LayoutDashboard, Pill } from 'lucide-react';
+import { ClipboardCheck, HeartPulse, LayoutDashboard } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { usePersistedTab } from './usePersistedTab';
 import { getIpBedStatus } from './api';
-import MedicationMarScreen from './MedicationMarScreen';
 import NurseDashboardScreen from './NurseDashboardScreen';
-import NursingBloodRequestScreen from './NursingBloodRequestScreen';
-import NursingCarePlansTasksScreen from './NursingCarePlansTasksScreen';
-import NursingTransfusionMonitorScreen from './NursingTransfusionMonitorScreen';
-import NursingVitalsScreen from './NursingVitalsScreen';
+import NursingPatientChartScreen, { NURSING_PATIENT_TABS } from './NursingPatientChartScreen';
 import ShiftHandoverScreen from './ShiftHandoverScreen';
 
 export default function NursingModule() {
@@ -36,17 +33,33 @@ export default function NursingModule() {
     'BB_VIEW'
   );
 
-  const firstAllowed = () => {
-    if (canDashboard) return 'dashboard';
-    if (canCare) return 'vitals';
+  const canPatientChart = canCare || canMar || canBloodRequest || canTransfusionMonitor;
+
+  const firstAllowedPatientTab = () => {
+    if (canCare) return 'rounds';
     if (canMar) return 'mar';
     if (canBloodRequest) return 'blood-request';
     if (canTransfusionMonitor) return 'transfusion';
+    return 'rounds';
+  };
+
+  const firstAllowed = () => {
+    if (canDashboard) return 'dashboard';
+    if (canPatientChart) return 'patient-chart';
     if (canHandover) return 'handover';
     return '';
   };
 
-  const [tab, setTab] = useState(firstAllowed);
+  const [tab, setTab] = usePersistedTab(
+    'hms_nursing_tab',
+    firstAllowed,
+    ['dashboard', 'patient-chart', 'handover']
+  );
+  const [patientTab, setPatientTab] = usePersistedTab(
+    'hms_nursing_patient_tab',
+    firstAllowedPatientTab,
+    NURSING_PATIENT_TABS
+  );
   const [wardName, setWardName] = useState('');
   const [wards, setWards] = useState([]);
   const [selectedIpid, setSelectedIpid] = useState('');
@@ -60,21 +73,22 @@ export default function NursingModule() {
   useEffect(() => {
     const allowedMap = {
       dashboard: canDashboard,
-      tasks: canCare,
-      mar: canMar,
-      vitals: canCare,
-      'blood-request': canBloodRequest,
-      transfusion: canTransfusionMonitor,
+      'patient-chart': canPatientChart,
       handover: canHandover
     };
     if (!allowedMap[tab]) {
       setTab(firstAllowed());
     }
-  }, [canDashboard, canCare, canMar, canBloodRequest, canTransfusionMonitor, canHandover]);
+  }, [canDashboard, canPatientChart, canHandover]);
 
   const jumpToPatientTab = (nextTab, ipid) => {
-    setSelectedIpid(ipid);
-    setTab(nextTab);
+    setSelectedIpid(ipid || '');
+    if (NURSING_PATIENT_TABS.includes(nextTab)) {
+      setPatientTab(nextTab);
+      setTab('patient-chart');
+    } else {
+      setTab(nextTab);
+    }
   };
 
   return (
@@ -89,49 +103,13 @@ export default function NursingModule() {
             <LayoutDashboard size={16} /> Nurse Dashboard
           </button>
         )}
-        {canCare && (
+        {canPatientChart && (
           <button
             type="button"
-            className={tab === 'vitals' ? 'selected' : ''}
-            onClick={() => setTab('vitals')}
+            className={tab === 'patient-chart' ? 'selected' : ''}
+            onClick={() => setTab('patient-chart')}
           >
-            <Activity size={16} /> Vitals Monitoring
-          </button>
-        )}
-        {canCare && (
-          <button
-            type="button"
-            className={tab === 'tasks' ? 'selected' : ''}
-            onClick={() => setTab('tasks')}
-          >
-            <HeartHandshake size={16} /> Care Plans &amp; Tasks
-          </button>
-        )}
-        {canMar && (
-          <button
-            type="button"
-            className={tab === 'mar' ? 'selected' : ''}
-            onClick={() => setTab('mar')}
-          >
-            <Pill size={16} /> Medication MAR
-          </button>
-        )}
-        {canBloodRequest && (
-          <button
-            type="button"
-            className={tab === 'blood-request' ? 'selected' : ''}
-            onClick={() => setTab('blood-request')}
-          >
-            <ClipboardList size={16} /> Patient Blood Request
-          </button>
-        )}
-        {canTransfusionMonitor && (
-          <button
-            type="button"
-            className={tab === 'transfusion' ? 'selected' : ''}
-            onClick={() => setTab('transfusion')}
-          >
-            <Droplets size={16} /> Bedside Transfusion Monitoring
+            <HeartPulse size={16} /> Nursing Patient Chart
           </button>
         )}
         {canHandover && (
@@ -153,25 +131,13 @@ export default function NursingModule() {
           onJumpToPatientTab={jumpToPatientTab}
         />
       )}
-      {canCare && tab === 'vitals' && (
-        <NursingVitalsScreen wardName={wardName} preselectedIpid={selectedIpid} />
-      )}
-      {canCare && tab === 'tasks' && (
-        <NursingCarePlansTasksScreen wardName={wardName} preselectedIpid={selectedIpid} />
-      )}
-      {canMar && tab === 'mar' && (
-        <MedicationMarScreen wardName={wardName} preselectedIpid={selectedIpid} />
-      )}
-      {canBloodRequest && tab === 'blood-request' && (
-        <NursingBloodRequestScreen
-          canEdit={hasAnyPermission('NURSING_CARE', 'BB_CROSSMATCH_ISSUE', 'BB_TRANSFUSION_NURSE')}
+      {canPatientChart && tab === 'patient-chart' && (
+        <NursingPatientChartScreen
           wardName={wardName}
-          preselectedIpid={selectedIpid}
-        />
-      )}
-      {canTransfusionMonitor && tab === 'transfusion' && (
-        <NursingTransfusionMonitorScreen
-          canEdit={hasAnyPermission('NURSING_CARE', 'BB_TRANSFUSION_NURSE', 'BB_CROSSMATCH_ISSUE')}
+          selectedIpid={selectedIpid}
+          onSelectPatient={setSelectedIpid}
+          patientTab={patientTab}
+          onPatientTabChange={setPatientTab}
         />
       )}
       {canHandover && tab === 'handover' && (
