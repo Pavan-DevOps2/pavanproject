@@ -1708,7 +1708,7 @@ export function buildCompleteCaseSheetPdfDoc({ dossier, overrides = null }) {
     cfg,
     [
       ['IPID', adm.ipid || '-', true, true],
-      ['UHID (PMRN)', adm.pmrn || '-', true],
+      ['UHID', adm.pmrn || '-', true],
       ['OPID', adm.opid || '-', false],
       ['Patient Name', String(adm.patientName || '-').toUpperCase(), true],
       ['Age / Gender', `${adm.age ?? '-'} / ${adm.gender || '-'}`, false],

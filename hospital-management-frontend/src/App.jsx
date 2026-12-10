@@ -11,6 +11,7 @@ import {
   HeartPulse,
   KeyRound,
   Layers,
+  LayoutDashboard,
   LogOut,
   Menu,
   Pill,
@@ -29,7 +30,6 @@ import {
 } from 'lucide-react';
 import {
   changeMyPassword,
-  fetchRegistrationReport,
   getAddresses,
   getOpDepartments,
   getOpDoctorSchedules,
@@ -49,6 +49,7 @@ import PharmacyModule from './PharmacyModule';
 import RadiologyModule from './RadiologyModule';
 import LoginScreen from './LoginScreen';
 import OldRegistration from './OldRegistration';
+import OpDashboardScreen from './OpDashboardScreen';
 import Reports from './Reports';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import PaginationBar, { usePagination } from './PaginationBar';
@@ -151,6 +152,11 @@ const pageMeta = {
     crumb: 'Search Patient',
     title: 'Search Patient Records',
     subtitle: 'Find existing patients by Name, UHID, or OPID and review previous OP visits.'
+  },
+  opDashboard: {
+    crumb: 'OP Dashboard',
+    title: 'OP Registration Dashboard',
+    subtitle: 'Monitor New/Old & gender-wise registrations, OP collections, counter reconciliation, and doctor roster load.'
   },
   reports: {
     crumb: 'Reports',
@@ -410,11 +416,9 @@ function AppShell() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const searchResultsPag = usePagination(results, 10);
-  const [totalPatients, setTotalPatients] = useState(0);
-  const [oldVisits, setOldVisits] = useState(0);
-  const [totalVisits, setTotalVisits] = useState(0);
   const [tab, setTab] = usePersistedTab('hms_active_tab', 'register', Object.keys(pageMeta));
   const [oldPatient, setOldPatient] = useState(null);
+  const [reportsFilterPreset, setReportsFilterPreset] = useState(null);
 
   useEffect(() => {
     setNotice('');
@@ -501,22 +505,6 @@ function AppShell() {
       .catch(() => {});
   };
 
-  const refreshCounts = () => {
-    const todayIso = getTodayIso();
-    fetchRegistrationReport({
-      type: 'ALL',
-      source: 'ALL',
-      fromDate: todayIso,
-      toDate: todayIso
-    })
-      .then(({ data }) => {
-        setTotalPatients(data?.newCount || 0);
-        setOldVisits(data?.oldCount || 0);
-        setTotalVisits(data?.totalCount || 0);
-      })
-      .catch(() => {});
-  };
-
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
@@ -526,13 +514,13 @@ function AppShell() {
     if (!user) return;
     loadOpDepartments();
     loadSavedAddresses();
-    if (canOpReports) refreshCounts();
     if (user.mustChangePassword) setShowPwdModal(true);
 
     const allowedTabs = {
       register: canOpReg,
       old: canOpReg,
       search: canOpSearch,
+      opDashboard: canOpReports,
       reports: canOpReports,
       ip: canIp,
       bulk: canBulk,
@@ -548,7 +536,7 @@ function AppShell() {
       const next =
         (canOpReg && 'register') ||
         (canOpSearch && 'search') ||
-        (canOpReports && 'reports') ||
+        (canOpReports && 'opDashboard') ||
         (canIp && 'ip') ||
         (canNursing && 'nursing') ||
         (canBilling && 'billing') ||
@@ -879,7 +867,6 @@ function AppShell() {
       };
       const { data } = await registerPatient(payload);
       setRegistered(data);
-      refreshCounts();
       setNoticeType('success');
       setNotice('Patient registered successfully.');
       if (andPrint) {
@@ -1215,7 +1202,7 @@ function AppShell() {
         <div className="nav-caption">Main Menu</div>
         {canOpReg && (
           <button
-            className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' || tab === 'reports' ? 'active' : ''}`}
+            className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' || tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
             onClick={() => setTab('register')}
           >
             <UserPlus size={18} /> OP Registration
@@ -1223,10 +1210,18 @@ function AppShell() {
         )}
         {!canOpReg && canOpSearch && (
           <button
-            className={`nav-item ${tab === 'search' ? 'active' : ''}`}
+            className={`nav-item ${tab === 'search' || tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
             onClick={() => setTab('search')}
           >
             <Search size={18} /> Patient Search
+          </button>
+        )}
+        {!canOpReg && !canOpSearch && canOpReports && (
+          <button
+            className={`nav-item ${tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
+            onClick={() => setTab('opDashboard')}
+          >
+            <LayoutDashboard size={18} /> OP Dashboard
           </button>
         )}
         {canIp && (
@@ -1383,6 +1378,8 @@ function AppShell() {
                   <UserCheck size={25} />
                 ) : tab === 'search' ? (
                   <Search size={25} />
+                ) : tab === 'opDashboard' ? (
+                  <LayoutDashboard size={25} />
                 ) : tab === 'reports' ? (
                   <BarChart3 size={25} />
                 ) : tab === 'admin' ? (
@@ -1420,39 +1417,17 @@ function AppShell() {
             </div>
           </div>
 
-          {(tab === 'register' || tab === 'old' || tab === 'search' || tab === 'reports') && (
+          {(tab === 'register' || tab === 'old' || tab === 'search' || tab === 'opDashboard' || tab === 'reports') && (
             <>
-              <div className="stats">
-                <div className="stat">
-                  <div className="stat-icon blue">
-                    <Users />
-                  </div>
-                  <div>
-                    <small>Registered patients</small>
-                    <strong>{totalPatients}</strong>
-                  </div>
-                </div>
-                <div className="stat">
-                  <div className="stat-icon purple">
-                    <UserCheck />
-                  </div>
-                  <div>
-                    <small>Follow-up visits today</small>
-                    <strong>{oldVisits}</strong>
-                  </div>
-                </div>
-                <div className="stat">
-                  <div className="stat-icon green">
-                    <UserPlus />
-                  </div>
-                  <div>
-                    <small>Total OP consultations</small>
-                    <strong>{totalVisits}</strong>
-                  </div>
-                </div>
-              </div>
-
               <div className="tabs">
+                {canOpReports && (
+                  <button
+                    className={tab === 'opDashboard' ? 'selected' : ''}
+                    onClick={() => setTab('opDashboard')}
+                  >
+                    <LayoutDashboard size={16} /> Dashboard
+                  </button>
+                )}
                 {canOpReg && (
                   <>
                     <button className={tab === 'register' ? 'selected' : ''} onClick={() => setTab('register')}>
@@ -2051,17 +2026,28 @@ function AppShell() {
               initialPatient={oldPatient}
               opDepartments={opDepartments}
               opDoctorSchedules={opDoctorSchedules}
-              onConsultationCreated={() => {
-                refreshCounts();
+            />
+          )}
+
+          {tab === 'bulk' && <BulkModule opDepartments={opDepartments} />}
+
+          {tab === 'opDashboard' && (
+            <OpDashboardScreen
+              opDepartments={opDepartments}
+              onOpenReports={preset => {
+                setReportsFilterPreset(preset);
+                setTab('reports');
               }}
             />
           )}
 
-          {tab === 'bulk' && (
-            <BulkModule opDepartments={opDepartments} onOpGenerated={() => refreshCounts()} />
+          {tab === 'reports' && (
+            <Reports
+              opDepartments={opDepartments}
+              initialFilterPreset={reportsFilterPreset}
+              onPresetApplied={() => setReportsFilterPreset(null)}
+            />
           )}
-
-          {tab === 'reports' && <Reports opDepartments={opDepartments} />}
 
           {tab === 'admin' && (
             <AdminModule

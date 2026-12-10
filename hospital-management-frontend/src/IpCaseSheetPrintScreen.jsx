@@ -451,7 +451,7 @@ export default function IpCaseSheetPrintScreen({ preselectedIpid = '' }) {
 
                 <div className="dossier-kv-grid">
                   <KvItem label="IPID" value={adm.ipid} />
-                  <KvItem label="UHID (PMRN)" value={adm.pmrn} />
+                  <KvItem label="UHID" value={adm.pmrn} />
                   <KvItem label="OPID" value={adm.opid} />
                   <KvItem label="Patient" value={`${adm.patientName || '-'} (${adm.age ?? '-'} / ${adm.gender || '-'})`} />
                   <KvItem label="Department / Unit" value={`${adm.specialization || '-'}${adm.unitName ? ` · ${adm.unitName}` : ''}`} />

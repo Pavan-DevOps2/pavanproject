@@ -76,8 +76,9 @@ public class SecurityConfig {
                 .requestMatchers("/api/health", "/api/auth/login", "/error").permitAll()
                 .requestMatchers("/api/auth/**").authenticated()
 
-                // Reports
+                // Reports & OP Dashboard
                 .requestMatchers("/api/reports/registrations").hasAuthority("OP_REPORTS")
+                .requestMatchers(HttpMethod.GET, "/api/op/dashboard").hasAuthority("OP_REPORTS")
                 .requestMatchers("/api/reports/billing/**").hasAuthority("BILLING_REPORTS")
                 .requestMatchers("/api/reports/lab/**").hasAuthority("LAB_REPORTS")
                 .requestMatchers(HttpMethod.GET, "/api/ip/reports").hasAuthority("IP_REPORTS")

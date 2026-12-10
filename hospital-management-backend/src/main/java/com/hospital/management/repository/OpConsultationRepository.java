@@ -1,5 +1,6 @@
 package com.hospital.management.repository;
 
+import com.hospital.management.dto.OpDashboardRow;
 import com.hospital.management.entity.OpConsultation;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -118,5 +119,63 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
         @Param("feeType") String feeType,
         @Param("caseType") String caseType,
         @Param("address") String address
+    );
+
+    @Query("""
+        select new com.hospital.management.dto.OpDashboardRow(
+            c.id,
+            p.id,
+            c.opid,
+            p.opid,
+            coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end),
+            coalesce(c.dataSource, coalesce(p.dataSource, 'ACTUAL')),
+            c.registrationDate,
+            p.gender,
+            p.age,
+            p.ageUnit,
+            p.abhaId,
+            p.aadharNumber,
+            p.mlc,
+            c.patientType,
+            c.specialization,
+            c.doctor,
+            c.unitName,
+            c.feeType,
+            c.consultationFee,
+            c.charity,
+            c.netAmount,
+            c.caseType,
+            c.createdBy,
+            addr.district,
+            p.city,
+            addr.mandal,
+            addr.village
+        )
+        from OpConsultation c
+        join c.patient p
+        left join p.addressRecord addr
+        where (:registrationType is null or coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = :registrationType)
+          and (:dataSource is null or coalesce(c.dataSource, coalesce(p.dataSource, 'ACTUAL')) = :dataSource)
+          and (:fromDate is null or c.registrationDate >= :fromDate)
+          and (:toDate is null or c.registrationDate <= :toDate)
+          and (:specialization is null or lower(c.specialization) = lower(:specialization))
+          and (:doctor is null or lower(c.doctor) = lower(:doctor))
+          and (:patientType is null or lower(c.patientType) = lower(:patientType))
+          and (:unitName is null or lower(c.unitName) = lower(:unitName))
+          and (:feeType is null or lower(coalesce(c.feeType, '')) = lower(:feeType))
+          and (:caseType is null or lower(coalesce(c.caseType, '')) = lower(:caseType))
+        order by c.registrationDate desc, c.id desc
+        """)
+    List<OpDashboardRow> findForDashboard(
+        @Param("registrationType") String registrationType,
+        @Param("dataSource") String dataSource,
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate,
+        @Param("specialization") String specialization,
+        @Param("doctor") String doctor,
+        @Param("patientType") String patientType,
+        @Param("unitName") String unitName,
+        @Param("feeType") String feeType,
+        @Param("caseType") String caseType
     );
 }

@@ -109,6 +109,8 @@ export const registerOldConsultation = (patientId, data) =>
   api.post(`/patients/${patientId}/consultations`, data);
 export const fetchRegistrationReport = params =>
   api.get('/reports/registrations', { params });
+export const fetchOpDashboard = params =>
+  api.get('/op/dashboard', { params });
 export const getOpDepartments = (includeInactive = false) =>
   api.get('/op/departments', { params: { includeInactive } });
 export const createOpDepartment = data => api.post('/op/departments', data);

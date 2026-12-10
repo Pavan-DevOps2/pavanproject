@@ -551,7 +551,7 @@ export default function LabDashboardScreen({ onOpenOrder }) {
               <thead>
                 <tr>
                   <th>Order / Date</th>
-                  <th>Patient / PMRN</th>
+                  <th>Patient / UHID</th>
                   <th>Encounter / Ward</th>
                   <th>Investigations &amp; Barcodes</th>
                   <th>Priority / Flags</th>

@@ -85,15 +85,18 @@ const createInitialFilters = () => {
   };
 };
 
-export default function Reports({ opDepartments: propDepts = [] }) {
+export default function Reports({ opDepartments: propDepts = [], initialFilterPreset = null, onPresetApplied }) {
   const { hasPermission } = useAuth();
   const canSelectSource = hasPermission('REPORT_PATIENT_SOURCE');
   const [departments, setDepartments] = useState(propDepts);
   const [doctorSchedules, setDoctorSchedules] = useState([]);
   const [savedAddresses, setSavedAddresses] = useState([]);
-  const [sourceFilter, setSourceFilter] = useState('ALL');
+  const [sourceFilter, setSourceFilter] = useState(initialFilterPreset?.source || 'ALL');
   const [viewMode, setViewMode] = useState('BOTH'); // BOTH | SUMMARY | DETAIL
-  const [filters, setFilters] = useState(createInitialFilters);
+  const [filters, setFilters] = useState(() => ({
+    ...createInitialFilters(),
+    ...(initialFilterPreset?.filters || {})
+  }));
   const [report, setReport] = useState(null);
   const [summaryPage, setSummaryPage] = useState(1);
   const [summaryPageSize, setSummaryPageSize] = useState(10);
@@ -169,7 +172,16 @@ export default function Reports({ opDepartments: propDepts = [] }) {
   };
 
   useEffect(() => {
-    loadReport('ALL', createInitialFilters());
+    if (initialFilterPreset) {
+      const nextSource = canSelectSource ? initialFilterPreset.source || 'ALL' : 'ALL';
+      const nextFilters = { ...createInitialFilters(), ...(initialFilterPreset.filters || {}) };
+      setSourceFilter(nextSource);
+      setFilters(nextFilters);
+      loadReport(nextSource, nextFilters);
+      if (onPresetApplied) onPresetApplied();
+    } else {
+      loadReport('ALL', createInitialFilters());
+    }
   }, []);
 
   useEffect(() => {
