@@ -329,6 +329,36 @@ function AppShell() {
     'STORE_REPORTS'
   );
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileMenuRef = useRef(null);
+
+  const selectNavTab = nextTab => {
+    setTab(nextTab);
+    setMenuOpen(false);
+  };
+
+  useEffect(() => {
+    if (!menuOpen && !profileOpen) return;
+    const onKeyDown = e => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    const onPointerDown = e => {
+      if (profileOpen && profileMenuRef.current && !profileMenuRef.current.contains(e.target)) {
+        setProfileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [menuOpen, profileOpen]);
+
   const [showPwdModal, setShowPwdModal] = useState(false);
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
   const [pwdMsg, setPwdMsg] = useState('');
@@ -1259,183 +1289,268 @@ function AppShell() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-icon">
-            <HeartPulse size={23} />
-          </div>
-          <div>
-            <strong>HMIS</strong>
-            <small>HEALTH MANAGEMENT INFORMATION SYSTEM</small>
-          </div>
-        </div>
-        <div className="nav-caption">Main Menu</div>
-        {canOpReg && (
-          <button
-            className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' || tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
-            onClick={() => setTab('register')}
-          >
-            <UserPlus size={18} /> OP Registration
-          </button>
-        )}
-        {!canOpReg && canOpSearch && (
-          <button
-            className={`nav-item ${tab === 'search' || tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
-            onClick={() => setTab('search')}
-          >
-            <Search size={18} /> Patient Search
-          </button>
-        )}
-        {!canOpReg && !canOpSearch && canOpReports && (
-          <button
-            className={`nav-item ${tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
-            onClick={() => setTab('opDashboard')}
-          >
-            <LayoutDashboard size={18} /> OP Dashboard
-          </button>
-        )}
-        {canDoctor && (
-          <button
-            className={`nav-item ${tab === 'doctor' ? 'active' : ''}`}
-            onClick={() => setTab('doctor')}
-          >
-            <Stethoscope size={18} /> Doctor Workbench
-          </button>
-        )}
-        {canIp && (
-          <button
-            className={`nav-item ${tab === 'ip' ? 'active' : ''}`}
-            onClick={() => setTab('ip')}
-          >
-            <Users size={18} /> IP Registration
-          </button>
-        )}
-        {canNursing && (
-          <button
-            className={`nav-item ${tab === 'nursing' ? 'active' : ''}`}
-            onClick={() => setTab('nursing')}
-          >
-            <Stethoscope size={18} /> Nursing Station
-          </button>
-        )}
-        {canBulk && (
-          <button
-            className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
-            onClick={() => setTab('bulk')}
-          >
-            <Layers size={18} /> Bulk Registration
-          </button>
-        )}
-        {canAdmin && (
-          <button
-            className={`nav-item ${tab === 'admin' ? 'active' : ''}`}
-            onClick={() => setTab('admin')}
-          >
-            <Settings size={18} /> Administration
-          </button>
-        )}
-        {canLab && (
-          <button
-            className={`nav-item ${tab === 'lab' ? 'active' : ''}`}
-            onClick={() => setTab('lab')}
-          >
-            <Activity size={18} /> Laboratory
-          </button>
-        )}
-        {canBilling && (
-          <button
-            className={`nav-item ${tab === 'billing' ? 'active' : ''}`}
-            onClick={() => setTab('billing')}
-          >
-            <Receipt size={18} /> Billing
-          </button>
-        )}
-        {canPharmacy && (
-          <button
-            className={`nav-item ${tab === 'pharmacy' ? 'active' : ''}`}
-            onClick={() => setTab('pharmacy')}
-          >
-            <Pill size={18} /> Pharmacy
-          </button>
-        )}
-        {canCentralStore && (
-          <button
-            className={`nav-item ${tab === 'centralstore' ? 'active' : ''}`}
-            onClick={() => setTab('centralstore')}
-          >
-            <Warehouse size={18} /> Central Store
-          </button>
-        )}
-        {canBloodBank && (
-          <button
-            className={`nav-item ${tab === 'bloodbank' ? 'active' : ''}`}
-            onClick={() => setTab('bloodbank')}
-          >
-            <Droplets size={18} /> Blood Centre
-          </button>
-        )}
-        {canRadiology && (
-          <button
-            className={`nav-item ${tab === 'radiology' ? 'active' : ''}`}
-            onClick={() => setTab('radiology')}
-          >
-            <Scan size={18} /> Radiology
-          </button>
-        )}
-        {canMrd && (
-          <button
-            className={`nav-item ${tab === 'mrd' ? 'active' : ''}`}
-            onClick={() => setTab('mrd')}
-          >
-            <Archive size={18} /> Medical Records (MRD)
-          </button>
-        )}
-        {canOt && (
-          <button
-            className={`nav-item ${tab === 'ot' ? 'active' : ''}`}
-            onClick={() => setTab('ot')}
-          >
-            <Scissors size={18} /> Operation Theater
-          </button>
-        )}
-        <div className="sidebar-bottom" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div className="avatar">{(user?.fullName || user?.username || 'U').slice(0, 1).toUpperCase()}</div>
-            <div style={{ minWidth: 0 }}>
-              <b style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {user?.fullName || user?.username}
-              </b>
-              <small style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {user?.roleName || user?.roleCode}
-              </small>
+      <div
+        className={`sidebar-backdrop ${menuOpen ? 'open' : ''}`}
+        onClick={() => setMenuOpen(false)}
+        aria-hidden={!menuOpen}
+      />
+
+      <aside className={`sidebar-drawer ${menuOpen ? 'open' : ''}`} aria-label="Main Navigation">
+        <div className="sidebar-drawer-head">
+          <div className="brand">
+            <div className="brand-icon">
+              <HeartPulse size={21} />
+            </div>
+            <div>
+              <strong>HMIS</strong>
+              <small>HEALTH MANAGEMENT SYSTEM</small>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <button
+            type="button"
+            className="sidebar-close-btn"
+            aria-label="Close navigation menu"
+            onClick={() => setMenuOpen(false)}
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="nav-caption">Main Menu</div>
+        <div className="sidebar-nav-scroll">
+          {canOpReg && (
             <button
-              type="button"
-              className="btn light btn-sm"
-              style={{ flex: 1, justifyContent: 'center' }}
-              onClick={() => {
-                setPwdForm({ currentPassword: '', newPassword: '' });
-                setPwdMsg('');
-                setShowPwdModal(true);
-              }}
+              className={`nav-item ${tab === 'register' || tab === 'old' || tab === 'search' || tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
+              onClick={() => selectNavTab('register')}
             >
-              <KeyRound size={13} /> Password
+              <UserPlus size={18} /> OP Registration
             </button>
+          )}
+          {!canOpReg && canOpSearch && (
             <button
-              type="button"
-              className="btn outline btn-sm"
-              style={{ flex: 1, justifyContent: 'center' }}
-              onClick={logout}
+              className={`nav-item ${tab === 'search' || tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
+              onClick={() => selectNavTab('search')}
             >
-              <LogOut size={13} /> Logout
+              <Search size={18} /> Patient Search
             </button>
-          </div>
+          )}
+          {!canOpReg && !canOpSearch && canOpReports && (
+            <button
+              className={`nav-item ${tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
+              onClick={() => selectNavTab('opDashboard')}
+            >
+              <LayoutDashboard size={18} /> OP Dashboard
+            </button>
+          )}
+          {canDoctor && (
+            <button
+              className={`nav-item ${tab === 'doctor' ? 'active' : ''}`}
+              onClick={() => selectNavTab('doctor')}
+            >
+              <Stethoscope size={18} /> Doctor Workbench
+            </button>
+          )}
+          {canIp && (
+            <button
+              className={`nav-item ${tab === 'ip' ? 'active' : ''}`}
+              onClick={() => selectNavTab('ip')}
+            >
+              <Users size={18} /> IP Registration
+            </button>
+          )}
+          {canNursing && (
+            <button
+              className={`nav-item ${tab === 'nursing' ? 'active' : ''}`}
+              onClick={() => selectNavTab('nursing')}
+            >
+              <Stethoscope size={18} /> Nursing Station
+            </button>
+          )}
+          {canBulk && (
+            <button
+              className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
+              onClick={() => selectNavTab('bulk')}
+            >
+              <Layers size={18} /> Bulk Registration
+            </button>
+          )}
+          {canAdmin && (
+            <button
+              className={`nav-item ${tab === 'admin' ? 'active' : ''}`}
+              onClick={() => selectNavTab('admin')}
+            >
+              <Settings size={18} /> Administration
+            </button>
+          )}
+          {canLab && (
+            <button
+              className={`nav-item ${tab === 'lab' ? 'active' : ''}`}
+              onClick={() => selectNavTab('lab')}
+            >
+              <Activity size={18} /> Laboratory
+            </button>
+          )}
+          {canBilling && (
+            <button
+              className={`nav-item ${tab === 'billing' ? 'active' : ''}`}
+              onClick={() => selectNavTab('billing')}
+            >
+              <Receipt size={18} /> Billing
+            </button>
+          )}
+          {canPharmacy && (
+            <button
+              className={`nav-item ${tab === 'pharmacy' ? 'active' : ''}`}
+              onClick={() => selectNavTab('pharmacy')}
+            >
+              <Pill size={18} /> Pharmacy
+            </button>
+          )}
+          {canCentralStore && (
+            <button
+              className={`nav-item ${tab === 'centralstore' ? 'active' : ''}`}
+              onClick={() => selectNavTab('centralstore')}
+            >
+              <Warehouse size={18} /> Central Store
+            </button>
+          )}
+          {canBloodBank && (
+            <button
+              className={`nav-item ${tab === 'bloodbank' ? 'active' : ''}`}
+              onClick={() => selectNavTab('bloodbank')}
+            >
+              <Droplets size={18} /> Blood Centre
+            </button>
+          )}
+          {canRadiology && (
+            <button
+              className={`nav-item ${tab === 'radiology' ? 'active' : ''}`}
+              onClick={() => selectNavTab('radiology')}
+            >
+              <Scan size={18} /> Radiology
+            </button>
+          )}
+          {canMrd && (
+            <button
+              className={`nav-item ${tab === 'mrd' ? 'active' : ''}`}
+              onClick={() => selectNavTab('mrd')}
+            >
+              <Archive size={18} /> Medical Records (MRD)
+            </button>
+          )}
+          {canOt && (
+            <button
+              className={`nav-item ${tab === 'ot' ? 'active' : ''}`}
+              onClick={() => selectNavTab('ot')}
+            >
+              <Scissors size={18} /> Operation Theater
+            </button>
+          )}
         </div>
       </aside>
 
       <main className="main">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              type="button"
+              className="menu-toggle-btn"
+              aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(o => !o)}
+            >
+              <Menu size={20} />
+            </button>
+            <button
+              type="button"
+              className="topbar-brand-btn"
+              onClick={() => setMenuOpen(true)}
+              title="Open main menu"
+            >
+              <div className="topbar-brand-icon">
+                <HeartPulse size={18} />
+              </div>
+              <div className="topbar-crumb">
+                <strong>HMIS</strong>
+                <span className="slash">/</span>
+                <span>{meta.crumb}</span>
+              </div>
+            </button>
+          </div>
+
+          <div className="topbar-right">
+            <div className="topbar-status">
+              <span className="online-dot"></span>
+              <span className="online-label">System Online</span>
+              <span className="date">
+                {new Date().toLocaleDateString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric'
+                })}
+              </span>
+            </div>
+
+            <div className="profile-menu-wrap" ref={profileMenuRef}>
+              <button
+                type="button"
+                className="profile-trigger"
+                aria-expanded={profileOpen}
+                aria-haspopup="menu"
+                onClick={() => setProfileOpen(o => !o)}
+              >
+                <div className="avatar">
+                  {(user?.fullName || user?.username || 'U').slice(0, 1).toUpperCase()}
+                </div>
+                <div className="profile-trigger-meta">
+                  <strong>{user?.fullName || user?.username}</strong>
+                  <small>{user?.roleName || user?.roleCode}</small>
+                </div>
+                <ChevronDown size={15} style={{ color: '#64748b', flexShrink: 0 }} />
+              </button>
+
+              {profileOpen && (
+                <div className="profile-dropdown" role="menu">
+                  <div className="profile-dropdown-head">
+                    <div className="avatar" style={{ flexShrink: 0 }}>
+                      {(user?.fullName || user?.username || 'U').slice(0, 1).toUpperCase()}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <strong>{user?.fullName || user?.username}</strong>
+                      <small>@{user?.username}</small>
+                      <span className="profile-role-pill">{user?.roleName || user?.roleCode}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="profile-menu-item"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      setPwdForm({ currentPassword: '', newPassword: '' });
+                      setPwdMsg('');
+                      setShowPwdModal(true);
+                    }}
+                  >
+                    <KeyRound size={15} /> Change Password
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="profile-menu-item danger"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      logout();
+                    }}
+                  >
+                    <LogOut size={15} /> Logout
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
         <div className="content">
           {forbiddenNotice && (
             <div
@@ -1519,16 +1634,6 @@ function AppShell() {
                 ) : (
                   <UserPlus size={25} />
                 )}
-              </div>
-              <div className="top-right" style={{ fontSize: 12 }}>
-                <span className="online-dot"></span> System Online{' '}
-                <span className="date" style={{ marginLeft: 10 }}>
-                  {new Date().toLocaleDateString('en-IN', {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric'
-                  })}
-                </span>
               </div>
             </div>
           </div>
