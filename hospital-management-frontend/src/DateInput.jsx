@@ -15,7 +15,8 @@ export default function DateInput({
   placeholder = 'dd/mm/yyyy',
   required = false,
   disabled = false,
-  title = 'Pick date from calendar'
+  title = 'Pick date from calendar',
+  inputStyle
 }) {
   const [text, setText] = useState(() => formatIsoToDdMmYyyy(value));
 
@@ -70,6 +71,7 @@ export default function DateInput({
         type="text"
         name={name}
         className="dob-text-input"
+        style={inputStyle}
         inputMode="numeric"
         maxLength={10}
         placeholder={placeholder}

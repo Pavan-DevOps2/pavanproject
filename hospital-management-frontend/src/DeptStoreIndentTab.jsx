@@ -21,8 +21,7 @@ import {
   getStoreWiseStock,
   receivePharmacyStoreIssue,
   receiveStoreIssue,
-  recordPharmacyStoreConsumption,
-  recordWardConsumption
+  recordPharmacyStoreConsumption
 } from './api';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { extractErrorMessage, formatDateTime, formatIsoToDdMmYyyy, scrollElementIntoView } from './opUtils';
@@ -98,6 +97,9 @@ export default function DeptStoreIndentTab({
 
   const selectDomain = nextDomain => {
     setStoreDomain(nextDomain);
+    if (nextDomain !== 'PHARMACY' && subTab === 'consume') {
+      setSubTab('indents');
+    }
     scrollElementIntoView(topRef.current || contentRef.current, 'start');
   };
 
@@ -331,6 +333,7 @@ export default function DeptStoreIndentTab({
 
   const handleRecordConsumption = async e => {
     e.preventDefault();
+    if (!isPharmacy) return;
     if (!selectedStoreId || !consForm.itemId) {
       setNotice({ type: 'error', text: 'Select item and quantity to record consumption.' });
       return;
@@ -338,30 +341,17 @@ export default function DeptStoreIndentTab({
     setBusy(true);
     setNotice(null);
     try {
-      if (isPharmacy) {
-        await recordPharmacyStoreConsumption({
-          storeLocationId: Number(selectedStoreId),
-          medicineId: Number(consForm.itemId),
-          qty: Number(consForm.qty),
-          consumptionMode: consForm.consumptionMode,
-          ipid: consForm.ipid.trim() || null,
-          sourceModule,
-          postToIpBilling: consForm.consumptionMode === 'PATIENT_BILLABLE' && consForm.postToIpBilling,
-          remarks: consForm.remarks
-        });
-      } else {
-        await recordWardConsumption({
-          storeLocationId: Number(selectedStoreId),
-          itemId: Number(consForm.itemId),
-          qty: Number(consForm.qty),
-          consumptionMode: consForm.consumptionMode,
-          ipid: consForm.ipid.trim() || null,
-          sourceModule,
-          postToIpBilling: consForm.consumptionMode === 'PATIENT_BILLABLE' && consForm.postToIpBilling,
-          remarks: consForm.remarks
-        });
-      }
-      setNotice({ type: 'success', text: 'Usage recorded and sub-store stock updated.' });
+      await recordPharmacyStoreConsumption({
+        storeLocationId: Number(selectedStoreId),
+        medicineId: Number(consForm.itemId),
+        qty: Number(consForm.qty),
+        consumptionMode: consForm.consumptionMode,
+        ipid: consForm.ipid.trim() || null,
+        sourceModule,
+        postToIpBilling: consForm.consumptionMode === 'PATIENT_BILLABLE' && consForm.postToIpBilling,
+        remarks: consForm.remarks
+      });
+      setNotice({ type: 'success', text: 'Usage recorded and pharmacy sub-store stock updated.' });
       setConsForm(f => ({ ...f, itemId: '', itemLabel: '', qty: 1, remarks: '' }));
       await loadDeptData();
     } catch (err) {
@@ -447,9 +437,11 @@ export default function DeptStoreIndentTab({
         <button type="button" className={subTab === 'stock' ? 'selected' : ''} onClick={() => selectSubTab('stock')}>
           <Package size={15} /> Dept On-Hand Stock
         </button>
-        <button type="button" className={subTab === 'consume' ? 'selected' : ''} onClick={() => selectSubTab('consume')}>
-          <Activity size={15} /> Record Usage
-        </button>
+        {isPharmacy && (
+          <button type="button" className={subTab === 'consume' ? 'selected' : ''} onClick={() => selectSubTab('consume')}>
+            <Activity size={15} /> Record Usage
+          </button>
+        )}
       </div>
 
       {!selectedStoreId && (
@@ -751,10 +743,10 @@ export default function DeptStoreIndentTab({
         </div>
       )}
 
-      {selectedStoreId && subTab === 'consume' && (
+      {selectedStoreId && isPharmacy && subTab === 'consume' && (
         <form className="card" style={{ padding: 16 }} onSubmit={handleRecordConsumption}>
           <h4 style={{ marginTop: 0 }}>
-            Record {sourceModule} {isPharmacy ? 'Medicine' : 'General Item'} Usage
+            Record {sourceModule} Medicine Usage
           </h4>
           <div className="form-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 10, marginBottom: 12 }}>
             <div className="field" style={{ gridColumn: 'span 2' }}>

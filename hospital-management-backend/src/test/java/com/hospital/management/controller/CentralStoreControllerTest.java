@@ -115,5 +115,13 @@ class CentralStoreControllerTest {
                     {"action":"APPROVE"}
                     """))
             .andExpect(status().isForbidden());
+
+        when(storeService.listSuppliers(null, true)).thenReturn(List.of(
+            new StoreSupplierResponse(1L, "CSUP-1", "MedTech", "Ravi", "9848011111", null, null, null, "30 Days", true)
+        ));
+        mockMvc.perform(get("/api/central-store/suppliers?activeOnly=true")
+                .header("Authorization", "Bearer " + storeToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].supplierCode").value("CSUP-1"));
     }
 }

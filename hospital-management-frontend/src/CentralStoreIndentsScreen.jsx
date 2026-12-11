@@ -59,10 +59,9 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
   const [indentSearch, setIndentSearch] = useState('');
   const [indentRows, setIndentRows] = useState([]);
 
-  // Direct Transfer / Return Form
+  // Direct Transfer Form
   const [transferFromId, setTransferFromId] = useState('');
   const [transferToId, setTransferToId] = useState('');
-  const [transferType, setTransferType] = useState('DIRECT_TRANSFER');
   const [transferRemarks, setTransferRemarks] = useState('');
   const [transferSearch, setTransferSearch] = useState('');
   const [transferRows, setTransferRows] = useState([]);
@@ -395,7 +394,7 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
       const { data } = await issueCentralStoreStock({
         fromStoreId: Number(transferFromId),
         toStoreId: Number(transferToId),
-        issueType: transferType,
+        issueType: 'DIRECT_TRANSFER',
         remarks: transferRemarks,
         items: valid.map(r => ({
           itemId: Number(r.itemId),
@@ -429,7 +428,7 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
         </button>
         {canIssue && mode === 'central' && (
           <button type="button" className={subTab === 'direct' ? 'selected' : ''} onClick={() => selectSubTab('direct')}>
-            <ArrowRightLeft size={15} /> Direct Transfer / Ward Return
+            <ArrowRightLeft size={15} /> Direct Transfer
           </button>
         )}
       </div>
@@ -475,25 +474,27 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
                 </div>
               </div>
 
-              <div className="searchbar" style={{ marginBottom: 12 }}>
-                <SuggestionSelectInput
-                  options={items}
-                  value={indentSearch}
-                  onChange={setIndentSearch}
-                  onSelect={handleAddIndentItem}
-                  getOptionKey={it => it.id}
-                  getSearchText={it => `${it.itemCode || ''} ${it.name || ''} ${it.genericOrSpec || ''} ${it.itemGroup || ''} ${it.category || ''}`}
-                  renderPrimary={it => `${it.name} (${it.itemCode})`}
-                  renderSecondary={it => `${it.itemGroup} · ${it.uom}${it.genericOrSpec ? ` · ${it.genericOrSpec}` : ''}`}
-                  placeholder="Search general store item by name, code, or spec & press Enter to add..."
-                  emptyText="No matching general items found."
-                  minChars={1}
-                  clearOnSelect
-                />
+              <div className="searchbar" style={{ marginTop: 0, marginBottom: 12, alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ flex: '1 1 280px', maxWidth: 440, minWidth: 0 }}>
+                  <SuggestionSelectInput
+                    options={items}
+                    value={indentSearch}
+                    onChange={setIndentSearch}
+                    onSelect={handleAddIndentItem}
+                    getOptionKey={it => it.id}
+                    getSearchText={it => `${it.itemCode || ''} ${it.name || ''} ${it.genericOrSpec || ''} ${it.itemGroup || ''} ${it.category || ''}`}
+                    renderPrimary={it => `${it.name} (${it.itemCode})`}
+                    renderSecondary={it => `${it.itemGroup} · ${it.uom}${it.genericOrSpec ? ` · ${it.genericOrSpec}` : ''}`}
+                    placeholder="Search general store item by name, code, or spec & press Enter..."
+                    emptyText="No matching general items found."
+                    minChars={1}
+                    clearOnSelect
+                  />
+                </div>
                 <button
                   type="button"
-                  className="btn light btn-sm"
-                  style={{ whiteSpace: 'nowrap' }}
+                  className="btn light"
+                  style={{ minHeight: 40, border: '1px solid #cbd5e1', whiteSpace: 'nowrap', flexShrink: 0 }}
                   onClick={() => {
                     setIndentRows(rs => [...rs, createCustomIndRow()]);
                     focusLastIndentRow();
@@ -509,13 +510,13 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
                 </div>
               ) : (
                 <div ref={indentTableRef} className="table-wrap" style={{ marginBottom: 10 }}>
-                  <table>
+                  <table className="store-fit-table">
                     <thead>
                       <tr>
-                        <th style={{ minWidth: 250 }}>Item</th>
-                        <th style={{ width: 120 }}>Requested Qty</th>
-                        <th>Remarks</th>
-                        <th style={{ width: 50 }}></th>
+                        <th>Item</th>
+                        <th style={{ width: 105 }}>Requested Qty</th>
+                        <th style={{ width: '28%' }}>Remarks</th>
+                        <th style={{ width: 42 }}></th>
                       </tr>
                     </thead>
                     <tbody>
@@ -558,8 +559,8 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
                               </div>
                             )}
                           </td>
-                          <td><input type="number" min={1} required placeholder="Qty" className="count-input" style={{ width: 88 }} value={row.requestedQty} onChange={e => setIndentRows(rs => rs.map((r, i) => i === idx ? { ...r, requestedQty: e.target.value } : r))} /></td>
-                          <td><input className="id-entry-input" style={{ marginTop: 0, minHeight: 36, minWidth: 160 }} value={row.remarks} onChange={e => setIndentRows(rs => rs.map((r, i) => i === idx ? { ...r, remarks: e.target.value } : r))} placeholder="Optional note" /></td>
+                          <td><input type="number" min={1} required placeholder="Qty" className="count-input" style={{ width: '100%', height: 36, padding: '6px 8px' }} value={row.requestedQty} onChange={e => setIndentRows(rs => rs.map((r, i) => i === idx ? { ...r, requestedQty: e.target.value } : r))} /></td>
+                          <td><input className="id-entry-input" style={{ marginTop: 0, height: 36, minHeight: 36, width: '100%' }} value={row.remarks} onChange={e => setIndentRows(rs => rs.map((r, i) => i === idx ? { ...r, remarks: e.target.value } : r))} placeholder="Optional note" /></td>
                           <td>
                             <button type="button" className="icon-btn" onClick={() => setIndentRows(rs => rs.filter((_, i) => i !== idx))}>
                               <Trash2 size={15} />
@@ -581,7 +582,7 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
           )}
 
           <div className="card" style={{ padding: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
               <h4 style={{ margin: 0 }}>Indents Queue</h4>
               <select className="id-entry-input" style={{ width: 190, marginTop: 0, minHeight: 36 }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
                 <option value="">All Statuses</option>
@@ -594,7 +595,7 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
               </select>
             </div>
             <div className="table-wrap">
-              <table>
+              <table className="store-fit-table">
                 <thead>
                   <tr>
                     <th>Indent No</th>
@@ -661,7 +662,7 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
         <div className="card" style={{ padding: 14 }}>
           <h4 style={{ marginTop: 0 }}>Stock Dispatches &amp; In-Transit Confirmations</h4>
           <div className="table-wrap">
-            <table>
+            <table className="store-fit-table">
               <thead>
                 <tr>
                   <th>Issue No</th>
@@ -716,15 +717,8 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
 
       {subTab === 'direct' && canIssue && (
         <form className="card" style={{ padding: 16 }} onSubmit={handleDirectTransfer}>
-          <h4 style={{ marginTop: 0 }}>Direct Transfer / Inter-Ward Shift / Return to Central Store</h4>
+          <h4 style={{ marginTop: 0 }}>Direct Transfer</h4>
           <div className="form-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10, marginBottom: 12 }}>
-            <div className="field">
-              <label>Transfer Type</label>
-              <select value={transferType} onChange={e => setTransferType(e.target.value)}>
-                <option value="DIRECT_TRANSFER">Direct Transfer / Push</option>
-                <option value="RETURN_TO_CENTRAL">Return to Central Store</option>
-              </select>
-            </div>
             <div className="field">
               <label>From Store *</label>
               <select value={transferFromId} onChange={e => setTransferFromId(e.target.value)} required>
@@ -743,21 +737,23 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
             </div>
           </div>
 
-          <div className="searchbar" style={{ marginBottom: 12 }}>
-            <SuggestionSelectInput
-              options={items}
-              value={transferSearch}
-              onChange={setTransferSearch}
-              onSelect={handleAddTransferItem}
-              getOptionKey={it => it.id}
-              getSearchText={it => `${it.itemCode || ''} ${it.name || ''} ${it.genericOrSpec || ''} ${it.itemGroup || ''}`}
-              renderPrimary={it => `${it.name} (${it.itemCode})`}
-              renderSecondary={it => `${it.itemGroup} · ${it.uom}`}
-              placeholder="Search general store item by name or code & press Enter to add..."
-              emptyText="No matching items found."
-              minChars={1}
-              clearOnSelect
-            />
+          <div className="searchbar" style={{ marginTop: 0, marginBottom: 12 }}>
+            <div style={{ flex: '1 1 280px', maxWidth: 460, minWidth: 0 }}>
+              <SuggestionSelectInput
+                options={items}
+                value={transferSearch}
+                onChange={setTransferSearch}
+                onSelect={handleAddTransferItem}
+                getOptionKey={it => it.id}
+                getSearchText={it => `${it.itemCode || ''} ${it.name || ''} ${it.genericOrSpec || ''} ${it.itemGroup || ''}`}
+                renderPrimary={it => `${it.name} (${it.itemCode})`}
+                renderSecondary={it => `${it.itemGroup} · ${it.uom}`}
+                placeholder="Search general store item by name or code & press Enter..."
+                emptyText="No matching items found."
+                minChars={1}
+                clearOnSelect
+              />
+            </div>
           </div>
 
           {transferRows.length === 0 ? (
@@ -766,13 +762,13 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
             </div>
           ) : (
             <div ref={transferTableRef} className="table-wrap" style={{ marginBottom: 10 }}>
-              <table>
+              <table className="store-fit-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: 230 }}>Item</th>
-                    <th style={{ width: 130 }}>Qty (FEFO Auto-Pick)</th>
-                    <th>Remarks</th>
-                    <th style={{ width: 50 }}></th>
+                    <th>Item</th>
+                    <th style={{ width: 120 }}>Qty (FEFO Auto-Pick)</th>
+                    <th style={{ width: '28%' }}>Remarks</th>
+                    <th style={{ width: 42 }}></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -784,8 +780,8 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
                           <div><small style={{ color: '#64748b' }}>{row.itemCode} · {row.itemMeta}</small></div>
                         </div>
                       </td>
-                      <td><input type="number" min={1} required placeholder="Qty" className="count-input" style={{ width: 88 }} value={row.requestedQty} onChange={e => setTransferRows(rs => rs.map((r, i) => i === idx ? { ...r, requestedQty: e.target.value } : r))} /></td>
-                      <td><input className="id-entry-input" style={{ marginTop: 0, minHeight: 36, minWidth: 160 }} value={row.remarks} onChange={e => setTransferRows(rs => rs.map((r, i) => i === idx ? { ...r, remarks: e.target.value } : r))} placeholder="Optional note" /></td>
+                      <td><input type="number" min={1} required placeholder="Qty" className="count-input" style={{ width: '100%', height: 36, padding: '6px 8px' }} value={row.requestedQty} onChange={e => setTransferRows(rs => rs.map((r, i) => i === idx ? { ...r, requestedQty: e.target.value } : r))} /></td>
+                      <td><input className="id-entry-input" style={{ marginTop: 0, height: 36, minHeight: 36, width: '100%' }} value={row.remarks} onChange={e => setTransferRows(rs => rs.map((r, i) => i === idx ? { ...r, remarks: e.target.value } : r))} placeholder="Optional note" /></td>
                       <td>
                         <button type="button" className="icon-btn" onClick={() => setTransferRows(rs => rs.filter((_, i) => i !== idx))}>
                           <Trash2 size={15} />
@@ -814,7 +810,7 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
               From <b>{issuingIndent.supplyingStoreName}</b> → To <b>{issuingIndent.requestingStoreName}</b>
             </p>
             <div className="table-wrap" style={{ marginBottom: 14 }}>
-              <table>
+              <table className="store-fit-table">
                 <thead>
                   <tr>
                     <th>Item</th>
@@ -881,7 +877,7 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
               From <b>{viewingIndent.requestingStoreName}</b> → To <b>{viewingIndent.supplyingStoreName}</b> · Status: <span className="badge">{viewingIndent.status}</span>
             </p>
             <div className="table-wrap" style={{ marginBottom: 14 }}>
-              <table>
+              <table className="store-fit-table">
                 <thead>
                   <tr>
                     <th>Item</th>
@@ -923,7 +919,7 @@ export default function CentralStoreIndentsScreen({ fixedStoreId = null, mode = 
               From <b>{receivingIssue.fromStoreName}</b> → Destination <b>{receivingIssue.toStoreName}</b>
             </p>
             <div className="table-wrap" style={{ marginBottom: 14 }}>
-              <table>
+              <table className="store-fit-table">
                 <thead>
                   <tr>
                     <th>Item</th>

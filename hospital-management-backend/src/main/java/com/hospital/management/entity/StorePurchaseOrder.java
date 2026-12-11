@@ -32,8 +32,8 @@ public class StorePurchaseOrder extends LabAuditEntity {
     private String poNo;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "supplier_id", nullable = false, foreignKey = @ForeignKey(name = "fk_store_po_supplier"))
-    private PharmacySupplier supplier;
+    @JoinColumn(name = "store_supplier_id", nullable = false, foreignKey = @ForeignKey(name = "fk_store_po_store_supplier"))
+    private StoreSupplier supplier;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "store_location_id", nullable = false, foreignKey = @ForeignKey(name = "fk_store_po_loc"))
@@ -73,8 +73,8 @@ public class StorePurchaseOrder extends LabAuditEntity {
     public String getPoNo() { return poNo; }
     public void setPoNo(String poNo) { this.poNo = poNo; }
 
-    public PharmacySupplier getSupplier() { return supplier; }
-    public void setSupplier(PharmacySupplier supplier) { this.supplier = supplier; }
+    public StoreSupplier getSupplier() { return supplier; }
+    public void setSupplier(StoreSupplier supplier) { this.supplier = supplier; }
 
     public StoreLocation getStoreLocation() { return storeLocation; }
     public void setStoreLocation(StoreLocation storeLocation) { this.storeLocation = storeLocation; }

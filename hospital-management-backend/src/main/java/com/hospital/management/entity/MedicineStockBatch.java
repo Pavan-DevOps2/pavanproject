@@ -35,6 +35,9 @@ public class MedicineStockBatch extends LabAuditEntity {
     @Column(length = 48)
     private String invoiceNo;
 
+    @Column(length = 40)
+    private String grnNo;
+
     private LocalDate receivedDate;
 
     @Column(nullable = false, length = 64)
@@ -78,6 +81,9 @@ public class MedicineStockBatch extends LabAuditEntity {
 
     public String getInvoiceNo() { return invoiceNo; }
     public void setInvoiceNo(String invoiceNo) { this.invoiceNo = invoiceNo; }
+
+    public String getGrnNo() { return grnNo; }
+    public void setGrnNo(String grnNo) { this.grnNo = grnNo; }
 
     public LocalDate getReceivedDate() { return receivedDate; }
     public void setReceivedDate(LocalDate receivedDate) { this.receivedDate = receivedDate; }

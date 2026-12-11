@@ -33,8 +33,8 @@ public class StoreStockBatch extends LabAuditEntity {
     private StoreItem item;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "supplier_id", foreignKey = @ForeignKey(name = "fk_store_batch_supplier"))
-    private PharmacySupplier supplier;
+    @JoinColumn(name = "store_supplier_id", foreignKey = @ForeignKey(name = "fk_store_batch_store_supplier"))
+    private StoreSupplier supplier;
 
     @Column(length = 48)
     private String grnNo;
@@ -79,8 +79,8 @@ public class StoreStockBatch extends LabAuditEntity {
     public StoreItem getItem() { return item; }
     public void setItem(StoreItem item) { this.item = item; }
 
-    public PharmacySupplier getSupplier() { return supplier; }
-    public void setSupplier(PharmacySupplier supplier) { this.supplier = supplier; }
+    public StoreSupplier getSupplier() { return supplier; }
+    public void setSupplier(StoreSupplier supplier) { this.supplier = supplier; }
 
     public String getGrnNo() { return grnNo; }
     public void setGrnNo(String grnNo) { this.grnNo = grnNo; }

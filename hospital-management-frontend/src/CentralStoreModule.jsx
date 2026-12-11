@@ -127,7 +127,7 @@ export default function CentralStoreModule() {
         )}
         {canPar && (
           <button type="button" className={tab === 'par' ? 'selected' : ''} onClick={() => selectTab('par')}>
-            <Activity size={16} /> Ward Par &amp; Consumption
+            <Activity size={16} /> Ward &amp; Dept Par Levels
           </button>
         )}
         {canMasters && (

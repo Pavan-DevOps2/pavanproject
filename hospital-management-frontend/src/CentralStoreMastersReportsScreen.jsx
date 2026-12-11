@@ -1,18 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, Building2, Download, Package, Plus, RefreshCw } from 'lucide-react';
+import { BarChart3, Building2, Download, Edit3, Package, Plus, RefreshCw, RotateCcw, Truck } from 'lucide-react';
 import {
   createCustomStoreItem,
   createStoreItem,
   createStoreLocation,
+  createStoreSupplier,
   getStoreAbcReport,
   getStoreExpiryReport,
   getStoreItems,
   getStoreLocations,
   getStorePurchaseRegister,
+  getStoreSuppliers,
   getStoreWardConsumptionReport,
   syncWardStoreLocations,
   toggleStoreItemStatus,
-  toggleStoreLocationStatus
+  toggleStoreLocationStatus,
+  toggleStoreSupplierStatus,
+  updateStoreSupplier
 } from './api';
 import { useAuth } from './AuthContext';
 import DateInput from './DateInput';
@@ -24,11 +28,24 @@ export function CentralStoreMastersScreen() {
   const { hasPermission } = useAuth();
   const canMaster = hasPermission('STORE_MASTER');
 
-  const [subTab, setSubTab] = useState('items'); // items | stores
+  const [subTab, setSubTab] = useState('items'); // items | suppliers | stores
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const [stores, setStores] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [supQuery, setSupQuery] = useState('');
+  const [editingSupId, setEditingSupId] = useState(null);
+  const [supForm, setSupForm] = useState({
+    supplierCode: '',
+    name: '',
+    contactPerson: '',
+    phone: '',
+    email: '',
+    gstin: '',
+    address: '',
+    paymentTerms: '30 Days Credit'
+  });
   const [itemsPage, setItemsPage] = useState({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
   const [itemQuery, setItemQuery] = useState('');
 
@@ -65,6 +82,13 @@ export function CentralStoreMastersScreen() {
     } catch {}
   };
 
+  const loadSuppliers = async (q = supQuery) => {
+    try {
+      const { data } = await getStoreSuppliers({ q, activeOnly: false });
+      setSuppliers(data || []);
+    } catch {}
+  };
+
   const loadItems = async (page = 0, size = itemsPage.size) => {
     try {
       const { data } = await getStoreItems({ q: itemQuery, page, size });
@@ -74,6 +98,7 @@ export function CentralStoreMastersScreen() {
 
   useEffect(() => {
     loadStores();
+    loadSuppliers('');
     loadItems(0, 20);
   }, []);
 
@@ -160,9 +185,12 @@ export function CentralStoreMastersScreen() {
     <div>
       {notice && <div className={`notice ${notice.type}`} style={{ marginBottom: 12 }}>{notice.text}</div>}
 
-      <div className="tabs" style={{ marginBottom: 12 }}>
+      <div className="tabs" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
         <button type="button" className={subTab === 'items' ? 'selected' : ''} onClick={() => setSubTab('items')}>
           <Package size={15} /> General Store Item Catalogue
+        </button>
+        <button type="button" className={subTab === 'suppliers' ? 'selected' : ''} onClick={() => setSubTab('suppliers')}>
+          <Truck size={15} /> General Store Suppliers ({suppliers.length})
         </button>
         <button type="button" className={subTab === 'stores' ? 'selected' : ''} onClick={() => setSubTab('stores')}>
           <Building2 size={15} /> Store &amp; Dept Sub-Stores
@@ -228,15 +256,15 @@ export function CentralStoreMastersScreen() {
           )}
 
           <div className="card" style={{ padding: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
               <h4 style={{ margin: 0 }}>Store Item Catalogue</h4>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 <input value={itemQuery} onChange={e => setItemQuery(e.target.value)} placeholder="Search code or name..." />
                 <button type="button" className="btn light btn-sm" onClick={() => loadItems(0, itemsPage.size)}>Search</button>
               </div>
             </div>
             <div className="table-wrap">
-              <table>
+              <table className="store-fit-table">
                 <thead>
                   <tr>
                     <th>Code</th>
@@ -287,6 +315,141 @@ export function CentralStoreMastersScreen() {
         </>
       )}
 
+      {subTab === 'suppliers' && (
+        <>
+          {canMaster && (
+            <form
+              className="card"
+              style={{ padding: 16, marginBottom: 16 }}
+              onSubmit={async e => {
+                e.preventDefault();
+                setBusy(true);
+                setNotice(null);
+                try {
+                  if (editingSupId) {
+                    await updateStoreSupplier(editingSupId, supForm);
+                    setNotice({ type: 'success', text: `Updated Central Store supplier ${supForm.name}.` });
+                  } else {
+                    await createStoreSupplier(supForm);
+                    setNotice({ type: 'success', text: `Added Central Store supplier ${supForm.name}.` });
+                  }
+                  setEditingSupId(null);
+                  setSupForm({ supplierCode: '', name: '', contactPerson: '', phone: '', email: '', gstin: '', address: '', paymentTerms: '30 Days Credit' });
+                  loadSuppliers();
+                } catch (err) {
+                  setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to save supplier.') });
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <h4 style={{ margin: 0 }}>{editingSupId ? 'Edit Central Store Supplier' : 'Add Central Store Supplier'}</h4>
+                {editingSupId && (
+                  <button
+                    type="button"
+                    className="btn light btn-sm"
+                    onClick={() => {
+                      setEditingSupId(null);
+                      setSupForm({ supplierCode: '', name: '', contactPerson: '', phone: '', email: '', gstin: '', address: '', paymentTerms: '30 Days Credit' });
+                    }}
+                  >
+                    <RotateCcw size={14} /> Cancel Edit
+                  </button>
+                )}
+              </div>
+              <div className="form-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 }}>
+                <div className="field"><label>Supplier Code *</label><input required value={supForm.supplierCode} onChange={e => setSupForm(f => ({ ...f, supplierCode: e.target.value }))} placeholder="CSUP-..." /></div>
+                <div className="field"><label>Supplier Name *</label><input required value={supForm.name} onChange={e => setSupForm(f => ({ ...f, name: e.target.value }))} /></div>
+                <div className="field"><label>Contact Person</label><input value={supForm.contactPerson} onChange={e => setSupForm(f => ({ ...f, contactPerson: e.target.value }))} /></div>
+                <div className="field"><label>Phone</label><input value={supForm.phone} onChange={e => setSupForm(f => ({ ...f, phone: e.target.value }))} /></div>
+                <div className="field"><label>Email</label><input type="email" value={supForm.email} onChange={e => setSupForm(f => ({ ...f, email: e.target.value }))} /></div>
+                <div className="field"><label>GSTIN</label><input value={supForm.gstin} onChange={e => setSupForm(f => ({ ...f, gstin: e.target.value }))} /></div>
+                <div className="field"><label>Payment Terms</label><input value={supForm.paymentTerms} onChange={e => setSupForm(f => ({ ...f, paymentTerms: e.target.value }))} /></div>
+                <div className="field"><label>Address</label><input value={supForm.address} onChange={e => setSupForm(f => ({ ...f, address: e.target.value }))} /></div>
+              </div>
+              <div className="form-actions" style={{ marginTop: 12 }}>
+                <button type="submit" className="btn primary" disabled={busy}>
+                  {busy ? 'Saving...' : editingSupId ? 'Update Supplier' : 'Save Supplier'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="card" style={{ padding: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
+              <h4 style={{ margin: 0 }}>Central Store Suppliers ({suppliers.length})</h4>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <input value={supQuery} onChange={e => setSupQuery(e.target.value)} placeholder="Search supplier code or name..." />
+                <button type="button" className="btn light btn-sm" onClick={() => loadSuppliers(supQuery)}>Search</button>
+              </div>
+            </div>
+            <div className="table-wrap">
+              <table className="store-fit-table">
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Supplier Name</th>
+                    <th>Contact</th>
+                    <th>GSTIN</th>
+                    <th>Terms</th>
+                    <th>Status</th>
+                    {canMaster && <th>Actions</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {suppliers.map(s => (
+                    <tr key={s.id}>
+                      <td><b>{s.supplierCode}</b></td>
+                      <td><b>{s.name}</b><div><small style={{ color: '#64748b' }}>{s.address || '—'}</small></div></td>
+                      <td>{s.contactPerson || '—'}<div><small style={{ color: '#64748b' }}>{s.phone || '—'}</small></div></td>
+                      <td>{s.gstin || '—'}</td>
+                      <td>{s.paymentTerms || '—'}</td>
+                      <td><span className={`badge ${s.active ? 'source-actual' : ''}`}>{s.active ? 'ACTIVE' : 'INACTIVE'}</span></td>
+                      {canMaster && (
+                        <td>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="btn light btn-sm"
+                              onClick={() => {
+                                setEditingSupId(s.id);
+                                setSupForm({
+                                  supplierCode: s.supplierCode || '',
+                                  name: s.name || '',
+                                  contactPerson: s.contactPerson || '',
+                                  phone: s.phone || '',
+                                  email: s.email || '',
+                                  gstin: s.gstin || '',
+                                  address: s.address || '',
+                                  paymentTerms: s.paymentTerms || ''
+                                });
+                              }}
+                            >
+                              <Edit3 size={13} /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="btn light btn-sm"
+                              onClick={async () => { await toggleStoreSupplierStatus(s.id); loadSuppliers(); }}
+                            >
+                              {s.active ? 'Disable' : 'Enable'}
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                  {suppliers.length === 0 && (
+                    <tr><td colSpan={canMaster ? 7 : 6} className="empty">No Central Store suppliers configured yet.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
       {subTab === 'stores' && (
         <>
           {canMaster && (
@@ -323,7 +486,7 @@ export function CentralStoreMastersScreen() {
           <div className="card" style={{ padding: 14 }}>
             <h4 style={{ marginTop: 0 }}>Configured Hospital Stores &amp; Ward Sub-Stores</h4>
             <div className="table-wrap">
-              <table>
+              <table className="store-fit-table">
                 <thead>
                   <tr>
                     <th>Code</th>
@@ -456,7 +619,7 @@ export function CentralStoreReportsScreen() {
       <div className="card" style={{ padding: 14 }}>
         {reportTab === 'ward' && (
           <div className="table-wrap">
-            <table>
+            <table className="store-fit-table">
               <thead>
                 <tr>
                   <th>Store / Ward</th>
@@ -488,7 +651,7 @@ export function CentralStoreReportsScreen() {
 
         {reportTab === 'expiry' && (
           <div className="table-wrap">
-            <table>
+            <table className="store-fit-table">
               <thead>
                 <tr>
                   <th>Store / Ward</th>
@@ -520,7 +683,7 @@ export function CentralStoreReportsScreen() {
 
         {reportTab === 'abc' && (
           <div className="table-wrap">
-            <table>
+            <table className="store-fit-table">
               <thead>
                 <tr>
                   <th>Class</th>
@@ -554,7 +717,7 @@ export function CentralStoreReportsScreen() {
 
         {reportTab === 'purchase' && (
           <div className="table-wrap">
-            <table>
+            <table className="store-fit-table">
               <thead>
                 <tr>
                   <th>GRN No</th>

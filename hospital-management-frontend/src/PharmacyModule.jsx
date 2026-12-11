@@ -1,11 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import {
+  Activity,
+  ArrowRightLeft,
   BarChart3,
   BedDouble,
-  Building2,
   ClipboardList,
   LayoutDashboard,
   Package,
+  PackagePlus,
   ShoppingBag
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
@@ -15,8 +17,8 @@ import PharmacyDashboardScreen from './PharmacyDashboardScreen';
 import PharmacyDispenseScreen from './PharmacyDispenseScreen';
 import PharmacyIpIssueScreen from './PharmacyIpIssueScreen';
 import PharmacyMasterScreen from './PharmacyMasterScreen';
+import PharmacyProcurementScreen from './PharmacyProcurementScreen';
 import PharmacyReportsScreen from './PharmacyReportsScreen';
-import PharmacyStockScreen from './PharmacyStockScreen';
 import PharmacyStoreScreen from './PharmacyStoreScreen';
 
 export default function PharmacyModule() {
@@ -30,20 +32,26 @@ export default function PharmacyModule() {
   );
   const canDispense = hasAnyPermission('PHARMACY_DISPENSE', 'PHARMACY_REPORTS');
   const canIp = hasAnyPermission('PHARMACY_DISPENSE', 'PHARMACY_REPORTS');
-  const canStock = hasAnyPermission('PHARMACY_STOCK', 'PHARMACY_DISPENSE', 'PHARMACY_REPORTS');
+  const canProcurement = hasAnyPermission('PHARMACY_STOCK', 'PHARMACY_MASTER', 'PHARMACY_REPORTS');
+  const canStock = hasAnyPermission('PHARMACY_STOCK', 'PHARMACY_MASTER', 'PHARMACY_DISPENSE', 'PHARMACY_REPORTS');
+  const canIndents = hasAnyPermission('PHARMACY_STOCK', 'PHARMACY_MASTER', 'PHARMACY_DISPENSE', 'PHARMACY_REPORTS');
+  const canPar = hasAnyPermission('PHARMACY_STOCK', 'PHARMACY_MASTER', 'PHARMACY_REPORTS');
   const canMaster = hasAnyPermission(
     'PHARMACY_MASTER',
     'PHARMACY_STOCK',
     'PHARMACY_DISPENSE',
     'PHARMACY_REPORTS'
   );
-  const canReports = hasAnyPermission('PHARMACY_REPORTS', 'PHARMACY_DISPENSE', 'PHARMACY_STOCK');
+  const canReports = hasAnyPermission('PHARMACY_REPORTS', 'PHARMACY_DISPENSE', 'PHARMACY_STOCK', 'PHARMACY_MASTER');
 
   const firstAllowed = () => {
     if (canDashboard) return 'dashboard';
     if (canDispense) return 'dispense';
     if (canIp) return 'ip';
+    if (canProcurement) return 'procurement';
     if (canStock) return 'stock';
+    if (canIndents) return 'indents';
+    if (canPar) return 'par';
     if (canMaster) return 'masters';
     if (canReports) return 'reports';
     return '';
@@ -52,7 +60,7 @@ export default function PharmacyModule() {
   const [subTab, setSubTab] = usePersistedTab(
     'hms_pharmacy_tab',
     firstAllowed,
-    ['dashboard', 'dispense', 'ip', 'stock', 'store', 'masters', 'reports']
+    ['dashboard', 'dispense', 'ip', 'procurement', 'stock', 'indents', 'par', 'masters', 'reports']
   );
 
   const moduleTopRef = useRef(null);
@@ -66,19 +74,21 @@ export default function PharmacyModule() {
       dashboard: canDashboard,
       dispense: canDispense,
       ip: canIp,
+      procurement: canProcurement,
       stock: canStock,
-      store: canStock,
+      indents: canIndents,
+      par: canPar,
       masters: canMaster,
       reports: canReports
     };
     if (!allowed[subTab]) {
       setSubTab(firstAllowed());
     }
-  }, [canDashboard, canDispense, canIp, canStock, canMaster, canReports]);
+  }, [canDashboard, canDispense, canIp, canProcurement, canStock, canIndents, canPar, canMaster, canReports]);
 
   return (
     <div ref={moduleTopRef}>
-      <div className="tabs">
+      <div className="tabs" style={{ flexWrap: 'wrap' }}>
         {canDashboard && (
           <button
             type="button"
@@ -106,23 +116,41 @@ export default function PharmacyModule() {
             <BedDouble size={16} /> IP Pharmacy Billing &amp; Advance
           </button>
         )}
+        {canProcurement && (
+          <button
+            type="button"
+            className={subTab === 'procurement' ? 'selected' : ''}
+            onClick={() => selectTab('procurement')}
+          >
+            <PackagePlus size={16} /> Purchase &amp; GRN
+          </button>
+        )}
         {canStock && (
-          <>
-            <button
-              type="button"
-              className={subTab === 'stock' ? 'selected' : ''}
-              onClick={() => selectTab('stock')}
-            >
-              <Package size={16} /> {hasPermission('PHARMACY_STOCK') ? 'GRN & Counter Stock' : 'Stock View'}
-            </button>
-            <button
-              type="button"
-              className={subTab === 'store' ? 'selected' : ''}
-              onClick={() => selectTab('store')}
-            >
-              <Building2 size={16} /> Pharmacy Store &amp; Sub-Stores
-            </button>
-          </>
+          <button
+            type="button"
+            className={subTab === 'stock' ? 'selected' : ''}
+            onClick={() => selectTab('stock')}
+          >
+            <Package size={16} /> Total &amp; Sub-Store Stock
+          </button>
+        )}
+        {canIndents && (
+          <button
+            type="button"
+            className={subTab === 'indents' ? 'selected' : ''}
+            onClick={() => selectTab('indents')}
+          >
+            <ArrowRightLeft size={16} /> Dept Indents &amp; FEFO
+          </button>
+        )}
+        {canPar && (
+          <button
+            type="button"
+            className={subTab === 'par' ? 'selected' : ''}
+            onClick={() => selectTab('par')}
+          >
+            <Activity size={16} /> Par Levels &amp; Locations
+          </button>
         )}
         {canMaster && (
           <button
@@ -150,8 +178,10 @@ export default function PharmacyModule() {
       )}
       {subTab === 'dispense' && canDispense && <PharmacyDispenseScreen />}
       {subTab === 'ip' && canIp && <PharmacyIpIssueScreen />}
-      {subTab === 'stock' && canStock && <PharmacyStockScreen />}
-      {subTab === 'store' && canStock && <PharmacyStoreScreen />}
+      {subTab === 'procurement' && canProcurement && <PharmacyProcurementScreen />}
+      {subTab === 'stock' && canStock && <PharmacyStoreScreen section="stock" />}
+      {subTab === 'indents' && canIndents && <PharmacyStoreScreen section="indents" />}
+      {subTab === 'par' && canPar && <PharmacyStoreScreen section="par" />}
       {subTab === 'masters' && canMaster && <PharmacyMasterScreen />}
       {subTab === 'reports' && canReports && <PharmacyReportsScreen />}
     </div>

@@ -67,6 +67,36 @@ public class CentralStoreController {
         return storeService.syncWardLocations();
     }
 
+    // ---- Store Suppliers ----
+
+    @GetMapping("/suppliers")
+    @PreAuthorize("hasAnyAuthority('STORE_VIEW', 'STORE_MASTER', 'STORE_PROCUREMENT', 'STORE_ISSUE', 'STORE_REPORTS')")
+    public List<StoreSupplierResponse> listSuppliers(
+        @RequestParam(required = false) String q,
+        @RequestParam(defaultValue = "false") boolean activeOnly
+    ) {
+        return storeService.listSuppliers(q, activeOnly);
+    }
+
+    @PostMapping("/suppliers")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('STORE_MASTER')")
+    public StoreSupplierResponse createSupplier(@Valid @RequestBody StoreSupplierRequest request) {
+        return storeService.createSupplier(request);
+    }
+
+    @PutMapping("/suppliers/{id}")
+    @PreAuthorize("hasAuthority('STORE_MASTER')")
+    public StoreSupplierResponse updateSupplier(@PathVariable Long id, @Valid @RequestBody StoreSupplierRequest request) {
+        return storeService.updateSupplier(id, request);
+    }
+
+    @PostMapping("/suppliers/{id}/toggle-status")
+    @PreAuthorize("hasAuthority('STORE_MASTER')")
+    public StoreSupplierResponse toggleSupplierStatus(@PathVariable Long id) {
+        return storeService.toggleSupplierStatus(id);
+    }
+
     // ---- Store Items ----
 
     @GetMapping("/items")
@@ -99,7 +129,7 @@ public class CentralStoreController {
 
     @PostMapping("/items/custom")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyAuthority('STORE_MASTER', 'STORE_PROCUREMENT', 'STORE_ISSUE', 'STORE_INDENT')")
+    @PreAuthorize("hasAnyAuthority('STORE_MASTER', 'STORE_PROCUREMENT', 'STORE_ISSUE', 'STORE_INDENT', 'NURSING_CARE', 'OT_INTRAOP_NURSE', 'LAB_WORKBENCH', 'RAD_WORKBENCH', 'MRD_FILES', 'MRD_MASTERS')")
     public StoreItemResponse createCustomItem(@Valid @RequestBody CustomStoreItemRequest request) {
         return storeService.createCustomItem(request);
     }
@@ -175,10 +205,22 @@ public class CentralStoreController {
         return storeService.getGrn(id);
     }
 
+    @GetMapping("/grns/{id}/invoice")
+    @PreAuthorize("hasAnyAuthority('STORE_VIEW', 'STORE_PROCUREMENT', 'STORE_MASTER', 'STORE_REPORTS')")
+    public StoreGrnInvoiceFileResponse getGrnInvoiceFile(@PathVariable Long id) {
+        return storeService.getGrnInvoiceFile(id);
+    }
+
     @PostMapping("/grns")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('STORE_PROCUREMENT')")
     public StoreGrnResponse receiveGrn(@Valid @RequestBody StoreGrnRequest request) {
+        if (request.invoiceFileData() == null || request.invoiceFileData().isBlank()) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Vendor invoice file upload is mandatory (PDF/JPG/PNG, max 2 MB)"
+            );
+        }
         return storeService.receiveGrn(request);
     }
 

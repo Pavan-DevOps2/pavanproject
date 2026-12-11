@@ -1,6 +1,7 @@
 package com.hospital.management.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -49,6 +50,7 @@ public class PharmacyStoreDtos {
         String unitName,
         String supplierName,
         String invoiceNo,
+        String grnNo,
         LocalDate receivedDate,
         String batchNo,
         LocalDate expiryDate,
@@ -370,6 +372,176 @@ public class PharmacyStoreDtos {
         String genericName,
         String category,
         String unitName,
+        BigDecimal mrp,
+        BigDecimal defaultSaleRate,
+        BigDecimal gstPercent,
         long mainPharmacyAvailableQty
+    ) {}
+
+    public record QuickMedicineRequest(
+        String itemCode,
+        @NotBlank(message = "Medicine name is required") String name,
+        String genericName,
+        String category,
+        String manufacturer,
+        String hsnCode,
+        BigDecimal gstPercent,
+        String scheduleType,
+        String unitName,
+        Integer packSize,
+        Integer reorderLevel,
+        BigDecimal mrp,
+        BigDecimal defaultSaleRate
+    ) {}
+
+    // ---- Purchase Orders ----
+
+    public record PharmacyPurchaseOrderItemRequest(
+        @NotNull(message = "Medicine is required") Long medicineId,
+        @NotNull @Min(1) Integer orderedQty,
+        @NotNull @DecimalMin("0.0") BigDecimal unitRate,
+        BigDecimal gstPercent
+    ) {}
+
+    public record PharmacyPurchaseOrderRequest(
+        @NotNull(message = "Supplier is required") Long supplierId,
+        Long storeLocationId,
+        LocalDate poDate,
+        LocalDate expectedDate,
+        String status,
+        String remarks,
+        @NotEmpty(message = "At least one PO item is required") List<@Valid PharmacyPurchaseOrderItemRequest> items
+    ) {}
+
+    public record PharmacyPurchaseOrderItemResponse(
+        Long id,
+        Long medicineId,
+        String itemCode,
+        String medicineName,
+        String unitName,
+        Integer orderedQty,
+        Integer receivedQty,
+        BigDecimal unitRate,
+        BigDecimal gstPercent,
+        BigDecimal lineTotal
+    ) {}
+
+    public record PharmacyPurchaseOrderResponse(
+        Long id,
+        String poNo,
+        Long supplierId,
+        String supplierName,
+        Long storeLocationId,
+        String storeName,
+        LocalDate poDate,
+        LocalDate expectedDate,
+        String status,
+        BigDecimal totalAmount,
+        BigDecimal gstAmount,
+        String remarks,
+        String approvedBy,
+        LocalDateTime approvedAt,
+        List<PharmacyPurchaseOrderItemResponse> items
+    ) {}
+
+    // ---- Pharmacy Store GRN ----
+
+    public record PharmacyGrnRecordItemRequest(
+        @NotNull(message = "Medicine is required") Long medicineId,
+        Long poItemId,
+        @NotBlank(message = "Batch number is required") String batchNo,
+        @NotNull(message = "Expiry date is required") LocalDate expiryDate,
+        @NotNull @Min(1) Integer receivedQty,
+        Integer freeQty,
+        @NotNull @DecimalMin("0.0") BigDecimal purchaseRate,
+        BigDecimal mrp,
+        BigDecimal saleRate,
+        BigDecimal gstPercent
+    ) {}
+
+    public record PharmacyGrnRecordRequest(
+        Long purchaseOrderId,
+        Long supplierId,
+        Long storeLocationId,
+        String invoiceNo,
+        LocalDate invoiceDate,
+        LocalDate receivedDate,
+        String remarks,
+        @NotEmpty(message = "At least one GRN item is required") List<@Valid PharmacyGrnRecordItemRequest> items,
+        String invoiceFileName,
+        String invoiceFileType,
+        Long invoiceFileSize,
+        String invoiceFileData
+    ) {}
+
+    public record PharmacyGrnItemResponse(
+        Long id,
+        Long medicineId,
+        String itemCode,
+        String medicineName,
+        String unitName,
+        Long poItemId,
+        String batchNo,
+        LocalDate expiryDate,
+        Integer receivedQty,
+        Integer freeQty,
+        BigDecimal purchaseRate,
+        BigDecimal mrp,
+        BigDecimal saleRate,
+        BigDecimal gstPercent,
+        BigDecimal lineTotal
+    ) {}
+
+    public record PharmacyGrnResponse(
+        Long id,
+        String grnNo,
+        Long purchaseOrderId,
+        String poNo,
+        Long supplierId,
+        String supplierName,
+        Long storeLocationId,
+        String storeName,
+        String invoiceNo,
+        LocalDate invoiceDate,
+        LocalDate receivedDate,
+        BigDecimal totalAmount,
+        BigDecimal gstAmount,
+        String remarks,
+        String createdBy,
+        String invoiceFileName,
+        String invoiceFileType,
+        Long invoiceFileSize,
+        boolean hasInvoiceFile,
+        List<PharmacyGrnItemResponse> items
+    ) {}
+
+    public record PharmacyGrnInvoiceFileResponse(
+        Long id,
+        String grnNo,
+        String invoiceFileName,
+        String invoiceFileType,
+        Long invoiceFileSize,
+        String invoiceFileData
+    ) {}
+
+    // ---- Bin Card / Movements ----
+
+    public record PharmacyStoreMovementResponse(
+        Long id,
+        Long storeLocationId,
+        String storeName,
+        String counterpartyStoreName,
+        Long medicineId,
+        String itemCode,
+        String medicineName,
+        String unitName,
+        String batchNo,
+        String movementType,
+        Integer qtyChange,
+        Integer balanceAfter,
+        String referenceCode,
+        String remarks,
+        LocalDateTime movedAt,
+        String movedBy
     ) {}
 }

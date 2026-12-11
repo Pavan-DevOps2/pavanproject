@@ -2546,3 +2546,118 @@ export function exportMrdReleaseCertificatePdf({ record, action = 'print', onPop
   printPdfDoc(doc, onPopupBlocked);
 }
 
+export function exportStorePurchaseOrderPdf({
+  po,
+  action = 'print',
+  onPopupBlocked = null,
+  title = 'CENTRAL GENERAL STORE — PURCHASE ORDER (PO)',
+  departmentLabel = 'CENTRAL STORES & PROCUREMENT',
+  leftSignatureLabel = 'Prepared By (Store)'
+}) {
+  if (!po) return;
+  const cfg = getPrintConfig();
+  const { doc, pageWidth, marginX, font } = createTemplatedDoc(cfg, 'portrait');
+
+  let y = drawTemplatedHeader(doc, cfg, { title, departmentLabel });
+
+  const leftPairs = [
+    ['PO Number', po.poNo || '-', true],
+    ['Supplier / Vendor', String(po.supplierName || '-').toUpperCase(), false],
+    ['Receiving Store', po.storeName || 'Central Store', false],
+    ['Status', po.status || '-', true]
+  ];
+  const rightPairs = [
+    ['PO Date', po.poDate || '-', false],
+    ['Expected Delivery', po.expectedDate || '-', false],
+    ['Approved By', po.approvedBy || '-', false],
+    ['Remarks', po.remarks || '-', false]
+  ];
+  y = drawTwoColumnMetadata(doc, cfg, leftPairs, rightPairs, y - 1);
+
+  const body = (po.items || []).map((item, idx) => [
+    String(idx + 1),
+    item.itemCode || '-',
+    item.itemName || item.medicineName || '-',
+    item.uom || item.unitName || 'NOS',
+    String(item.orderedQty || 0),
+    String(item.receivedQty || 0),
+    Number(item.unitRate || 0).toFixed(2),
+    `${Number(item.gstPercent || 0).toFixed(1)}%`,
+    Number(item.lineTotal || 0).toFixed(2)
+  ]);
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: marginX, right: marginX },
+    head: [['#', 'Code', 'Item Name', 'UOM', 'Ordered', 'Recvd', 'Unit Rate', 'GST%', 'Total (Rs.)']],
+    body,
+    theme: 'plain',
+    headStyles: { font, fontStyle: 'bold', fontSize: 8.5, textColor: [0, 0, 0] },
+    styles: { font, fontSize: 8.5, cellPadding: 2, textColor: [0, 0, 0] },
+    columnStyles: {
+      0: { halign: 'center', cellWidth: 8 },
+      4: { halign: 'right' },
+      5: { halign: 'right' },
+      6: { halign: 'right' },
+      7: { halign: 'right' },
+      8: { halign: 'right' }
+    },
+    didDrawPage: data => {
+      const headRow = data.table?.head?.[0];
+      const firstCell = headRow?.cells?.[0];
+      if (firstCell) {
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.45);
+        doc.line(marginX, firstCell.y + firstCell.height, pageWidth - marginX, firstCell.y + firstCell.height);
+        doc.setLineWidth(0.2);
+      }
+    }
+  });
+
+  const endY = (doc.lastAutoTable?.finalY || y + 20) + 6;
+  const rightCol = pageWidth - marginX;
+  const labelCol = rightCol - 46;
+  const netTotal = Number(po.totalAmount || 0);
+  const gstAmt = Number(po.gstAmount || 0);
+  const baseAmt = Math.max(0, netTotal - gstAmt);
+
+  doc.setFontSize(9);
+  doc.setFont(font, 'normal');
+  doc.setTextColor(0, 0, 0);
+  doc.text('Sub-Total (Excl GST):', labelCol, endY);
+  doc.text(`Rs. ${baseAmt.toFixed(2)}`, rightCol, endY, { align: 'right' });
+  doc.text('GST Tax:', labelCol, endY + 5);
+  doc.text(`Rs. ${gstAmt.toFixed(2)}`, rightCol, endY + 5, { align: 'right' });
+
+  doc.setFont(font, 'bold');
+  doc.setFontSize(10);
+  doc.text('Total PO Value:', labelCol, endY + 11);
+  doc.text(`Rs. ${netTotal.toFixed(2)}`, rightCol, endY + 11, { align: 'right' });
+  doc.setFont(font, 'normal');
+
+  drawSignatureBlock(
+    doc,
+    { ...cfg, leftSignatureLabel, rightSignatureLabel: 'Authorized Signatory' },
+    endY + 18,
+    { amountInWords: numberToIndianRupeesWords(netTotal) }
+  );
+  applyPageFooters(doc, cfg, `Purchase Order - ${po.poNo || ''}`, { alwaysShowPageNumber: true });
+
+  if (action === 'download') {
+    doc.save(`${(po.poNo || 'purchase-order').toLowerCase()}.pdf`);
+  } else {
+    printPdfDoc(doc, onPopupBlocked);
+  }
+}
+
+export function exportPharmacyPurchaseOrderPdf({ po, action = 'print', onPopupBlocked = null }) {
+  exportStorePurchaseOrderPdf({
+    po,
+    action,
+    onPopupBlocked,
+    title: 'PHARMACY STORE — PURCHASE ORDER (PO)',
+    departmentLabel: 'PHARMACY STORES & PROCUREMENT',
+    leftSignatureLabel: 'Prepared By (Pharmacist)'
+  });
+}
+

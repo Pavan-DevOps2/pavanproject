@@ -1,16 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart3, Download, Printer, Search } from 'lucide-react';
-import { fetchPharmacyReport } from './api';
+import {
+  fetchPharmacyReport,
+  getPharmacyStoreAbcReport,
+  getPharmacyStoreConsumptionReport,
+  getPharmacyStoreExpiryReport,
+  getPharmacyStoreLocations,
+  getPharmacyStorePurchaseRegister
+} from './api';
 import DateInput from './DateInput';
 import PaginationBar, { usePagination } from './PaginationBar';
 import { exportPharmacyBillPdf, exportTablePdf } from './pdfReportUtils';
-import { extractErrorMessage, formatMoney, getTodayIso } from './opUtils';
+import { extractErrorMessage, formatIsoToDdMmYyyy, formatMoney, getTodayIso } from './opUtils';
 
 export default function PharmacyReportsScreen() {
   const today = getTodayIso();
+  const monthStart = today.slice(0, 8) + '01';
+
+  const [reportTab, setReportTab] = useState('sales'); // sales | purchase | expiry | consumption | abc
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
+  const [expiryDays, setExpiryDays] = useState(90);
+  const [storeFilter, setStoreFilter] = useState('');
+  const [locations, setLocations] = useState([]);
+
   const [report, setReport] = useState(null);
+  const [storeRows, setStoreRows] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -21,15 +36,40 @@ export default function PharmacyReportsScreen() {
   const auditPag = usePagination(auditRows, 10);
   const salesPag = usePagination(report?.sales || [], 10);
 
-  const load = async (f = fromDate, t = toDate) => {
+  useEffect(() => {
+    getPharmacyStoreLocations({ activeOnly: true })
+      .then(({ data }) => setLocations(data || []))
+      .catch(() => setLocations([]));
+  }, []);
+
+  const load = async (tab = reportTab, f = fromDate, t = toDate) => {
     setBusy(true);
     setError('');
     try {
-      const res = await fetchPharmacyReport({
-        fromDate: f || undefined,
-        toDate: t || undefined
-      });
-      setReport(res.data);
+      if (tab === 'sales') {
+        const res = await fetchPharmacyReport({ fromDate: f || undefined, toDate: t || undefined });
+        setReport(res.data);
+      } else if (tab === 'purchase') {
+        const { data } = await getPharmacyStorePurchaseRegister({ fromDate: f || undefined, toDate: t || undefined });
+        setStoreRows(data || []);
+      } else if (tab === 'expiry') {
+        const { data } = await getPharmacyStoreExpiryReport({ days: expiryDays, storeId: storeFilter || undefined });
+        setStoreRows(data || []);
+      } else if (tab === 'consumption') {
+        const { data } = await getPharmacyStoreConsumptionReport({
+          storeId: storeFilter || undefined,
+          fromDate: f || undefined,
+          toDate: t || undefined
+        });
+        setStoreRows(data || []);
+      } else if (tab === 'abc') {
+        const { data } = await getPharmacyStoreAbcReport({
+          storeId: storeFilter || undefined,
+          fromDate: f || undefined,
+          toDate: t || undefined
+        });
+        setStoreRows(data || []);
+      }
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to load pharmacy report.'));
     } finally {
@@ -38,8 +78,13 @@ export default function PharmacyReportsScreen() {
   };
 
   useEffect(() => {
-    load(fromDate, toDate);
-  }, []);
+    if (reportTab === 'purchase' && fromDate === today) {
+      setFromDate(monthStart);
+      load(reportTab, monthStart, toDate);
+      return;
+    }
+    load(reportTab, fromDate, toDate);
+  }, [reportTab]);
 
   const exportSalesPdf = action => {
     if (!report) return;
@@ -66,38 +111,177 @@ export default function PharmacyReportsScreen() {
     });
   };
 
+  const exportStoreReportPdf = action => {
+    if (!storeRows.length) return;
+    if (reportTab === 'purchase') {
+      exportTablePdf({
+        action,
+        filename: `pharmacy-purchase-register-${fromDate}-to-${toDate}.pdf`,
+        title: 'Pharmacy Store Purchase & Input GST Register',
+        subtitle: `Period: ${formatIsoToDdMmYyyy(fromDate)} to ${formatIsoToDdMmYyyy(toDate)}`,
+        head: [['GRN No', 'Date', 'Store', 'Supplier', 'PO Ref', 'Invoice No', 'GST (Rs.)', 'Total (Rs.)']],
+        body: storeRows.map(g => [
+          g.grnNo,
+          formatIsoToDdMmYyyy(g.receivedDate),
+          g.storeName,
+          g.supplierName || 'Direct',
+          g.poNo || 'Direct',
+          g.invoiceNo || '-',
+          formatMoney(g.gstAmount),
+          formatMoney(g.totalAmount)
+        ])
+      });
+    } else if (reportTab === 'expiry') {
+      exportTablePdf({
+        action,
+        filename: `pharmacy-expiry-watchlist-${expiryDays}d.pdf`,
+        title: `Pharmacy Store Expiry Watchlist (${expiryDays} Days)`,
+        head: [['Store', 'Medicine', 'Batch', 'Expiry Date', 'Avail Qty', 'Value (Rs.)']],
+        body: storeRows.map(r => [
+          r.storeName,
+          `${r.medicineName} (${r.itemCode})`,
+          r.batchNo,
+          formatIsoToDdMmYyyy(r.expiryDate),
+          String(r.availableQty),
+          formatMoney(Number(r.availableQty) * Number(r.purchaseRate || 0))
+        ])
+      });
+    } else if (reportTab === 'consumption') {
+      exportTablePdf({
+        action,
+        filename: `pharmacy-substore-consumption.pdf`,
+        title: 'Pharmacy Sub-Store Consumption Summary',
+        subtitle: `Period: ${formatIsoToDdMmYyyy(fromDate)} to ${formatIsoToDdMmYyyy(toDate)}`,
+        head: [['Location', 'Type', 'Entries', 'Units', 'Billable (Rs.)', 'Floor Stock (Rs.)', 'Total Cost (Rs.)']],
+        body: storeRows.map(r => [
+          r.storeName,
+          r.storeType,
+          String(r.entryCount),
+          String(r.totalQty),
+          formatMoney(r.billableCost),
+          formatMoney(r.floorStockCost),
+          formatMoney(r.totalCost)
+        ])
+      });
+    } else if (reportTab === 'abc') {
+      exportTablePdf({
+        action,
+        filename: `pharmacy-abc-analysis.pdf`,
+        title: 'Pharmacy Store ABC Consumption Analysis',
+        subtitle: `Period: ${formatIsoToDdMmYyyy(fromDate)} to ${formatIsoToDdMmYyyy(toDate)}`,
+        head: [['Class', 'Medicine', 'Qty Used', 'Cost (Rs.)', 'Share %', 'Cum %']],
+        body: storeRows.map(r => [
+          r.abcClass,
+          `${r.medicineName} (${r.itemCode})`,
+          String(r.totalQty),
+          formatMoney(r.totalCost),
+          `${r.valueSharePct}%`,
+          `${r.cumulativePct}%`
+        ])
+      });
+    }
+  };
+
   return (
     <div className="old-reg-stack">
+      <div className="tabs" style={{ marginBottom: 0, flexWrap: 'wrap' }}>
+        <button type="button" className={reportTab === 'sales' ? 'selected' : ''} onClick={() => setReportTab('sales')}>
+          <BarChart3 size={15} /> Sales &amp; Output GST
+        </button>
+        <button type="button" className={reportTab === 'purchase' ? 'selected' : ''} onClick={() => setReportTab('purchase')}>
+          Purchase &amp; Input GST Register
+        </button>
+        <button type="button" className={reportTab === 'expiry' ? 'selected' : ''} onClick={() => setReportTab('expiry')}>
+          Expiry Watchlist (All Stores)
+        </button>
+        <button type="button" className={reportTab === 'consumption' ? 'selected' : ''} onClick={() => setReportTab('consumption')}>
+          Sub-Store Consumption
+        </button>
+        <button type="button" className={reportTab === 'abc' ? 'selected' : ''} onClick={() => setReportTab('abc')}>
+          ABC Consumption Analysis
+        </button>
+      </div>
+
       <div className="card form-card">
         <div className="section-title" style={{ marginTop: 0 }}>
           <div className="section-icon"><BarChart3 size={18} /></div>
           <div className="section-heading-row">
             <div>
-              <h2>Pharmacy Sales, GST &amp; Stock Reports</h2>
-              <p>Consolidated sales summary across OP billing &amp; IP issues, GST slab breakup, low-stock and expiry audit.</p>
+              <h2>
+                {reportTab === 'sales' && 'Pharmacy Sales, GST & Main Stock Audit'}
+                {reportTab === 'purchase' && 'Pharmacy Purchase & Input GST Register'}
+                {reportTab === 'expiry' && 'Pharmacy Store & Sub-Store Expiry Watchlist'}
+                {reportTab === 'consumption' && 'Ward / OT / Lab / Rad Pharmacy Consumption'}
+                {reportTab === 'abc' && 'Pharmacy ABC Consumption Analysis'}
+              </h2>
+              <p>
+                {reportTab === 'sales' && 'Consolidated sales across OP billing & IP issues, GST slab breakup, and low-stock/expiry audit.'}
+                {reportTab === 'purchase' && 'Vendor GRN inward register with supplier invoices and input GST totals.'}
+                {reportTab === 'expiry' && 'Near-expiry and expired medicine batches across Main Pharmacy and all sub-stores.'}
+                {reportTab === 'consumption' && 'Location-wise floor stock vs. patient-billable consumption summary.'}
+                {reportTab === 'abc' && 'Pareto ABC value classification of medicine consumption.'}
+              </p>
             </div>
             <div className="actions">
-              <button type="button" className="btn outline btn-sm" onClick={() => exportSalesPdf('print')} disabled={!report}>
-                <Printer size={14} /> Print Register
-              </button>
-              <button type="button" className="btn light btn-sm" onClick={() => exportSalesPdf('download')} disabled={!report}>
-                <Download size={14} /> Export PDF
-              </button>
+              {reportTab === 'sales' ? (
+                <>
+                  <button type="button" className="btn outline btn-sm" onClick={() => exportSalesPdf('print')} disabled={!report}>
+                    <Printer size={14} /> Print Register
+                  </button>
+                  <button type="button" className="btn light btn-sm" onClick={() => exportSalesPdf('download')} disabled={!report}>
+                    <Download size={14} /> Export PDF
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="btn outline btn-sm" onClick={() => exportStoreReportPdf('print')} disabled={!storeRows.length}>
+                    <Printer size={14} /> Print
+                  </button>
+                  <button type="button" className="btn light btn-sm" onClick={() => exportStoreReportPdf('download')} disabled={!storeRows.length}>
+                    <Download size={14} /> Export PDF
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
 
         <div className="four-col-grid" style={{ marginBottom: 18 }}>
-          <div className="field">
-            <label>From Date</label>
-            <DateInput value={fromDate} onChange={setFromDate} />
-          </div>
-          <div className="field">
-            <label>To Date</label>
-            <DateInput value={toDate} onChange={setToDate} />
-          </div>
+          {reportTab !== 'expiry' ? (
+            <>
+              <div className="field">
+                <label>From Date</label>
+                <DateInput value={fromDate} onChange={setFromDate} />
+              </div>
+              <div className="field">
+                <label>To Date</label>
+                <DateInput value={toDate} onChange={setToDate} />
+              </div>
+            </>
+          ) : (
+            <div className="field">
+              <label>Expiring Within</label>
+              <select value={expiryDays} onChange={e => setExpiryDays(Number(e.target.value))}>
+                <option value={30}>Next 30 Days</option>
+                <option value={60}>Next 60 Days</option>
+                <option value={90}>Next 90 Days</option>
+                <option value={180}>Next 180 Days</option>
+              </select>
+            </div>
+          )}
+          {(reportTab === 'expiry' || reportTab === 'consumption' || reportTab === 'abc') && (
+            <div className="field">
+              <label>Pharmacy Location</label>
+              <select value={storeFilter} onChange={e => setStoreFilter(e.target.value)}>
+                <option value="">All Pharmacy Locations</option>
+                {locations.map(l => (
+                  <option key={l.id} value={l.id}>{l.storeName}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
-            <button type="button" className="btn primary" onClick={() => load(fromDate, toDate)} disabled={busy}>
+            <button type="button" className="btn primary" onClick={() => load(reportTab, fromDate, toDate)} disabled={busy}>
               <Search size={14} /> {busy ? 'Loading...' : 'Generate Report'}
             </button>
           </div>
@@ -105,7 +289,7 @@ export default function PharmacyReportsScreen() {
 
         {error && <div className="notice error">{error}</div>}
 
-        {report && (
+        {reportTab === 'sales' && report && (
           <div className="report-stats">
             <div className="stat">
               <div>
@@ -135,7 +319,7 @@ export default function PharmacyReportsScreen() {
         )}
       </div>
 
-      {report && (
+      {reportTab === 'sales' && report && (
         <>
           <div className="card search-card">
             <div className="section-title" style={{ marginTop: 0 }}>
@@ -177,7 +361,7 @@ export default function PharmacyReportsScreen() {
                 <BarChart3 size={18} />
               </div>
               <div>
-                <h2>Near-Expiry &amp; Low-Stock Audit</h2>
+                <h2>Near-Expiry &amp; Low-Stock Audit (Main Pharmacy)</h2>
                 <p>
                   Low stock medicines: <b>{(report.lowStockMedicines || []).length}</b> ·
                   Expiring/Expired batches (90d): <b>{(report.expiringBatches || []).length}</b>
@@ -290,6 +474,129 @@ export default function PharmacyReportsScreen() {
             <PaginationBar {...salesPag.paginationProps} />
           </div>
         </>
+      )}
+
+      {reportTab !== 'sales' && (
+        <div className="card search-card">
+          <div className="table-wrap">
+            {reportTab === 'purchase' && (
+              <table>
+                <thead>
+                  <tr>
+                    <th>GRN No</th>
+                    <th>Date</th>
+                    <th>Store</th>
+                    <th>Supplier</th>
+                    <th>PO Ref</th>
+                    <th>Invoice No</th>
+                    <th style={{ textAlign: 'right' }}>GST (₹)</th>
+                    <th style={{ textAlign: 'right' }}>Total (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {storeRows.map(g => (
+                    <tr key={g.id}>
+                      <td><b>{g.grnNo}</b></td>
+                      <td>{formatIsoToDdMmYyyy(g.receivedDate)}</td>
+                      <td>{g.storeName}</td>
+                      <td>{g.supplierName || 'Direct'}</td>
+                      <td>{g.poNo || 'Direct'}</td>
+                      <td>{g.invoiceNo || '—'}</td>
+                      <td style={{ textAlign: 'right' }}>₹ {formatMoney(g.gstAmount)}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>₹ {formatMoney(g.totalAmount)}</td>
+                    </tr>
+                  ))}
+                  {storeRows.length === 0 && <tr><td colSpan={8} className="empty">No Pharmacy GRNs found in selected period.</td></tr>}
+                </tbody>
+              </table>
+            )}
+            {reportTab === 'expiry' && (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Store</th>
+                    <th>Medicine</th>
+                    <th>Batch</th>
+                    <th>Expiry</th>
+                    <th style={{ textAlign: 'right' }}>Avail Qty</th>
+                    <th style={{ textAlign: 'right' }}>Purchase Value (₹)</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {storeRows.map(r => (
+                    <tr key={r.id}>
+                      <td>{r.storeName}</td>
+                      <td><b>{r.medicineName}</b> <small>({r.itemCode})</small></td>
+                      <td>{r.batchNo}</td>
+                      <td>{formatIsoToDdMmYyyy(r.expiryDate)}</td>
+                      <td style={{ textAlign: 'right' }}>{r.availableQty} {r.unitName}</td>
+                      <td style={{ textAlign: 'right' }}>₹ {formatMoney(Number(r.availableQty) * Number(r.purchaseRate || 0))}</td>
+                      <td><span className="badge">{r.expired ? 'EXPIRED' : 'NEAR_EXPIRY'}</span></td>
+                    </tr>
+                  ))}
+                  {storeRows.length === 0 && <tr><td colSpan={7} className="empty">No near-expiry or expired pharmacy batches in this window.</td></tr>}
+                </tbody>
+              </table>
+            )}
+            {reportTab === 'consumption' && (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Location</th>
+                    <th>Type</th>
+                    <th style={{ textAlign: 'right' }}>Entries</th>
+                    <th style={{ textAlign: 'right' }}>Qty Used</th>
+                    <th style={{ textAlign: 'right' }}>Billable (₹)</th>
+                    <th style={{ textAlign: 'right' }}>Floor (₹)</th>
+                    <th style={{ textAlign: 'right' }}>Total Cost (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {storeRows.map(r => (
+                    <tr key={r.storeLocationId}>
+                      <td><b>{r.storeName}</b></td>
+                      <td>{r.storeType}</td>
+                      <td style={{ textAlign: 'right' }}>{r.entryCount}</td>
+                      <td style={{ textAlign: 'right' }}>{r.totalQty}</td>
+                      <td style={{ textAlign: 'right' }}>₹ {formatMoney(r.billableCost)}</td>
+                      <td style={{ textAlign: 'right' }}>₹ {formatMoney(r.floorStockCost)}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>₹ {formatMoney(r.totalCost)}</td>
+                    </tr>
+                  ))}
+                  {storeRows.length === 0 && <tr><td colSpan={7} className="empty">No consumption data found.</td></tr>}
+                </tbody>
+              </table>
+            )}
+            {reportTab === 'abc' && (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Class</th>
+                    <th>Medicine</th>
+                    <th style={{ textAlign: 'right' }}>Qty</th>
+                    <th style={{ textAlign: 'right' }}>Cost (₹)</th>
+                    <th style={{ textAlign: 'right' }}>Share %</th>
+                    <th style={{ textAlign: 'right' }}>Cumulative %</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {storeRows.map(r => (
+                    <tr key={r.medicineId}>
+                      <td><span className="badge">{r.abcClass}</span></td>
+                      <td><b>{r.medicineName}</b> <small>({r.itemCode})</small></td>
+                      <td style={{ textAlign: 'right' }}>{r.totalQty}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>₹ {formatMoney(r.totalCost)}</td>
+                      <td style={{ textAlign: 'right' }}>{r.valueSharePct}%</td>
+                      <td style={{ textAlign: 'right' }}>{r.cumulativePct}%</td>
+                    </tr>
+                  ))}
+                  {storeRows.length === 0 && <tr><td colSpan={6} className="empty">No consumption data for ABC analysis.</td></tr>}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

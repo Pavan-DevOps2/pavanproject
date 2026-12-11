@@ -33,10 +33,12 @@ public interface MedicineStockMovementRepository extends JpaRepository<MedicineS
         join fetch mv.medicine m
         join fetch mv.batch b
         left join fetch mv.storeLocation l
+        left join fetch mv.counterpartyStore cp
         where (:storeId is null or l.id = :storeId)
           and (:medicineId is null or m.id = :medicineId)
           and (:movementType is null or trim(:movementType) = '' or upper(mv.movementType) = upper(:movementType))
           and (:q is null or trim(:q) = ''
+            or lower(m.itemCode) like lower(concat('%', :q, '%'))
             or lower(m.name) like lower(concat('%', :q, '%'))
             or lower(b.batchNo) like lower(concat('%', :q, '%'))
             or lower(coalesce(mv.referenceCode, '')) like lower(concat('%', :q, '%')))

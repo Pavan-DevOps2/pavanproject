@@ -3,6 +3,8 @@ package com.hospital.management.service;
 import com.hospital.management.dto.IpBillingLedgerResponse;
 import com.hospital.management.dto.IpChargeRequest;
 import com.hospital.management.dto.LabPageResponse;
+import com.hospital.management.dto.MedicineMasterRequest;
+import com.hospital.management.dto.MedicineMasterResponse;
 import com.hospital.management.dto.PharmacyStoreDtos.*;
 import com.hospital.management.entity.*;
 import com.hospital.management.repository.*;
@@ -30,6 +32,10 @@ public class PharmacyStoreService {
     private static final DateTimeFormatter DATE = DateTimeFormatter.BASIC_ISO_DATE;
     private static final Set<String> VALID_STORE_TYPES = Set.of("MAIN_PHARMACY", "WARD", "OT", "LAB", "RADIOLOGY");
     private static final Set<String> ADJUSTMENT_TYPES = Set.of("ADJUSTMENT_IN", "ADJUSTMENT_OUT", "DAMAGE", "EXPIRED_WRITE_OFF");
+    private static final long MAX_INVOICE_BYTES = 2L * 1024L * 1024L; // 2 MB max upload
+    private static final Set<String> ALLOWED_INVOICE_TYPES = Set.of(
+        "application/pdf", "image/jpeg", "image/jpg", "image/png"
+    );
 
     private final PharmacyStoreLocationRepository locationRepository;
     private final MedicineMasterRepository medicineRepository;
@@ -39,6 +45,10 @@ public class PharmacyStoreService {
     private final PharmacyIndentRepository indentRepository;
     private final PharmacyIssueRepository issueRepository;
     private final PharmacyStoreConsumptionRepository consumptionRepository;
+    private final PharmacySupplierRepository supplierRepository;
+    private final PharmacyPurchaseOrderRepository poRepository;
+    private final PharmacyGrnRepository grnRepository;
+    private final PharmacyMasterService masterService;
     private final IpWardRepository wardRepository;
     private final IpAdmissionRepository admissionRepository;
     private final ObjectProvider<IpBillingService> billingServiceProvider;
@@ -55,6 +65,10 @@ public class PharmacyStoreService {
         PharmacyIndentRepository indentRepository,
         PharmacyIssueRepository issueRepository,
         PharmacyStoreConsumptionRepository consumptionRepository,
+        PharmacySupplierRepository supplierRepository,
+        PharmacyPurchaseOrderRepository poRepository,
+        PharmacyGrnRepository grnRepository,
+        PharmacyMasterService masterService,
         IpWardRepository wardRepository,
         IpAdmissionRepository admissionRepository,
         ObjectProvider<IpBillingService> billingServiceProvider
@@ -67,6 +81,10 @@ public class PharmacyStoreService {
         this.indentRepository = indentRepository;
         this.issueRepository = issueRepository;
         this.consumptionRepository = consumptionRepository;
+        this.supplierRepository = supplierRepository;
+        this.poRepository = poRepository;
+        this.grnRepository = grnRepository;
+        this.masterService = masterService;
         this.wardRepository = wardRepository;
         this.admissionRepository = admissionRepository;
         this.billingServiceProvider = billingServiceProvider;
@@ -92,8 +110,365 @@ public class PharmacyStoreService {
                 m.getGenericName(),
                 m.getCategory(),
                 m.getUnitName(),
+                m.getMrp(),
+                m.getDefaultSaleRate(),
+                m.getGstPercent(),
                 mainStock.getOrDefault(m.getId(), 0)
             ))
+            .toList();
+    }
+
+    @Transactional
+    public MedicineMasterResponse createQuickMedicine(QuickMedicineRequest req) {
+        String code = trimToNull(req.itemCode());
+        if (code == null) {
+            long seq = medicineRepository.count() + 1;
+            code = "MED-CUST-" + String.format("%04d", seq);
+            while (medicineRepository.existsByItemCodeIgnoreCase(code)) {
+                seq++;
+                code = "MED-CUST-" + String.format("%04d", seq);
+            }
+        } else {
+            code = code.toUpperCase(Locale.ROOT);
+        }
+        String category = trimOrDefault(req.category(), "TABLET").toUpperCase(Locale.ROOT);
+        BigDecimal mrp = req.mrp() != null ? scale2(req.mrp()) : BigDecimal.ZERO;
+        BigDecimal saleRate = req.defaultSaleRate() != null ? scale2(req.defaultSaleRate()) : mrp;
+        BigDecimal gst = req.gstPercent() != null ? scale2(req.gstPercent()) : new BigDecimal("5.00");
+        return masterService.createMedicine(new MedicineMasterRequest(
+            code,
+            req.name().trim(),
+            trimToNull(req.genericName()),
+            category,
+            trimToNull(req.manufacturer()),
+            trimOrDefault(req.hsnCode(), "3004"),
+            gst,
+            trimOrDefault(req.scheduleType(), "OTC").toUpperCase(Locale.ROOT),
+            trimOrDefault(req.unitName(), "TAB").toUpperCase(Locale.ROOT),
+            req.packSize() != null && req.packSize() > 0 ? req.packSize() : 1,
+            req.reorderLevel() != null && req.reorderLevel() >= 0 ? req.reorderLevel() : 20,
+            mrp,
+            saleRate
+        ));
+    }
+
+    // ---- Purchase Orders ----
+
+    @Transactional(readOnly = true)
+    public LabPageResponse<PharmacyPurchaseOrderResponse> listPurchaseOrders(String status, String q, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)));
+        Page<PharmacyPurchaseOrder> p = poRepository.search(trimToNull(status), trimOrEmpty(q), pageable);
+        return LabPageResponse.from(p, po -> toPoResponse(po, false));
+    }
+
+    @Transactional(readOnly = true)
+    public PharmacyPurchaseOrderResponse getPurchaseOrder(Long id) {
+        PharmacyPurchaseOrder po = poRepository.findByIdDetailed(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase order not found"));
+        return toPoResponse(po, true);
+    }
+
+    @Transactional
+    public PharmacyPurchaseOrderResponse createPurchaseOrder(PharmacyPurchaseOrderRequest req) {
+        PharmacySupplier supplier = supplierRepository.findById(req.supplierId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Supplier not found"));
+        PharmacyStoreLocation store = req.storeLocationId() != null
+            ? locationRepository.findById(req.storeLocationId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Store location not found"))
+            : resolveMainPharmacyStore();
+
+        PharmacyPurchaseOrder po = new PharmacyPurchaseOrder();
+        po.setPoNo(nextDailyCode("PPO-", () -> poRepository.findMaxPoNoByPrefix("PPO-" + LocalDate.now().format(DATE)), poRepository::existsByPoNoIgnoreCase));
+        po.setSupplier(supplier);
+        po.setStoreLocation(store);
+        po.setPoDate(req.poDate() != null ? req.poDate() : LocalDate.now());
+        po.setExpectedDate(req.expectedDate());
+        String status = trimOrDefault(req.status(), "APPROVED").toUpperCase(Locale.ROOT);
+        if (!Set.of("DRAFT", "APPROVED").contains(status)) {
+            status = "APPROVED";
+        }
+        po.setStatus(status);
+        if ("APPROVED".equals(status)) {
+            po.setApprovedBy(SecurityUtils.currentUsernameOrSystem());
+            po.setApprovedAt(LocalDateTime.now());
+        }
+        po.setRemarks(trimToNull(req.remarks()));
+
+        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal totalGst = BigDecimal.ZERO;
+        for (PharmacyPurchaseOrderItemRequest itemReq : req.items()) {
+            MedicineMaster med = medicineRepository.findById(itemReq.medicineId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Medicine not found: " + itemReq.medicineId()));
+            BigDecimal rate = scale2(itemReq.unitRate());
+            BigDecimal gstPct = itemReq.gstPercent() != null ? scale2(itemReq.gstPercent()) : scale2(med.getGstPercent());
+            BigDecimal base = rate.multiply(BigDecimal.valueOf(itemReq.orderedQty()));
+            BigDecimal gstAmt = base.multiply(gstPct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+            BigDecimal lineTotal = base.add(gstAmt).setScale(2, RoundingMode.HALF_UP);
+
+            PharmacyPurchaseOrderItem line = new PharmacyPurchaseOrderItem();
+            line.setPurchaseOrder(po);
+            line.setMedicine(med);
+            line.setOrderedQty(itemReq.orderedQty());
+            line.setReceivedQty(0);
+            line.setUnitRate(rate);
+            line.setGstPercent(gstPct);
+            line.setLineTotal(lineTotal);
+            po.getItems().add(line);
+
+            total = total.add(lineTotal);
+            totalGst = totalGst.add(gstAmt);
+        }
+        po.setTotalAmount(scale2(total));
+        po.setGstAmount(scale2(totalGst));
+        return toPoResponse(poRepository.save(po), true);
+    }
+
+    @Transactional
+    public PharmacyPurchaseOrderResponse updatePoStatus(Long id, String action) {
+        PharmacyPurchaseOrder po = poRepository.findByIdDetailed(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase order not found"));
+        String act = action == null ? "" : action.trim().toUpperCase(Locale.ROOT);
+        if ("APPROVE".equals(act)) {
+            if (!"DRAFT".equals(po.getStatus())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only DRAFT POs can be approved");
+            }
+            po.setStatus("APPROVED");
+            po.setApprovedBy(SecurityUtils.currentUsernameOrSystem());
+            po.setApprovedAt(LocalDateTime.now());
+        } else if ("CANCEL".equals(act)) {
+            if ("RECEIVED".equals(po.getStatus()) || "PARTIAL_RECEIVED".equals(po.getStatus())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot cancel PO with received stock");
+            }
+            po.setStatus("CANCELLED");
+        } else {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported PO action: " + action);
+        }
+        return toPoResponse(poRepository.save(po), true);
+    }
+
+    // ---- Pharmacy Store GRN ----
+
+    @Transactional(readOnly = true)
+    public LabPageResponse<PharmacyGrnResponse> listGrns(Long storeId, LocalDate fromDate, LocalDate toDate, String q, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)));
+        Page<PharmacyGrn> p = grnRepository.search(storeId, fromDate, toDate, trimOrEmpty(q), pageable);
+        return LabPageResponse.from(p, g -> toGrnResponse(g, false));
+    }
+
+    @Transactional(readOnly = true)
+    public PharmacyGrnResponse getGrn(Long id) {
+        PharmacyGrn grn = grnRepository.findByIdDetailed(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "GRN not found"));
+        return toGrnResponse(grn, true);
+    }
+
+    @Transactional(readOnly = true)
+    public PharmacyGrnInvoiceFileResponse getGrnInvoiceFile(Long id) {
+        PharmacyGrn grn = grnRepository.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "GRN not found"));
+        if (grn.getInvoiceFileData() == null || grn.getInvoiceFileData().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No invoice file uploaded for GRN " + grn.getGrnNo());
+        }
+        return new PharmacyGrnInvoiceFileResponse(
+            grn.getId(),
+            grn.getGrnNo(),
+            grn.getInvoiceFileName(),
+            grn.getInvoiceFileType(),
+            grn.getInvoiceFileSize(),
+            grn.getInvoiceFileData()
+        );
+    }
+
+    @Transactional
+    public PharmacyGrnResponse receiveGrn(PharmacyGrnRecordRequest req) {
+        LocalDate today = LocalDate.now();
+        LocalDate receivedDate = req.receivedDate() != null ? req.receivedDate() : today;
+        PharmacyPurchaseOrder po = null;
+        if (req.purchaseOrderId() != null) {
+            po = poRepository.findByIdDetailed(req.purchaseOrderId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase order not found"));
+            if ("CANCELLED".equals(po.getStatus()) || "DRAFT".equals(po.getStatus())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "PO must be APPROVED before receiving GRN");
+            }
+        }
+
+        PharmacyStoreLocation store = req.storeLocationId() != null
+            ? locationRepository.findById(req.storeLocationId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Store location not found"))
+            : (po != null ? po.getStoreLocation() : resolveMainPharmacyStore());
+        if (!store.isAllowDirectGrn()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                store.getStoreName() + " is not configured for direct vendor GRN. Receive into Main Pharmacy and issue via indent."
+            );
+        }
+
+        PharmacySupplier supplier = req.supplierId() != null
+            ? supplierRepository.findById(req.supplierId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Supplier not found"))
+            : (po != null ? po.getSupplier() : null);
+
+        String grnNo = nextDailyCode("PGRN-", () -> grnRepository.findMaxGrnNoByPrefix("PGRN-" + today.format(DATE)), grnRepository::existsByGrnNoIgnoreCase);
+
+        PharmacyGrn grn = new PharmacyGrn();
+        grn.setGrnNo(grnNo);
+        grn.setPurchaseOrder(po);
+        grn.setSupplier(supplier);
+        grn.setStoreLocation(store);
+        grn.setInvoiceNo(trimToNull(req.invoiceNo()));
+        grn.setInvoiceDate(req.invoiceDate());
+        grn.setReceivedDate(receivedDate);
+        grn.setRemarks(trimToNull(req.remarks()));
+        if (trimToNull(req.invoiceFileData()) != null) {
+            validateAndAttachInvoiceFile(grn, req.invoiceFileName(), req.invoiceFileType(), req.invoiceFileSize(), req.invoiceFileData());
+        }
+
+        Map<Long, PharmacyPurchaseOrderItem> poItemsById = new HashMap<>();
+        if (po != null) {
+            for (PharmacyPurchaseOrderItem pi : po.getItems()) {
+                poItemsById.put(pi.getId(), pi);
+            }
+        }
+
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        BigDecimal totalGst = BigDecimal.ZERO;
+
+        List<MedicineStockBatch> createdBatches = new ArrayList<>();
+        List<Integer> deltaList = new ArrayList<>();
+
+        for (PharmacyGrnRecordItemRequest itemReq : req.items()) {
+            MedicineMaster med = medicineRepository.findById(itemReq.medicineId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Medicine not found: " + itemReq.medicineId()));
+            if (itemReq.expiryDate().isBefore(today)) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Cannot receive expired batch (" + itemReq.batchNo() + ") for " + med.getName()
+                );
+            }
+
+            int freeQty = itemReq.freeQty() != null ? Math.max(0, itemReq.freeQty()) : 0;
+            int totalQty = itemReq.receivedQty() + freeQty;
+            String batchNo = itemReq.batchNo().trim().toUpperCase(Locale.ROOT);
+
+            BigDecimal pRate = scale2(itemReq.purchaseRate());
+            BigDecimal mrp = itemReq.mrp() != null ? scale2(itemReq.mrp()) : scale2(med.getMrp());
+            BigDecimal saleRate = itemReq.saleRate() != null
+                ? scale2(itemReq.saleRate())
+                : (med.getDefaultSaleRate() != null && med.getDefaultSaleRate().signum() > 0 ? scale2(med.getDefaultSaleRate()) : mrp);
+            BigDecimal gstPct = itemReq.gstPercent() != null ? scale2(itemReq.gstPercent()) : scale2(med.getGstPercent());
+
+            BigDecimal baseAmt = pRate.multiply(BigDecimal.valueOf(itemReq.receivedQty()));
+            BigDecimal gstAmt = baseAmt.multiply(gstPct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+            BigDecimal lineTotal = baseAmt.add(gstAmt).setScale(2, RoundingMode.HALF_UP);
+
+            PharmacyGrnItem grnItem = new PharmacyGrnItem();
+            grnItem.setGrn(grn);
+            grnItem.setMedicine(med);
+            grnItem.setPoItemId(itemReq.poItemId());
+            grnItem.setBatchNo(batchNo);
+            grnItem.setExpiryDate(itemReq.expiryDate());
+            grnItem.setReceivedQty(itemReq.receivedQty());
+            grnItem.setFreeQty(freeQty);
+            grnItem.setPurchaseRate(pRate);
+            grnItem.setMrp(mrp);
+            grnItem.setSaleRate(saleRate);
+            grnItem.setGstPercent(gstPct);
+            grnItem.setLineTotal(lineTotal);
+            grn.getItems().add(grnItem);
+
+            totalAmount = totalAmount.add(lineTotal);
+            totalGst = totalGst.add(gstAmt);
+
+            if (itemReq.poItemId() != null) {
+                PharmacyPurchaseOrderItem pi = poItemsById.get(itemReq.poItemId());
+                if (pi != null) {
+                    pi.setReceivedQty(pi.getReceivedQty() + itemReq.receivedQty());
+                }
+            }
+
+            MedicineStockBatch batch = new MedicineStockBatch();
+            batch.setMedicine(med);
+            batch.setStoreLocation(store);
+            batch.setSupplier(supplier);
+            batch.setInvoiceNo(trimOrDefault(req.invoiceNo(), grnNo));
+            batch.setGrnNo(grnNo);
+            batch.setReceivedDate(receivedDate);
+            batch.setBatchNo(batchNo);
+            batch.setExpiryDate(itemReq.expiryDate());
+            batch.setReceivedQty(totalQty);
+            batch.setAvailableQty(totalQty);
+            batch.setPurchaseRate(pRate);
+            batch.setMrp(mrp);
+            batch.setSaleRate(saleRate);
+            batch.setGstPercent(gstPct);
+            batch.setActive(true);
+            createdBatches.add(batchRepository.save(batch));
+            deltaList.add(totalQty);
+        }
+
+        grn.setTotalAmount(scale2(totalAmount));
+        grn.setGstAmount(scale2(totalGst));
+        PharmacyGrn savedGrn = grnRepository.save(grn);
+
+        for (int i = 0; i < createdBatches.size(); i++) {
+            MedicineStockBatch b = createdBatches.get(i);
+            recordMovement(
+                store, b.getMedicine(), b, null, "GRN",
+                deltaList.get(i), b.getAvailableQty(), grnNo,
+                req.invoiceNo() != null && !req.invoiceNo().isBlank() ? "Invoice " + req.invoiceNo().trim() : trimToNull(req.remarks())
+            );
+        }
+
+        if (po != null) {
+            boolean allReceived = po.getItems().stream().allMatch(pi -> pi.getReceivedQty() >= pi.getOrderedQty());
+            boolean anyReceived = po.getItems().stream().anyMatch(pi -> pi.getReceivedQty() > 0);
+            po.setStatus(allReceived ? "RECEIVED" : (anyReceived ? "PARTIAL_RECEIVED" : po.getStatus()));
+            poRepository.save(po);
+        }
+
+        return toGrnResponse(savedGrn, true);
+    }
+
+    // ---- Bin Card / Movements & Purchase Register ----
+
+    @Transactional(readOnly = true)
+    public LabPageResponse<PharmacyStoreMovementResponse> searchMovements(
+        Long storeId,
+        Long medicineId,
+        String movementType,
+        String q,
+        int page,
+        int size
+    ) {
+        List<PharmacyStoreMovementResponse> all = movementRepository
+            .searchByStore(storeId, medicineId, trimToNull(movementType), trimToNull(q))
+            .stream()
+            .map(mv -> new PharmacyStoreMovementResponse(
+                mv.getId(),
+                mv.getStoreLocation() != null ? mv.getStoreLocation().getId() : null,
+                mv.getStoreLocation() != null ? mv.getStoreLocation().getStoreName() : "Main Pharmacy Store",
+                mv.getCounterpartyStore() != null ? mv.getCounterpartyStore().getStoreName() : null,
+                mv.getMedicine().getId(),
+                mv.getMedicine().getItemCode(),
+                mv.getMedicine().getName(),
+                mv.getMedicine().getUnitName(),
+                mv.getBatch().getBatchNo(),
+                mv.getMovementType(),
+                mv.getQtyChange(),
+                mv.getBalanceAfter(),
+                mv.getReferenceCode(),
+                mv.getRemarks(),
+                mv.getMovedAt(),
+                mv.getMovedBy()
+            ))
+            .toList();
+        return paginateList(all, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PharmacyGrnResponse> getPurchaseRegister(LocalDate fromDate, LocalDate toDate) {
+        return grnRepository.findForPurchaseRegister(fromDate, toDate).stream()
+            .map(g -> toGrnResponse(g, false))
             .toList();
     }
 
@@ -1089,6 +1464,83 @@ public class PharmacyStoreService {
         );
     }
 
+    private void validateAndAttachInvoiceFile(
+        PharmacyGrn grn,
+        String fileName,
+        String fileType,
+        Long fileSize,
+        String fileData
+    ) {
+        String cleanData = fileData.trim();
+        String lowerType = fileType != null ? fileType.trim().toLowerCase(Locale.ROOT) : "";
+        if (lowerType.isEmpty() && cleanData.startsWith("data:")) {
+            int semi = cleanData.indexOf(';');
+            if (semi > 5) {
+                lowerType = cleanData.substring(5, semi).toLowerCase(Locale.ROOT);
+            }
+        }
+        if (!ALLOWED_INVOICE_TYPES.contains(lowerType)) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Invalid vendor invoice file type. Allowed: PDF, JPG, PNG"
+            );
+        }
+        String base64Part = cleanData.contains(",") ? cleanData.substring(cleanData.indexOf(',') + 1) : cleanData;
+        long estimatedBytes = (base64Part.length() * 3L) / 4L;
+        if ((fileSize != null && fileSize > MAX_INVOICE_BYTES) || estimatedBytes > MAX_INVOICE_BYTES) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Vendor invoice file exceeds maximum allowed size of 2 MB"
+            );
+        }
+        grn.setInvoiceFileName(trimOrDefault(fileName, "vendor-invoice"));
+        grn.setInvoiceFileType(lowerType);
+        grn.setInvoiceFileSize(fileSize != null && fileSize > 0 ? fileSize : estimatedBytes);
+        grn.setInvoiceFileData(cleanData);
+    }
+
+    private PharmacyPurchaseOrderResponse toPoResponse(PharmacyPurchaseOrder po, boolean includeItems) {
+        List<PharmacyPurchaseOrderItemResponse> itemDtos = includeItems
+            ? po.getItems().stream().map(it -> new PharmacyPurchaseOrderItemResponse(
+                it.getId(), it.getMedicine().getId(), it.getMedicine().getItemCode(), it.getMedicine().getName(),
+                it.getMedicine().getUnitName(), it.getOrderedQty(), it.getReceivedQty(),
+                it.getUnitRate(), it.getGstPercent(), it.getLineTotal()
+            )).toList()
+            : List.of();
+        return new PharmacyPurchaseOrderResponse(
+            po.getId(), po.getPoNo(),
+            po.getSupplier().getId(), po.getSupplier().getName(),
+            po.getStoreLocation().getId(), po.getStoreLocation().getStoreName(),
+            po.getPoDate(), po.getExpectedDate(), po.getStatus(),
+            po.getTotalAmount(), po.getGstAmount(), po.getRemarks(),
+            po.getApprovedBy(), po.getApprovedAt(), itemDtos
+        );
+    }
+
+    private PharmacyGrnResponse toGrnResponse(PharmacyGrn g, boolean includeItems) {
+        List<PharmacyGrnItemResponse> itemDtos = includeItems
+            ? g.getItems().stream().map(it -> new PharmacyGrnItemResponse(
+                it.getId(), it.getMedicine().getId(), it.getMedicine().getItemCode(), it.getMedicine().getName(),
+                it.getMedicine().getUnitName(), it.getPoItemId(), it.getBatchNo(), it.getExpiryDate(),
+                it.getReceivedQty(), it.getFreeQty(), it.getPurchaseRate(), it.getMrp(),
+                it.getSaleRate(), it.getGstPercent(), it.getLineTotal()
+            )).toList()
+            : List.of();
+        return new PharmacyGrnResponse(
+            g.getId(), g.getGrnNo(),
+            g.getPurchaseOrder() != null ? g.getPurchaseOrder().getId() : null,
+            g.getPurchaseOrder() != null ? g.getPurchaseOrder().getPoNo() : null,
+            g.getSupplier() != null ? g.getSupplier().getId() : null,
+            g.getSupplier() != null ? g.getSupplier().getName() : null,
+            g.getStoreLocation().getId(), g.getStoreLocation().getStoreName(),
+            g.getInvoiceNo(), g.getInvoiceDate(), g.getReceivedDate(),
+            g.getTotalAmount(), g.getGstAmount(), g.getRemarks(), g.getCreatedBy(),
+            g.getInvoiceFileName(), g.getInvoiceFileType(), g.getInvoiceFileSize(),
+            g.getInvoiceFileData() != null && !g.getInvoiceFileData().isBlank(),
+            itemDtos
+        );
+    }
+
     private PharmacyBatchResponse toBatchResponse(MedicineStockBatch b, LocalDate today, LocalDate soon) {
         LocalDate exp = b.getExpiryDate();
         boolean expired = exp != null && exp.isBefore(today);
@@ -1107,6 +1559,7 @@ public class PharmacyStoreService {
             b.getMedicine().getUnitName(),
             b.getSupplier() != null ? b.getSupplier().getName() : null,
             b.getInvoiceNo(),
+            b.getGrnNo(),
             b.getReceivedDate(),
             b.getBatchNo(),
             exp,

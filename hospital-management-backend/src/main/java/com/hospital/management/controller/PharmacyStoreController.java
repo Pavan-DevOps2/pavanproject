@@ -1,6 +1,7 @@
 package com.hospital.management.controller;
 
 import com.hospital.management.dto.LabPageResponse;
+import com.hospital.management.dto.MedicineMasterResponse;
 import com.hospital.management.dto.PharmacyStoreDtos.*;
 import com.hospital.management.service.PharmacyStoreService;
 import jakarta.validation.Valid;
@@ -35,6 +36,85 @@ public class PharmacyStoreController {
         @RequestParam(required = false) String category
     ) {
         return storeService.listMedicineOptions(q, category);
+    }
+
+    @PostMapping("/medicines/quick")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PHARMACY_MASTER', 'PHARMACY_STOCK')")
+    public MedicineMasterResponse createQuickMedicine(@Valid @RequestBody QuickMedicineRequest request) {
+        return storeService.createQuickMedicine(request);
+    }
+
+    // ---- Purchase Orders ----
+
+    @GetMapping("/purchase-orders")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_STOCK', 'PHARMACY_MASTER', 'PHARMACY_REPORTS')")
+    public LabPageResponse<PharmacyPurchaseOrderResponse> listPurchaseOrders(
+        @RequestParam(required = false) String status,
+        @RequestParam(required = false) String q,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "20") int size
+    ) {
+        return storeService.listPurchaseOrders(status, q, page, size);
+    }
+
+    @GetMapping("/purchase-orders/{id}")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_STOCK', 'PHARMACY_MASTER', 'PHARMACY_REPORTS')")
+    public PharmacyPurchaseOrderResponse getPurchaseOrder(@PathVariable Long id) {
+        return storeService.getPurchaseOrder(id);
+    }
+
+    @PostMapping("/purchase-orders")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PHARMACY_STOCK', 'PHARMACY_MASTER')")
+    public PharmacyPurchaseOrderResponse createPurchaseOrder(@Valid @RequestBody PharmacyPurchaseOrderRequest request) {
+        return storeService.createPurchaseOrder(request);
+    }
+
+    @PostMapping("/purchase-orders/{id}/status")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_STOCK', 'PHARMACY_MASTER')")
+    public PharmacyPurchaseOrderResponse updatePoStatus(@PathVariable Long id, @RequestParam String action) {
+        return storeService.updatePoStatus(id, action);
+    }
+
+    // ---- Pharmacy Store GRNs ----
+
+    @GetMapping("/grns")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_STOCK', 'PHARMACY_MASTER', 'PHARMACY_REPORTS')")
+    public LabPageResponse<PharmacyGrnResponse> listGrns(
+        @RequestParam(required = false) Long storeId,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+        @RequestParam(required = false) String q,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "20") int size
+    ) {
+        return storeService.listGrns(storeId, fromDate, toDate, q, page, size);
+    }
+
+    @GetMapping("/grns/{id}")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_STOCK', 'PHARMACY_MASTER', 'PHARMACY_REPORTS')")
+    public PharmacyGrnResponse getGrn(@PathVariable Long id) {
+        return storeService.getGrn(id);
+    }
+
+    @GetMapping("/grns/{id}/invoice")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_STOCK', 'PHARMACY_MASTER', 'PHARMACY_REPORTS')")
+    public PharmacyGrnInvoiceFileResponse getGrnInvoiceFile(@PathVariable Long id) {
+        return storeService.getGrnInvoiceFile(id);
+    }
+
+    @PostMapping("/grns")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PHARMACY_STOCK', 'PHARMACY_MASTER')")
+    public PharmacyGrnResponse receiveGrn(@Valid @RequestBody PharmacyGrnRecordRequest request) {
+        if (request.invoiceFileData() == null || request.invoiceFileData().isBlank()) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Vendor invoice file upload is mandatory (PDF/JPG/PNG, max 2 MB)"
+            );
+        }
+        return storeService.receiveGrn(request);
     }
 
     @GetMapping("/locations")
@@ -236,6 +316,19 @@ public class PharmacyStoreController {
         return storeService.recordConsumption(request);
     }
 
+    @GetMapping("/stock/movements")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_STOCK', 'PHARMACY_DISPENSE', 'PHARMACY_MASTER', 'PHARMACY_REPORTS')")
+    public LabPageResponse<PharmacyStoreMovementResponse> searchMovements(
+        @RequestParam(required = false) Long storeId,
+        @RequestParam(required = false) Long medicineId,
+        @RequestParam(required = false) String movementType,
+        @RequestParam(required = false) String q,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "25") int size
+    ) {
+        return storeService.searchMovements(storeId, medicineId, movementType, q, page, size);
+    }
+
     @GetMapping("/reports/expiry")
     @PreAuthorize("hasAnyAuthority('PHARMACY_STOCK', 'PHARMACY_REPORTS', 'PHARMACY_MASTER')")
     public List<PharmacyBatchResponse> getExpiryReport(
@@ -263,5 +356,14 @@ public class PharmacyStoreController {
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate
     ) {
         return storeService.getAbcAnalysis(storeId, fromDate, toDate);
+    }
+
+    @GetMapping("/reports/purchase-register")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_STOCK', 'PHARMACY_REPORTS', 'PHARMACY_MASTER')")
+    public List<PharmacyGrnResponse> getPurchaseRegister(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate
+    ) {
+        return storeService.getPurchaseRegister(fromDate, toDate);
     }
 }

@@ -124,3 +124,12 @@
 @media(max-width:650px){
   .op-dash-kpis,.op-dash-kpis.two-col,.op-flag-pills{grid-template-columns:1fr}
 }
+.store-fit-table{width:100%;table-layout:auto}
+.store-fit-table th,.store-fit-table td{padding:8px 7px;white-space:normal;overflow-wrap:break-word;vertical-align:middle}
+.store-fit-table th{line-height:1.25;font-size:10.5px}
+.store-fit-table td small{margin-top:2px}
+.store-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px;margin-bottom:12px}
+.store-upload-span{grid-column:span 2}
+@media(max-width:720px){
+  .store-upload-span{grid-column:1/-1}
+}

@@ -441,7 +441,7 @@ export default function PharmacyMasterScreen() {
                     <th>Sch</th>
                     <th>GST%</th>
                     <th>Sale Rate / MRP</th>
-                    <th>Usable Stock</th>
+                    <th>Main Pharmacy Stock</th>
                     <th>Status</th>
                     {canEdit && <th>Actions</th>}
                   </tr>

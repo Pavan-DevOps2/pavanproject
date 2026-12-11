@@ -687,6 +687,11 @@ export const postOtBilling = (id, data = {}) => api.post(`/ot/cases/${id}/post-b
 // Central Store & Ward-Wise Inventory
 export const getCentralStoreDashboard = () => api.get('/central-store/dashboard');
 
+export const getStoreSuppliers = (params = {}) => api.get('/central-store/suppliers', { params });
+export const createStoreSupplier = data => api.post('/central-store/suppliers', data);
+export const updateStoreSupplier = (id, data) => api.put(`/central-store/suppliers/${id}`, data);
+export const toggleStoreSupplierStatus = id => api.post(`/central-store/suppliers/${id}/toggle-status`);
+
 export const getStoreLocations = (params = {}) => api.get('/central-store/locations', { params });
 export const createStoreLocation = data => api.post('/central-store/locations', data);
 export const updateStoreLocation = (id, data) => api.put(`/central-store/locations/${id}`, data);
@@ -712,6 +717,7 @@ export const updateStorePoStatus = (id, action) =>
 
 export const getStoreGrns = (params = {}) => api.get('/central-store/grns', { params });
 export const getStoreGrn = id => api.get(`/central-store/grns/${id}`);
+export const getStoreGrnInvoiceFile = id => api.get(`/central-store/grns/${id}/invoice`);
 export const receiveStoreGrn = data => api.post('/central-store/grns', data);
 
 export const getTotalHospitalStock = (params = {}) => api.get('/central-store/stock/total', { params });
@@ -749,6 +755,20 @@ export const getStorePurchaseRegister = (params = {}) =>
 // Pharmacy Store & Sub-Stores (Maintained separately under Pharmacy Module)
 export const getPharmacyStoreDashboard = () => api.get('/pharmacy/store/dashboard');
 export const getPharmacyStoreMedicineOptions = (params = {}) => api.get('/pharmacy/store/medicines/options', { params });
+export const createQuickPharmacyMedicine = data => api.post('/pharmacy/store/medicines/quick', data);
+
+export const getPharmacyStorePurchaseOrders = (params = {}) => api.get('/pharmacy/store/purchase-orders', { params });
+export const getPharmacyStorePurchaseOrder = id => api.get(`/pharmacy/store/purchase-orders/${id}`);
+export const createPharmacyStorePurchaseOrder = data => api.post('/pharmacy/store/purchase-orders', data);
+export const updatePharmacyStorePoStatus = (id, action) =>
+  api.post(`/pharmacy/store/purchase-orders/${id}/status`, null, { params: { action } });
+
+export const getPharmacyStoreGrns = (params = {}) => api.get('/pharmacy/store/grns', { params });
+export const getPharmacyStoreGrn = id => api.get(`/pharmacy/store/grns/${id}`);
+export const getPharmacyStoreGrnInvoiceFile = id => api.get(`/pharmacy/store/grns/${id}/invoice`);
+export const receivePharmacyStoreGrn = data => api.post('/pharmacy/store/grns', data);
+
+export const getPharmacyStoreMovements = (params = {}) => api.get('/pharmacy/store/stock/movements', { params });
 export const getPharmacyStoreLocations = (params = {}) => api.get('/pharmacy/store/locations', { params });
 export const createPharmacyStoreLocation = data => api.post('/pharmacy/store/locations', data);
 export const updatePharmacyStoreLocation = (id, data) => api.put(`/pharmacy/store/locations/${id}`, data);
@@ -783,6 +803,8 @@ export const getPharmacyStoreExpiryReport = (params = {}) => api.get('/pharmacy/
 export const getPharmacyStoreConsumptionReport = (params = {}) =>
   api.get('/pharmacy/store/reports/consumption-summary', { params });
 export const getPharmacyStoreAbcReport = (params = {}) => api.get('/pharmacy/store/reports/abc', { params });
+export const getPharmacyStorePurchaseRegister = (params = {}) =>
+  api.get('/pharmacy/store/reports/purchase-register', { params });
 
 
 

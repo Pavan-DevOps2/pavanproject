@@ -38,6 +38,10 @@ public class CentralStoreService {
     private static final Set<String> ADJUSTMENT_TYPES = Set.of(
         "ADJUSTMENT_IN", "ADJUSTMENT_OUT", "DAMAGE", "EXPIRED_WRITEOFF"
     );
+    private static final long MAX_INVOICE_BYTES = 2L * 1024L * 1024L; // 2 MB max upload
+    private static final Set<String> ALLOWED_INVOICE_TYPES = Set.of(
+        "application/pdf", "image/jpeg", "image/jpg", "image/png"
+    );
 
     private final StoreLocationRepository locationRepository;
     private final StoreItemRepository itemRepository;
@@ -49,7 +53,7 @@ public class CentralStoreService {
     private final StoreIndentRepository indentRepository;
     private final StoreIssueRepository issueRepository;
     private final StoreWardConsumptionRepository consumptionRepository;
-    private final PharmacySupplierRepository supplierRepository;
+    private final StoreSupplierRepository supplierRepository;
     private final MedicineMasterRepository medicineRepository;
     private final IpWardRepository wardRepository;
     private final IpAdmissionRepository admissionRepository;
@@ -69,7 +73,7 @@ public class CentralStoreService {
         StoreIndentRepository indentRepository,
         StoreIssueRepository issueRepository,
         StoreWardConsumptionRepository consumptionRepository,
-        PharmacySupplierRepository supplierRepository,
+        StoreSupplierRepository supplierRepository,
         MedicineMasterRepository medicineRepository,
         IpWardRepository wardRepository,
         IpAdmissionRepository admissionRepository,
@@ -90,6 +94,46 @@ public class CentralStoreService {
         this.wardRepository = wardRepository;
         this.admissionRepository = admissionRepository;
         this.billingServiceProvider = billingServiceProvider;
+    }
+
+    // ---- Store Suppliers ----
+
+    @Transactional(readOnly = true)
+    public List<StoreSupplierResponse> listSuppliers(String q, boolean activeOnly) {
+        return supplierRepository.search(trimToNull(q), activeOnly).stream()
+            .map(this::toSupplierResponse)
+            .toList();
+    }
+
+    @Transactional
+    public StoreSupplierResponse createSupplier(StoreSupplierRequest req) {
+        String code = req.supplierCode().trim().toUpperCase(Locale.ROOT);
+        if (supplierRepository.existsBySupplierCodeIgnoreCase(code)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Store supplier code already exists: " + code);
+        }
+        StoreSupplier s = new StoreSupplier();
+        applySupplierFields(s, code, req);
+        return toSupplierResponse(supplierRepository.save(s));
+    }
+
+    @Transactional
+    public StoreSupplierResponse updateSupplier(Long id, StoreSupplierRequest req) {
+        StoreSupplier s = supplierRepository.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Store supplier not found"));
+        String code = req.supplierCode().trim().toUpperCase(Locale.ROOT);
+        if (!s.getSupplierCode().equalsIgnoreCase(code) && supplierRepository.existsBySupplierCodeIgnoreCase(code)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Store supplier code already exists: " + code);
+        }
+        applySupplierFields(s, code, req);
+        return toSupplierResponse(supplierRepository.save(s));
+    }
+
+    @Transactional
+    public StoreSupplierResponse toggleSupplierStatus(Long id) {
+        StoreSupplier s = supplierRepository.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Store supplier not found"));
+        s.setActive(!s.isActive());
+        return toSupplierResponse(supplierRepository.save(s));
     }
 
     // ---- Store Locations & Sync ----
@@ -311,7 +355,7 @@ public class CentralStoreService {
 
     @Transactional
     public PurchaseOrderResponse createPurchaseOrder(PurchaseOrderRequest req) {
-        PharmacySupplier supplier = supplierRepository.findById(req.supplierId())
+        StoreSupplier supplier = supplierRepository.findById(req.supplierId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Supplier not found"));
         StoreLocation store = resolveReceivingStore(req.storeLocationId());
 
@@ -423,7 +467,7 @@ public class CentralStoreService {
             );
         }
 
-        PharmacySupplier supplier = req.supplierId() != null
+        StoreSupplier supplier = req.supplierId() != null
             ? supplierRepository.findById(req.supplierId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Supplier not found"))
             : (po != null ? po.getSupplier() : null);
@@ -439,6 +483,9 @@ public class CentralStoreService {
         grn.setInvoiceDate(req.invoiceDate());
         grn.setReceivedDate(receivedDate);
         grn.setRemarks(trimToNull(req.remarks()));
+        if (trimToNull(req.invoiceFileData()) != null) {
+            validateAndAttachInvoiceFile(grn, req.invoiceFileName(), req.invoiceFileType(), req.invoiceFileSize(), req.invoiceFileData());
+        }
 
         Map<Long, StorePurchaseOrderItem> poItemsById = new HashMap<>();
         if (po != null) {
@@ -1576,6 +1623,53 @@ public class CentralStoreService {
         return candidate;
     }
 
+    @Transactional(readOnly = true)
+    public StoreGrnInvoiceFileResponse getGrnInvoiceFile(Long grnId) {
+        StoreGrn grn = grnRepository.findById(grnId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "GRN not found"));
+        if (trimToNull(grn.getInvoiceFileData()) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No invoice file uploaded for GRN " + grn.getGrnNo());
+        }
+        return new StoreGrnInvoiceFileResponse(
+            grn.getId(),
+            grn.getGrnNo(),
+            grn.getInvoiceNo(),
+            grn.getInvoiceFileName(),
+            grn.getInvoiceFileType(),
+            grn.getInvoiceFileSize(),
+            grn.getInvoiceFileData()
+        );
+    }
+
+    private void validateAndAttachInvoiceFile(
+        StoreGrn grn,
+        String fileName,
+        String fileType,
+        Long declaredSize,
+        String fileData
+    ) {
+        String cleanData = fileData.trim();
+        String base64Payload = cleanData.contains(",") ? cleanData.substring(cleanData.indexOf(',') + 1) : cleanData;
+        long estimatedBytes = (long) Math.ceil(base64Payload.length() * 3.0 / 4.0);
+        if ((declaredSize != null && declaredSize > MAX_INVOICE_BYTES) || estimatedBytes > MAX_INVOICE_BYTES + 64) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Uploaded invoice exceeds maximum limit of 2 MB"
+            );
+        }
+        String normalizedType = trimToNull(fileType);
+        if (normalizedType != null && !ALLOWED_INVOICE_TYPES.contains(normalizedType.toLowerCase(Locale.ROOT))) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Only PDF, JPG, or PNG invoice files are allowed"
+            );
+        }
+        grn.setInvoiceFileName(trimOrDefault(fileName, "vendor-invoice.pdf"));
+        grn.setInvoiceFileType(normalizedType != null ? normalizedType.toLowerCase(Locale.ROOT) : "application/pdf");
+        grn.setInvoiceFileSize(declaredSize != null ? declaredSize : estimatedBytes);
+        grn.setInvoiceFileData(cleanData);
+    }
+
     private StoreLocation resolveCentralStore() {
         return locationRepository.findFirstByStoreTypeAndActiveTrueOrderByIdAsc("CENTRAL")
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Central Store location not configured"));
@@ -1689,6 +1783,32 @@ public class CentralStoreService {
         return new LabPageResponse<>(slice, safePage, safeSize, all.size(), totalPages);
     }
 
+    private void applySupplierFields(StoreSupplier s, String code, StoreSupplierRequest req) {
+        s.setSupplierCode(code);
+        s.setName(req.name().trim());
+        s.setContactPerson(trimToNull(req.contactPerson()));
+        s.setPhone(trimToNull(req.phone()));
+        s.setEmail(trimToNull(req.email()));
+        s.setGstin(trimToNull(req.gstin()));
+        s.setAddress(trimToNull(req.address()));
+        s.setPaymentTerms(trimToNull(req.paymentTerms()));
+    }
+
+    private StoreSupplierResponse toSupplierResponse(StoreSupplier s) {
+        return new StoreSupplierResponse(
+            s.getId(),
+            s.getSupplierCode(),
+            s.getName(),
+            s.getContactPerson(),
+            s.getPhone(),
+            s.getEmail(),
+            s.getGstin(),
+            s.getAddress(),
+            s.getPaymentTerms(),
+            s.isActive()
+        );
+    }
+
     private StoreLocationResponse toLocationResponse(StoreLocation l) {
         return new StoreLocationResponse(
             l.getId(),
@@ -1751,7 +1871,10 @@ public class CentralStoreService {
             g.getSupplier() != null ? g.getSupplier().getName() : null,
             g.getStoreLocation().getId(), g.getStoreLocation().getStoreName(),
             g.getInvoiceNo(), g.getInvoiceDate(), g.getReceivedDate(),
-            g.getTotalAmount(), g.getGstAmount(), g.getRemarks(), g.getCreatedBy(), itemDtos
+            g.getTotalAmount(), g.getGstAmount(), g.getRemarks(), g.getCreatedBy(),
+            g.getInvoiceFileName(), g.getInvoiceFileType(), g.getInvoiceFileSize(),
+            g.getInvoiceFileData() != null && !g.getInvoiceFileData().isBlank(),
+            itemDtos
         );
     }
 

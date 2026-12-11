@@ -1,15 +1,17 @@
 package com.hospital.management.service;
 
 import com.hospital.management.dto.CentralStoreDtos.*;
-import com.hospital.management.entity.PharmacySupplier;
 import com.hospital.management.entity.StoreLocation;
-import com.hospital.management.repository.PharmacySupplierRepository;
+import com.hospital.management.entity.StoreSupplier;
 import com.hospital.management.repository.StoreItemRepository;
 import com.hospital.management.repository.StoreLocationRepository;
 import com.hospital.management.repository.StoreStockBatchRepository;
+import com.hospital.management.repository.StoreSupplierRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.core.annotation.Order;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,14 +26,17 @@ public class CentralStoreSeedService implements ApplicationListener<ApplicationR
     private final StoreLocationRepository locationRepository;
     private final StoreItemRepository itemRepository;
     private final StoreStockBatchRepository batchRepository;
-    private final PharmacySupplierRepository supplierRepository;
+    private final StoreSupplierRepository supplierRepository;
     private final CentralStoreService storeService;
+
+    @Autowired(required = false)
+    private JdbcTemplate jdbcTemplate;
 
     public CentralStoreSeedService(
         StoreLocationRepository locationRepository,
         StoreItemRepository itemRepository,
         StoreStockBatchRepository batchRepository,
-        PharmacySupplierRepository supplierRepository,
+        StoreSupplierRepository supplierRepository,
         CentralStoreService storeService
     ) {
         this.locationRepository = locationRepository;
@@ -66,6 +71,8 @@ public class CentralStoreSeedService implements ApplicationListener<ApplicationR
             });
 
         storeService.syncWardLocations();
+        dropLegacyPharmacySupplierColumnsIfPresent();
+        seedDefaultStoreSuppliers();
 
         if (itemRepository.searchList("", null, false).stream().anyMatch(i -> !"MEDICINE".equalsIgnoreCase(i.getItemGroup()))) {
             return;
@@ -131,7 +138,7 @@ public class CentralStoreSeedService implements ApplicationListener<ApplicationR
         }
 
         StoreLocation central = locationRepository.findByStoreCodeIgnoreCase("STR-CENTRAL").orElse(null);
-        PharmacySupplier supplier = supplierRepository.findAll().stream().findFirst().orElse(null);
+        StoreSupplier supplier = supplierRepository.findAll().stream().findFirst().orElse(null);
         if (central == null) {
             return;
         }
@@ -224,5 +231,50 @@ public class CentralStoreSeedService implements ApplicationListener<ApplicationR
         loc.setAllowIndent(allowIndent);
         loc.setActive(true);
         locationRepository.save(loc);
+    }
+
+    private void seedDefaultStoreSuppliers() {
+        if (supplierRepository.count() > 0) {
+            return;
+        }
+        storeService.createSupplier(new StoreSupplierRequest(
+            "CSUP-MEDTECH", "MedTech Surgical & Consumables", "Suresh Reddy", "9848033445",
+            "sales@medtechsurgicals.in", "36AABCM9988K1Z2", "Autonagar, Hyderabad", "30 Days Credit"
+        ));
+        storeService.createSupplier(new StoreSupplierRequest(
+            "CSUP-CAREPRINT", "CarePrint Stationery & Hospital Linen", "Meena Sharma", "9848044556",
+            "orders@careprint.in", "36AABCC7766M1Z8", "Sanathnagar, Hyderabad", "Net 15 Days"
+        ));
+    }
+
+    private void dropLegacyPharmacySupplierColumnsIfPresent() {
+        if (jdbcTemplate == null) {
+            return;
+        }
+        String[][] legacyFks = {
+            {"store_purchase_orders", "fk_store_po_supplier"},
+            {"store_grns", "fk_store_grn_supplier"},
+            {"store_stock_batches", "fk_store_batch_supplier"}
+        };
+        for (String[] pair : legacyFks) {
+            try {
+                Integer cnt = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = ?",
+                    Integer.class, pair[0], pair[1]
+                );
+                if (cnt != null && cnt > 0) {
+                    jdbcTemplate.execute("ALTER TABLE " + pair[0] + " DROP FOREIGN KEY " + pair[1]);
+                }
+            } catch (Exception ignored) {}
+            try {
+                Integer colCnt = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'supplier_id'",
+                    Integer.class, pair[0]
+                );
+                if (colCnt != null && colCnt > 0) {
+                    jdbcTemplate.execute("ALTER TABLE " + pair[0] + " MODIFY COLUMN supplier_id BIGINT NULL");
+                }
+            } catch (Exception ignored) {}
+        }
     }
 }

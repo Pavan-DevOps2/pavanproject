@@ -18,6 +18,7 @@ import {
   getPharmacyDashboard,
   getPharmacyMedicines,
   getPharmacySales,
+  getPharmacyStoreDashboard,
   getPharmacySuppliers
 } from './api';
 import PaginationBar, { usePagination } from './PaginationBar';
@@ -26,6 +27,7 @@ import { extractErrorMessage, formatMoney, getTodayIso, scrollElementIntoView } 
 
 export default function PharmacyDashboardScreen({ onNavigateTab }) {
   const [data, setData] = useState(null);
+  const [storeDash, setStoreDash] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -91,8 +93,12 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
     setBusy(true);
     setError('');
     try {
-      const res = await getPharmacyDashboard();
+      const [res, storeRes] = await Promise.all([
+        getPharmacyDashboard(),
+        getPharmacyStoreDashboard().catch(() => ({ data: null }))
+      ]);
       setData(res.data);
+      setStoreDash(storeRes?.data || null);
       if (activeKpi) {
         await loadDetailForKpi(activeKpi);
       }
@@ -166,8 +172,8 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
     lowStock: {
       title: `Low Stock Medicines (${data?.lowStockCount ?? 0})`,
       subtitle: 'Active catalogue items at or below reorder alert level.',
-      targetTab: 'stock',
-      targetLabel: 'Restock via GRN'
+      targetTab: 'procurement',
+      targetLabel: 'Restock via Purchase & GRN'
     },
     expiring: {
       title: `Expiring (90d) / Expired Batches`,
@@ -311,9 +317,9 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                   <button
                     type="button"
                     className="btn outline btn-sm"
-                    onClick={() => onNavigateTab('stock')}
+                    onClick={() => onNavigateTab('procurement')}
                   >
-                    <Package size={14} /> Receive GRN
+                    <Package size={14} /> Purchase &amp; GRN
                   </button>
                   <button
                     type="button"
@@ -766,7 +772,7 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
                     <button
                       type="button"
                       className="btn outline btn-sm"
-                      onClick={() => onNavigateTab('stock')}
+                      onClick={() => onNavigateTab('procurement')}
                     >
                       Restock via GRN
                     </button>
@@ -805,6 +811,63 @@ export default function PharmacyDashboardScreen({ onNavigateTab }) {
             </div>
           )}
         </>
+      )}
+
+      {storeDash && (
+        <div className="card search-card">
+          <div className="section-title" style={{ marginTop: 0 }}>
+            <div className="section-icon"><Package size={18} /></div>
+            <div className="section-heading-row">
+              <div>
+                <h2>Pharmacy Store &amp; Sub-Store Valuation Summary</h2>
+                <p>
+                  Total: <b>₹{formatMoney(storeDash.totalHospitalPharmacyValue)}</b> ({storeDash.totalUnitsOnHand} units across {storeDash.totalActiveStores} locations) ·
+                  Main: <b>₹{formatMoney(storeDash.mainPharmacyStockValue)}</b> ·
+                  Sub-Stores: <b>₹{formatMoney(storeDash.subStoresStockValue)}</b> ·
+                  Pending Indents: <b>{storeDash.pendingIndentsCount}</b> ·
+                  In-Transit: <b>{storeDash.inTransitIssuesCount}</b> ·
+                  Below Par: <b>{storeDash.belowParCount}</b>
+                </p>
+              </div>
+              {onNavigateTab && (
+                <div className="actions">
+                  <button type="button" className="btn light btn-sm" onClick={() => onNavigateTab('indents')}>
+                    Dept Indents ({storeDash.pendingIndentsCount})
+                  </button>
+                  <button type="button" className="btn outline btn-sm" onClick={() => onNavigateTab('stock')}>
+                    Total &amp; Sub-Store Stock
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Pharmacy Location</th>
+                  <th>Type</th>
+                  <th style={{ textAlign: 'right' }}>Distinct Medicines</th>
+                  <th style={{ textAlign: 'right' }}>Total Units</th>
+                  <th style={{ textAlign: 'right' }}>Stock Value (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(storeDash.storeValueBreakdown || []).map(r => (
+                  <tr key={r.storeLocationId}>
+                    <td><b>{r.storeCode}</b></td>
+                    <td>{r.storeName}</td>
+                    <td><span className="badge">{r.storeType}</span></td>
+                    <td style={{ textAlign: 'right' }}>{r.itemCount}</td>
+                    <td style={{ textAlign: 'right' }}>{r.totalQty}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 700 }}>₹ {formatMoney(r.stockValue)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
     </div>
   );

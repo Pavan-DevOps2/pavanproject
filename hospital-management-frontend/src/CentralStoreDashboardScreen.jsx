@@ -43,9 +43,9 @@ export default function CentralStoreDashboardScreen({ onNavigateTab }) {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12, flexWrap: 'wrap' }}>
         <div>
-          <h3 style={{ margin: 0 }}>Central Store &amp; Ward Stock Overview</h3>
+          <h3 style={{ margin: 0 }}>Central Store — General &amp; Dept Stock Overview</h3>
           <small style={{ color: '#64748b' }}>
-            Real-time consolidated hospital inventory across Central Store, Pharmacy, Wards, OT, Lab &amp; CSSD
+            Real-time general inventory across Central Store, Wards, OT, Lab, Radiology, MRD &amp; CSSD
           </small>
         </div>
         <button type="button" className="btn light btn-sm" onClick={load} disabled={loading}>
@@ -128,7 +128,7 @@ export default function CentralStoreDashboardScreen({ onNavigateTab }) {
               )}
             </div>
             <div className="table-wrap">
-              <table>
+              <table className="store-fit-table">
                 <thead>
                   <tr>
                     <th>Store Code</th>

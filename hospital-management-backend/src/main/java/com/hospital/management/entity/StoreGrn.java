@@ -31,8 +31,8 @@ public class StoreGrn extends LabAuditEntity {
     private StorePurchaseOrder purchaseOrder;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "supplier_id", foreignKey = @ForeignKey(name = "fk_store_grn_supplier"))
-    private PharmacySupplier supplier;
+    @JoinColumn(name = "store_supplier_id", foreignKey = @ForeignKey(name = "fk_store_grn_store_supplier"))
+    private StoreSupplier supplier;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "store_location_id", nullable = false, foreignKey = @ForeignKey(name = "fk_store_grn_loc"))
@@ -55,6 +55,18 @@ public class StoreGrn extends LabAuditEntity {
     @Column(length = 400)
     private String remarks;
 
+    @Column(length = 180)
+    private String invoiceFileName;
+
+    @Column(length = 80)
+    private String invoiceFileType;
+
+    private Long invoiceFileSize;
+
+    @Lob
+    @Column(columnDefinition = "TEXT")
+    private String invoiceFileData;
+
     @OneToMany(mappedBy = "grn", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<StoreGrnItem> items = new ArrayList<>();
 
@@ -67,8 +79,8 @@ public class StoreGrn extends LabAuditEntity {
     public StorePurchaseOrder getPurchaseOrder() { return purchaseOrder; }
     public void setPurchaseOrder(StorePurchaseOrder purchaseOrder) { this.purchaseOrder = purchaseOrder; }
 
-    public PharmacySupplier getSupplier() { return supplier; }
-    public void setSupplier(PharmacySupplier supplier) { this.supplier = supplier; }
+    public StoreSupplier getSupplier() { return supplier; }
+    public void setSupplier(StoreSupplier supplier) { this.supplier = supplier; }
 
     public StoreLocation getStoreLocation() { return storeLocation; }
     public void setStoreLocation(StoreLocation storeLocation) { this.storeLocation = storeLocation; }
@@ -90,6 +102,18 @@ public class StoreGrn extends LabAuditEntity {
 
     public String getRemarks() { return remarks; }
     public void setRemarks(String remarks) { this.remarks = remarks; }
+
+    public String getInvoiceFileName() { return invoiceFileName; }
+    public void setInvoiceFileName(String invoiceFileName) { this.invoiceFileName = invoiceFileName; }
+
+    public String getInvoiceFileType() { return invoiceFileType; }
+    public void setInvoiceFileType(String invoiceFileType) { this.invoiceFileType = invoiceFileType; }
+
+    public Long getInvoiceFileSize() { return invoiceFileSize; }
+    public void setInvoiceFileSize(Long invoiceFileSize) { this.invoiceFileSize = invoiceFileSize; }
+
+    public String getInvoiceFileData() { return invoiceFileData; }
+    public void setInvoiceFileData(String invoiceFileData) { this.invoiceFileData = invoiceFileData; }
 
     public List<StoreGrnItem> getItems() { return items; }
     public void setItems(List<StoreGrnItem> items) { this.items = items; }

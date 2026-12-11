@@ -40,7 +40,7 @@ class CentralStoreServiceTest {
     @Mock private StoreIndentRepository indentRepository;
     @Mock private StoreIssueRepository issueRepository;
     @Mock private StoreWardConsumptionRepository consumptionRepository;
-    @Mock private PharmacySupplierRepository supplierRepository;
+    @Mock private StoreSupplierRepository supplierRepository;
     @Mock private MedicineMasterRepository medicineRepository;
     @Mock private IpWardRepository wardRepository;
     @Mock private IpAdmissionRepository admissionRepository;
@@ -337,5 +337,24 @@ class CentralStoreServiceTest {
         assertEquals(300L, r.totalOnHandQty());
         assertEquals(15L, r.inTransitQty());
         assertEquals("OK", r.stockStatus());
+    }
+
+    @Test
+    void createsAndListsDedicatedCentralStoreSuppliers() {
+        when(supplierRepository.existsBySupplierCodeIgnoreCase("CSUP-01")).thenReturn(false);
+        when(supplierRepository.save(any(StoreSupplier.class))).thenAnswer(inv -> {
+            StoreSupplier s = inv.getArgument(0);
+            s.setId(88L);
+            return s;
+        });
+
+        StoreSupplierResponse created = service.createSupplier(new StoreSupplierRequest(
+            "csup-01", "MedTech General Supplies", "Ravi", "9876543210",
+            "sales@medtech.in", "36AABCM0001Z1Z", "Hyderabad", "30 Days"
+        ));
+
+        assertEquals(88L, created.id());
+        assertEquals("CSUP-01", created.supplierCode());
+        assertTrue(created.active());
     }
 }

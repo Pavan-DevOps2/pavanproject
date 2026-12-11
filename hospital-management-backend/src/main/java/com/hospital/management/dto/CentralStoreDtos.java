@@ -14,6 +14,32 @@ import java.util.Map;
 
 public class CentralStoreDtos {
 
+    // ---- Store Suppliers ----
+
+    public record StoreSupplierRequest(
+        @NotBlank(message = "Supplier code is required") String supplierCode,
+        @NotBlank(message = "Supplier name is required") String name,
+        String contactPerson,
+        String phone,
+        String email,
+        String gstin,
+        String address,
+        String paymentTerms
+    ) {}
+
+    public record StoreSupplierResponse(
+        Long id,
+        String supplierCode,
+        String name,
+        String contactPerson,
+        String phone,
+        String email,
+        String gstin,
+        String address,
+        String paymentTerms,
+        boolean active
+    ) {}
+
     // ---- Store Locations ----
 
     public record StoreLocationRequest(
@@ -184,8 +210,25 @@ public class CentralStoreDtos {
         LocalDate invoiceDate,
         LocalDate receivedDate,
         String remarks,
-        @NotEmpty(message = "At least one GRN item is required") List<@Valid StoreGrnItemRequest> items
-    ) {}
+        @NotEmpty(message = "At least one GRN item is required") List<@Valid StoreGrnItemRequest> items,
+        String invoiceFileName,
+        String invoiceFileType,
+        Long invoiceFileSize,
+        String invoiceFileData
+    ) {
+        public StoreGrnRequest(
+            Long purchaseOrderId,
+            Long supplierId,
+            Long storeLocationId,
+            String invoiceNo,
+            LocalDate invoiceDate,
+            LocalDate receivedDate,
+            String remarks,
+            List<StoreGrnItemRequest> items
+        ) {
+            this(purchaseOrderId, supplierId, storeLocationId, invoiceNo, invoiceDate, receivedDate, remarks, items, null, null, null, null);
+        }
+    }
 
     public record StoreGrnItemResponse(
         Long id,
@@ -221,7 +264,21 @@ public class CentralStoreDtos {
         BigDecimal gstAmount,
         String remarks,
         String createdBy,
+        String invoiceFileName,
+        String invoiceFileType,
+        Long invoiceFileSize,
+        boolean hasInvoiceFile,
         List<StoreGrnItemResponse> items
+    ) {}
+
+    public record StoreGrnInvoiceFileResponse(
+        Long grnId,
+        String grnNo,
+        String invoiceNo,
+        String invoiceFileName,
+        String invoiceFileType,
+        Long invoiceFileSize,
+        String invoiceFileData
     ) {}
 
     // ---- Stock Views & Batches ----

@@ -1,14 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Activity,
   ArrowRightLeft,
-  BarChart3,
   Building2,
   CheckCircle2,
-  Download,
   Grid3X3,
+  History,
   Layers,
-  LayoutDashboard,
   Package,
   RefreshCw,
   Send,
@@ -19,11 +16,7 @@ import {
   adjustPharmacyStoreBatchStock,
   createPharmacyStoreLocation,
   decidePharmacyStoreIndent,
-  getPharmacyStoreAbcReport,
   getPharmacyStoreBatches,
-  getPharmacyStoreConsumptionReport,
-  getPharmacyStoreDashboard,
-  getPharmacyStoreExpiryReport,
   getPharmacyStoreIndent,
   getPharmacyStoreIndents,
   getPharmacyStoreIssue,
@@ -31,6 +24,7 @@ import {
   getPharmacyStoreLocations,
   getPharmacyStoreMatrix,
   getPharmacyStoreMedicineOptions,
+  getPharmacyStoreMovements,
   getPharmacyStoreParLevels,
   getPharmacyStoreTotalStock,
   getPharmacyStoreWiseStock,
@@ -41,33 +35,32 @@ import {
   upsertPharmacyStoreParLevel
 } from './api';
 import { useAuth } from './AuthContext';
-import DateInput from './DateInput';
 import PaginationBar from './PaginationBar';
 import SuggestionSelectInput from './SuggestionSelectInput';
-import { exportTablePdf } from './pdfReportUtils';
-import { extractErrorMessage, formatDateTime, formatIsoToDdMmYyyy, formatMoney, getTodayIso, scrollElementIntoView } from './opUtils';
+import { extractErrorMessage, formatDateTime, formatIsoToDdMmYyyy, formatMoney, scrollElementIntoView } from './opUtils';
 
-export default function PharmacyStoreScreen() {
+export default function PharmacyStoreScreen({ section = 'stock' }) {
   const { hasAnyPermission, hasPermission } = useAuth();
   const canManage = hasAnyPermission('PHARMACY_STOCK', 'PHARMACY_MASTER');
   const canMaster = hasPermission('PHARMACY_MASTER') || hasPermission('PHARMACY_STOCK');
 
-  const [tab, setTab] = useState('overview'); // overview | stock | indents | par | reports
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const [dashboard, setDashboard] = useState(null);
   const [locations, setLocations] = useState([]);
   const [medOptions, setMedOptions] = useState([]);
 
   // Stock View
-  const [stockMode, setStockMode] = useState('total'); // total | main | substore | matrix | batches
+  const [stockMode, setStockMode] = useState('total'); // total | main | substore | matrix | batches | movements
   const [storeFilter, setStoreFilter] = useState('');
   const [stockQuery, setStockQuery] = useState('');
+  const [inStockOnly, setInStockOnly] = useState(true);
+  const [movType, setMovType] = useState('');
   const [totalPage, setTotalPage] = useState({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
   const [storeWisePage, setStoreWisePage] = useState({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
   const [matrixData, setMatrixData] = useState({ stores: [], page: { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 } });
   const [batchesPage, setBatchesPage] = useState({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
+  const [movPage, setMovPage] = useState({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
   const [adjustingBatch, setAdjustingBatch] = useState(null);
   const [adjustForm, setAdjustForm] = useState({ movementType: 'DAMAGE', qty: 1, remarks: '' });
 
@@ -95,13 +88,6 @@ export default function PharmacyStoreScreen() {
   const [parForm, setParForm] = useState({ storeLocationId: '', medicineId: '', medLabel: '', minQty: 5, reorderQty: 10, maxQty: 30 });
   const [locForm, setLocForm] = useState({ storeCode: '', storeName: '', storeType: 'WARD', departmentName: '' });
 
-  // Reports
-  const [reportType, setReportType] = useState('expiry');
-  const [expiryDays, setExpiryDays] = useState(90);
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState(getTodayIso());
-  const [reportRows, setReportRows] = useState([]);
-
   const topRef = useRef(null);
   const noticeRef = useRef(null);
   const transferTableRef = useRef(null);
@@ -111,11 +97,6 @@ export default function PharmacyStoreScreen() {
       scrollElementIntoView(noticeRef.current, 'center');
     }
   }, [notice]);
-
-  const selectTab = nextTab => {
-    setTab(nextTab);
-    scrollElementIntoView(topRef.current, 'start');
-  };
 
   const loadLookups = async () => {
     try {
@@ -132,15 +113,6 @@ export default function PharmacyStoreScreen() {
       if (sub && !transferToId) setTransferToId(String(sub.id));
       if (sub && !parForm.storeLocationId) setParForm(f => ({ ...f, storeLocationId: String(sub.id) }));
     } catch {}
-  };
-
-  const loadOverview = async () => {
-    try {
-      const { data } = await getPharmacyStoreDashboard();
-      setDashboard(data);
-    } catch (err) {
-      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load Pharmacy Store dashboard.') });
-    }
   };
 
   const loadStockView = async (page = 0, size = 20) => {
@@ -160,8 +132,23 @@ export default function PharmacyStoreScreen() {
         const { data } = await getPharmacyStoreMatrix({ q: stockQuery, page, size });
         setMatrixData(data);
       } else if (stockMode === 'batches') {
-        const { data } = await getPharmacyStoreBatches({ storeId: storeFilter || undefined, q: stockQuery, inStockOnly: true, page, size });
+        const { data } = await getPharmacyStoreBatches({
+          storeId: storeFilter || undefined,
+          q: stockQuery,
+          inStockOnly,
+          page,
+          size
+        });
         setBatchesPage(data);
+      } else if (stockMode === 'movements') {
+        const { data } = await getPharmacyStoreMovements({
+          storeId: storeFilter || undefined,
+          movementType: movType || undefined,
+          q: stockQuery,
+          page,
+          size
+        });
+        setMovPage(data);
       }
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load pharmacy store stock.') });
@@ -188,38 +175,15 @@ export default function PharmacyStoreScreen() {
     } catch {}
   };
 
-  const loadReport = async () => {
-    setBusy(true);
-    try {
-      if (reportType === 'expiry') {
-        const { data } = await getPharmacyStoreExpiryReport({ days: expiryDays, storeId: storeFilter || undefined });
-        setReportRows(data || []);
-      } else if (reportType === 'consumption') {
-        const { data } = await getPharmacyStoreConsumptionReport({ fromDate: fromDate || undefined, toDate: toDate || undefined });
-        setReportRows(data || []);
-      } else if (reportType === 'abc') {
-        const { data } = await getPharmacyStoreAbcReport({ fromDate: fromDate || undefined, toDate: toDate || undefined });
-        setReportRows(data || []);
-      }
-    } catch (err) {
-      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to generate pharmacy store report.') });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   useEffect(() => {
     loadLookups();
-    loadOverview();
   }, []);
 
   useEffect(() => {
-    if (tab === 'overview') loadOverview();
-    if (tab === 'stock') loadStockView(0, 20);
-    if (tab === 'indents') loadIndentsAndIssues();
-    if (tab === 'par') loadParLevels();
-    if (tab === 'reports') loadReport();
-  }, [tab, stockMode, storeFilter, indentStatus, parStoreFilter, belowParOnly, reportType]);
+    if (section === 'stock') loadStockView(0, 20);
+    if (section === 'indents') loadIndentsAndIssues();
+    if (section === 'par') loadParLevels();
+  }, [section, stockMode, storeFilter, inStockOnly, movType, indentStatus, parStoreFilter, belowParOnly, locations.length]);
 
   const openIssueModal = async indentId => {
     try {
@@ -259,7 +223,6 @@ export default function PharmacyStoreScreen() {
       setNotice({ type: 'success', text: `Dispatched ${data.issueNo} (IN_TRANSIT) to ${data.toStoreName}.` });
       setIssuingIndent(null);
       loadIndentsAndIssues();
-      loadOverview();
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to dispatch medicine batches.') });
     } finally {
@@ -294,7 +257,6 @@ export default function PharmacyStoreScreen() {
       setNotice({ type: 'success', text: `Receipt confirmed for ${data.issueNo} (${data.status}).` });
       setReceivingIssue(null);
       loadIndentsAndIssues();
-      loadOverview();
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to confirm receipt.') });
     } finally {
@@ -371,134 +333,52 @@ export default function PharmacyStoreScreen() {
     }
   };
 
-  const handlePrintReport = () => {
-    if (!reportRows.length) return;
-    if (reportType === 'expiry') {
-      exportTablePdf({
-        title: `Pharmacy Store Expiry Watchlist (${expiryDays} Days)`,
-        headers: ['Store', 'Medicine', 'Batch', 'Expiry Date', 'Avail Qty', 'Value (₹)'],
-        rows: reportRows.map(r => [r.storeName, `${r.medicineName} (${r.itemCode})`, r.batchNo, formatIsoToDdMmYyyy(r.expiryDate), String(r.availableQty), formatMoney(Number(r.availableQty) * Number(r.purchaseRate || 0))])
-      });
-    } else if (reportType === 'consumption') {
-      exportTablePdf({
-        title: 'Pharmacy Sub-Store Consumption Summary',
-        headers: ['Store', 'Type', 'Entries', 'Units', 'Patient Billable (₹)', 'Floor Stock (₹)', 'Total Cost (₹)'],
-        rows: reportRows.map(r => [r.storeName, r.storeType, String(r.entryCount), String(r.totalQty), formatMoney(r.billableCost), formatMoney(r.floorStockCost), formatMoney(r.totalCost)])
-      });
-    } else {
-      exportTablePdf({
-        title: 'Pharmacy Store ABC Consumption Analysis',
-        headers: ['Class', 'Medicine', 'Qty Used', 'Cost (₹)', 'Share %', 'Cum %'],
-        rows: reportRows.map(r => [r.abcClass, `${r.medicineName} (${r.itemCode})`, String(r.totalQty), formatMoney(r.totalCost), `${r.valueSharePct}%`, `${r.cumulativePct}%`])
-      });
-    }
-  };
-
   const mainLoc = locations.find(l => l.storeType === 'MAIN_PHARMACY');
 
   return (
     <div ref={topRef}>
       {notice && <div ref={noticeRef} className={`notice ${notice.type}`} style={{ marginBottom: 12 }}>{notice.text}</div>}
 
-      <div className="tabs" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
-        <button type="button" className={tab === 'overview' ? 'selected' : ''} onClick={() => selectTab('overview')}>
-          <LayoutDashboard size={15} /> Pharmacy Store Overview
-        </button>
-        <button type="button" className={tab === 'stock' ? 'selected' : ''} onClick={() => selectTab('stock')}>
-          <Package size={15} /> Total &amp; Sub-Store Stock
-        </button>
-        <button type="button" className={tab === 'indents' ? 'selected' : ''} onClick={() => selectTab('indents')}>
-          <ArrowRightLeft size={15} /> Dept Indents &amp; FEFO Issues
-        </button>
-        <button type="button" className={tab === 'par' ? 'selected' : ''} onClick={() => selectTab('par')}>
-          <Activity size={15} /> Par Levels &amp; Locations
-        </button>
-        <button type="button" className={tab === 'reports' ? 'selected' : ''} onClick={() => selectTab('reports')}>
-          <BarChart3 size={15} /> Pharmacy Store Reports
-        </button>
-      </div>
-
-      {tab === 'overview' && dashboard && (
-        <div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: 12, marginBottom: 16 }}>
-            <div className="card" style={{ padding: 14 }}>
-              <small style={{ color: '#64748b' }}>Total Pharmacy Valuation</small>
-              <div style={{ fontSize: 22, fontWeight: 700, color: '#0f172a' }}>₹ {formatMoney(dashboard.totalHospitalPharmacyValue)}</div>
-              <small style={{ color: '#0284c7' }}>{dashboard.totalUnitsOnHand} units across {dashboard.totalActiveStores} locations</small>
-            </div>
-            <div className="card" style={{ padding: 14 }}>
-              <small style={{ color: '#64748b' }}>Main Pharmacy vs Sub-Stores</small>
-              <div style={{ fontSize: 16, fontWeight: 700 }}>Main: ₹ {formatMoney(dashboard.mainPharmacyStockValue)}</div>
-              <small style={{ color: '#475569' }}>Wards/OT/Lab/Rad: ₹ {formatMoney(dashboard.subStoresStockValue)}</small>
-            </div>
-            <div className="card" style={{ padding: 14 }}>
-              <small style={{ color: '#64748b' }}>Pending Dept Indents</small>
-              <div style={{ fontSize: 22, fontWeight: 700, color: '#d97706' }}>{dashboard.pendingIndentsCount}</div>
-              <button type="button" className="btn light btn-sm" style={{ marginTop: 4 }} onClick={() => selectTab('indents')}>Review &amp; Issue (FEFO)</button>
-            </div>
-            <div className="card" style={{ padding: 14 }}>
-              <small style={{ color: '#64748b' }}>In-Transit Dispatches</small>
-              <div style={{ fontSize: 22, fontWeight: 700, color: '#7c3aed' }}>{dashboard.inTransitIssuesCount}</div>
-              <small style={{ color: '#64748b' }}>Awaiting dept receipt confirmation</small>
-            </div>
-            <div className="card" style={{ padding: 14 }}>
-              <small style={{ color: '#64748b' }}>Expiry &amp; Par Alerts</small>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#b91c1c' }}>
-                {dashboard.nearExpiryBatchCount} Near-Exp / {dashboard.expiredBatchCount} Exp
-              </div>
-              <small style={{ color: '#d97706' }}>{dashboard.belowParCount} sub-store items below par</small>
-            </div>
-          </div>
-
-          <div className="card" style={{ padding: 14 }}>
-            <h4 style={{ marginTop: 0 }}>Pharmacy Location-Wise Stock Value Breakdown</h4>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Pharmacy Location</th>
-                    <th>Type</th>
-                    <th style={{ textAlign: 'right' }}>Distinct Medicines</th>
-                    <th style={{ textAlign: 'right' }}>Total Units</th>
-                    <th style={{ textAlign: 'right' }}>Stock Value (₹)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(dashboard.storeValueBreakdown || []).map(r => (
-                    <tr key={r.storeLocationId}>
-                      <td><b>{r.storeCode}</b></td>
-                      <td>{r.storeName}</td>
-                      <td><span className="badge">{r.storeType}</span></td>
-                      <td style={{ textAlign: 'right' }}>{r.itemCount}</td>
-                      <td style={{ textAlign: 'right' }}>{r.totalQty}</td>
-                      <td style={{ textAlign: 'right', fontWeight: 700 }}>₹ {formatMoney(r.stockValue)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {tab === 'stock' && (
+      {section === 'stock' && (
         <div>
           <div className="tabs" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
-            <button type="button" className={stockMode === 'total' ? 'selected' : ''} onClick={() => setStockMode('total')}><Layers size={15} /> Total Hospital Pharmacy Stock</button>
+            <button type="button" className={stockMode === 'total' ? 'selected' : ''} onClick={() => setStockMode('total')}><Layers size={15} /> Total Hospital Stock</button>
             <button type="button" className={stockMode === 'main' ? 'selected' : ''} onClick={() => setStockMode('main')}><Package size={15} /> Main Pharmacy Stock</button>
             <button type="button" className={stockMode === 'substore' ? 'selected' : ''} onClick={() => setStockMode('substore')}><Building2 size={15} /> Ward / OT / Lab / Rad Stock</button>
             <button type="button" className={stockMode === 'matrix' ? 'selected' : ''} onClick={() => setStockMode('matrix')}><Grid3X3 size={15} /> Medicine × Location Matrix</button>
-            <button type="button" className={stockMode === 'batches' ? 'selected' : ''} onClick={() => setStockMode('batches')}><SlidersHorizontal size={15} /> Sub-Store Batches</button>
+            <button type="button" className={stockMode === 'batches' ? 'selected' : ''} onClick={() => setStockMode('batches')}><SlidersHorizontal size={15} /> Batch &amp; Expiry</button>
+            <button type="button" className={stockMode === 'movements' ? 'selected' : ''} onClick={() => setStockMode('movements')}><History size={15} /> Bin Card Ledger</button>
           </div>
 
           <form className="card" style={{ padding: 12, marginBottom: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }} onSubmit={e => { e.preventDefault(); loadStockView(0, 20); }}>
-            <input className="id-entry-input" style={{ marginTop: 0, minHeight: 38, minWidth: 240, maxWidth: 340 }} value={stockQuery} onChange={e => setStockQuery(e.target.value)} placeholder="Search medicine name, code, batch..." />
-            {(stockMode === 'substore' || stockMode === 'batches') && (
+            <input className="id-entry-input" style={{ marginTop: 0, minHeight: 38, minWidth: 230, maxWidth: 320 }} value={stockQuery} onChange={e => setStockQuery(e.target.value)} placeholder="Search medicine, code, batch, or ref..." />
+            {(stockMode === 'substore' || stockMode === 'batches' || stockMode === 'movements') && (
               <select className="id-entry-input" style={{ marginTop: 0, minHeight: 38, width: 240 }} value={storeFilter} onChange={e => setStoreFilter(e.target.value)}>
                 <option value="">All Pharmacy Locations</option>
                 {locations.map(l => <option key={l.id} value={l.id}>{l.storeName} ({l.storeType})</option>)}
               </select>
+            )}
+            {stockMode === 'movements' && (
+              <select className="id-entry-input" style={{ marginTop: 0, minHeight: 38, width: 210 }} value={movType} onChange={e => setMovType(e.target.value)}>
+                <option value="">All Movement Types</option>
+                <option value="GRN">GRN (+)</option>
+                <option value="OP_SALE">OP Sale (-)</option>
+                <option value="IP_ISSUE">IP Issue (-)</option>
+                <option value="RETURN_IN">Return In (+)</option>
+                <option value="TRANSFER_OUT">Transfer Out (-)</option>
+                <option value="TRANSFER_IN">Transfer In (+)</option>
+                <option value="CONSUMPTION">Ward/Dept Consumption (-)</option>
+                <option value="DAMAGE">Damage (-)</option>
+                <option value="EXPIRED_WRITE_OFF">Expired Write-Off (-)</option>
+                <option value="ADJUSTMENT_IN">Adjustment In (+)</option>
+                <option value="ADJUSTMENT_OUT">Adjustment Out (-)</option>
+              </select>
+            )}
+            {stockMode === 'batches' && (
+              <label style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0 }}>
+                <input type="checkbox" checked={inStockOnly} onChange={e => setInStockOnly(e.target.checked)} style={{ width: 'auto' }} />
+                In-stock only
+              </label>
             )}
             <button type="submit" className="btn primary btn-sm" disabled={busy}>Search</button>
           </form>
@@ -536,6 +416,9 @@ export default function PharmacyStoreScreen() {
                         <td><span className={`badge ${r.stockStatus === 'OK' ? 'source-actual' : ''}`}>{r.stockStatus}</span></td>
                       </tr>
                     ))}
+                    {(!totalPage.content || totalPage.content.length === 0) && (
+                      <tr><td colSpan={10} className="empty">No medicines match your filter.</td></tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -624,8 +507,10 @@ export default function PharmacyStoreScreen() {
                       <th>Medicine</th>
                       <th>Batch No</th>
                       <th>Expiry</th>
+                      <th>Supplier / GRN</th>
                       <th style={{ textAlign: 'right' }}>Avail Qty</th>
                       <th style={{ textAlign: 'right' }}>MRP (₹)</th>
+                      <th style={{ textAlign: 'right' }}>Sale Rate (₹)</th>
                       {canManage && <th>Adjust</th>}
                     </tr>
                   </thead>
@@ -635,28 +520,93 @@ export default function PharmacyStoreScreen() {
                         <td><b>{b.storeName}</b></td>
                         <td>{b.medicineName} <small>({b.itemCode})</small></td>
                         <td>{b.batchNo}</td>
-                        <td>{b.expiryDate ? formatIsoToDdMmYyyy(b.expiryDate) : '—'} {b.expired && <span className="badge">EXPIRED</span>}</td>
-                        <td style={{ textAlign: 'right', fontWeight: 700 }}>{b.availableQty}</td>
+                        <td style={{ color: b.expired ? '#dc2626' : b.nearExpiry ? '#d97706' : '#0f172a' }}>
+                          {b.expiryDate ? formatIsoToDdMmYyyy(b.expiryDate) : '—'}
+                          {b.expired ? ' (EXPIRED)' : b.nearExpiry ? ' (SOON)' : ''}
+                        </td>
+                        <td>
+                          {b.supplierName || 'Direct'}
+                          <div><small style={{ color: '#64748b' }}>{b.grnNo || b.invoiceNo || '—'}</small></div>
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 700 }}>{b.availableQty} {b.unitName}</td>
                         <td style={{ textAlign: 'right' }}>₹ {formatMoney(b.mrp)}</td>
+                        <td style={{ textAlign: 'right' }}>₹ {formatMoney(b.saleRate)}</td>
                         {canManage && (
                           <td>
-                            <button type="button" className="btn light btn-sm" onClick={() => { setAdjustingBatch(b); setAdjustForm({ movementType: 'DAMAGE', qty: 1, remarks: '' }); }}>
+                            <button
+                              type="button"
+                              className="btn light btn-sm"
+                              onClick={() => {
+                                setAdjustingBatch(b);
+                                setAdjustForm({ movementType: b.expired ? 'EXPIRED_WRITE_OFF' : 'DAMAGE', qty: b.expired ? b.availableQty : 1, remarks: '' });
+                              }}
+                            >
                               Adjust
                             </button>
                           </td>
                         )}
                       </tr>
                     ))}
+                    {(!batchesPage.content || batchesPage.content.length === 0) && (
+                      <tr><td colSpan={canManage ? 9 : 8} className="empty">No batches found.</td></tr>
+                    )}
                   </tbody>
                 </table>
               </div>
               <PaginationBar page={(batchesPage.page || 0) + 1} totalPages={Math.max(1, batchesPage.totalPages || 1)} totalItems={batchesPage.totalElements || 0} pageSize={batchesPage.size || 20} onPageChange={p => loadStockView(p - 1, 20)} />
             </div>
           )}
+
+          {stockMode === 'movements' && (
+            <div className="card" style={{ padding: 14 }}>
+              <h4 style={{ marginTop: 0 }}>Pharmacy Bin Card / Stock Movement Ledger</h4>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Date/Time</th>
+                      <th>Store</th>
+                      <th>Medicine</th>
+                      <th>Batch</th>
+                      <th>Type</th>
+                      <th style={{ textAlign: 'right' }}>Qty Change</th>
+                      <th style={{ textAlign: 'right' }}>Balance</th>
+                      <th>Ref / Counterparty</th>
+                      <th>User</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(movPage.content || []).map(mv => (
+                      <tr key={mv.id}>
+                        <td>{formatDateTime(null, mv.movedAt)}</td>
+                        <td><b>{mv.storeName}</b></td>
+                        <td><b>{mv.medicineName}</b> <small>({mv.itemCode})</small></td>
+                        <td>{mv.batchNo}</td>
+                        <td><span className="badge locked-badge">{mv.movementType}</span></td>
+                        <td style={{ textAlign: 'right', fontWeight: 700, color: mv.qtyChange >= 0 ? '#0f766e' : '#b91c1c' }}>
+                          {mv.qtyChange >= 0 ? `+${mv.qtyChange}` : mv.qtyChange}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>{mv.balanceAfter}</td>
+                        <td>
+                          {mv.referenceCode || '—'}
+                          {mv.counterpartyStoreName && <div><small style={{ color: '#64748b' }}>↔ {mv.counterpartyStoreName}</small></div>}
+                        </td>
+                        <td>{mv.movedBy || '—'}</td>
+                      </tr>
+                    ))}
+                    {(!movPage.content || movPage.content.length === 0) && (
+                      <tr><td colSpan={9} className="empty">No stock movements found.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <PaginationBar page={(movPage.page || 0) + 1} totalPages={Math.max(1, movPage.totalPages || 1)} totalItems={movPage.totalElements || 0} pageSize={movPage.size || 20} onPageChange={p => loadStockView(p - 1, 20)} />
+            </div>
+          )}
         </div>
       )}
 
-      {tab === 'indents' && (
+      {section === 'indents' && (
         <div>
           <div className="tabs" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
             <button type="button" className={indentMode === 'indents' ? 'selected' : ''} onClick={() => setIndentMode('indents')}>
@@ -878,7 +828,7 @@ export default function PharmacyStoreScreen() {
         </div>
       )}
 
-      {tab === 'par' && (
+      {section === 'par' && (
         <div>
           {canMaster && (
             <form className="card" style={{ padding: 14, marginBottom: 14 }} onSubmit={handleSavePar}>
@@ -1014,83 +964,6 @@ export default function PharmacyStoreScreen() {
                 </tbody>
               </table>
             </div>
-          </div>
-        </div>
-      )}
-
-      {tab === 'reports' && (
-        <div className="card" style={{ padding: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10, flexWrap: 'wrap' }}>
-            <div className="tabs" style={{ margin: 0 }}>
-              <button type="button" className={reportType === 'expiry' ? 'selected' : ''} onClick={() => setReportType('expiry')}>Expiry Watchlist</button>
-              <button type="button" className={reportType === 'consumption' ? 'selected' : ''} onClick={() => setReportType('consumption')}>Sub-Store Consumption</button>
-              <button type="button" className={reportType === 'abc' ? 'selected' : ''} onClick={() => setReportType('abc')}>ABC Consumption Analysis</button>
-            </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              {reportType === 'expiry' ? (
-                <select className="id-entry-input" style={{ marginTop: 0, minHeight: 36, width: 160 }} value={expiryDays} onChange={e => setExpiryDays(Number(e.target.value))}>
-                  <option value={30}>Next 30 Days</option>
-                  <option value={60}>Next 60 Days</option>
-                  <option value={90}>Next 90 Days</option>
-                  <option value={180}>Next 180 Days</option>
-                </select>
-              ) : (
-                <>
-                  <DateInput value={fromDate} onChange={setFromDate} />
-                  <DateInput value={toDate} onChange={setToDate} />
-                </>
-              )}
-              <button type="button" className="btn primary btn-sm" onClick={loadReport} disabled={busy}>Run Report</button>
-              <button type="button" className="btn light btn-sm" onClick={handlePrintReport} disabled={!reportRows.length}><Download size={14} /> PDF</button>
-            </div>
-          </div>
-
-          <div className="table-wrap">
-            {reportType === 'expiry' && (
-              <table>
-                <thead><tr><th>Store</th><th>Medicine</th><th>Batch</th><th>Expiry</th><th style={{ textAlign: 'right' }}>Avail Qty</th><th>Status</th></tr></thead>
-                <tbody>
-                  {reportRows.map(r => (
-                    <tr key={r.id}>
-                      <td>{r.storeName}</td><td><b>{r.medicineName}</b> <small>({r.itemCode})</small></td><td>{r.batchNo}</td>
-                      <td>{formatIsoToDdMmYyyy(r.expiryDate)}</td><td style={{ textAlign: 'right' }}>{r.availableQty}</td>
-                      <td><span className="badge">{r.expired ? 'EXPIRED' : 'NEAR_EXPIRY'}</span></td>
-                    </tr>
-                  ))}
-                  {reportRows.length === 0 && <tr><td colSpan={6} className="empty">No near-expiry or expired pharmacy batches in this window.</td></tr>}
-                </tbody>
-              </table>
-            )}
-            {reportType === 'consumption' && (
-              <table>
-                <thead><tr><th>Location</th><th>Type</th><th style={{ textAlign: 'right' }}>Entries</th><th style={{ textAlign: 'right' }}>Qty Used</th><th style={{ textAlign: 'right' }}>Billable (₹)</th><th style={{ textAlign: 'right' }}>Floor (₹)</th><th style={{ textAlign: 'right' }}>Total Cost (₹)</th></tr></thead>
-                <tbody>
-                  {reportRows.map(r => (
-                    <tr key={r.storeLocationId}>
-                      <td><b>{r.storeName}</b></td><td>{r.storeType}</td><td style={{ textAlign: 'right' }}>{r.entryCount}</td><td style={{ textAlign: 'right' }}>{r.totalQty}</td>
-                      <td style={{ textAlign: 'right' }}>₹ {formatMoney(r.billableCost)}</td><td style={{ textAlign: 'right' }}>₹ {formatMoney(r.floorStockCost)}</td>
-                      <td style={{ textAlign: 'right', fontWeight: 700 }}>₹ {formatMoney(r.totalCost)}</td>
-                    </tr>
-                  ))}
-                  {reportRows.length === 0 && <tr><td colSpan={7} className="empty">No consumption data found.</td></tr>}
-                </tbody>
-              </table>
-            )}
-            {reportType === 'abc' && (
-              <table>
-                <thead><tr><th>Class</th><th>Medicine</th><th style={{ textAlign: 'right' }}>Qty</th><th style={{ textAlign: 'right' }}>Cost (₹)</th><th style={{ textAlign: 'right' }}>Share %</th><th style={{ textAlign: 'right' }}>Cumulative %</th></tr></thead>
-                <tbody>
-                  {reportRows.map(r => (
-                    <tr key={r.medicineId}>
-                      <td><span className="badge">{r.abcClass}</span></td><td><b>{r.medicineName}</b> <small>({r.itemCode})</small></td>
-                      <td style={{ textAlign: 'right' }}>{r.totalQty}</td><td style={{ textAlign: 'right', fontWeight: 700 }}>₹ {formatMoney(r.totalCost)}</td>
-                      <td style={{ textAlign: 'right' }}>{r.valueSharePct}%</td><td style={{ textAlign: 'right' }}>{r.cumulativePct}%</td>
-                    </tr>
-                  ))}
-                  {reportRows.length === 0 && <tr><td colSpan={6} className="empty">No consumption data for ABC analysis.</td></tr>}
-                </tbody>
-              </table>
-            )}
           </div>
         </div>
       )}

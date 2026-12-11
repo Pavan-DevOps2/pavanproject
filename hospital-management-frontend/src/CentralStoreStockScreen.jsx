@@ -132,7 +132,7 @@ export default function CentralStoreStockScreen() {
 
       <div className="tabs" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
         <button type="button" className={viewMode === 'total' ? 'selected' : ''} onClick={() => setViewMode('total')}>
-          <Layers size={15} /> Total Hospital Stock
+          <Layers size={15} /> Total General Stock
         </button>
         <button type="button" className={viewMode === 'central' ? 'selected' : ''} onClick={() => setViewMode('central')}>
           <Package size={15} /> Central Store Stock
@@ -194,9 +194,9 @@ export default function CentralStoreStockScreen() {
 
       {viewMode === 'total' && (
         <div className="card" style={{ padding: 14 }}>
-          <h4 style={{ marginTop: 0 }}>Consolidated Total Hospital Stock (Central + Pharmacy + All Wards)</h4>
+          <h4 style={{ marginTop: 0 }}>Consolidated General Store Stock (Central Store + Wards &amp; Departments)</h4>
           <div className="table-wrap">
-            <table>
+            <table className="store-fit-table">
               <thead>
                 <tr>
                   <th>Code</th>
@@ -219,7 +219,7 @@ export default function CentralStoreStockScreen() {
                     <td><small>{r.itemGroup}</small></td>
                     <td>{r.uom}</td>
                     <td style={{ textAlign: 'right' }}>{r.centralQty}</td>
-                    <td style={{ textAlign: 'right' }}>{Number(r.wardAndDeptQty || 0) + Number(r.pharmacyQty || 0)}</td>
+                    <td style={{ textAlign: 'right' }}>{Number(r.wardAndDeptQty || 0)}</td>
                     <td style={{ textAlign: 'right', fontWeight: 700 }}>{r.totalOnHandQty}</td>
                     <td style={{ textAlign: 'right', color: '#7c3aed' }}>{r.inTransitQty}</td>
                     <td style={{ textAlign: 'right' }}>₹ {formatMoney(r.totalPurchaseValue)}</td>
@@ -253,7 +253,7 @@ export default function CentralStoreStockScreen() {
             {viewMode === 'central' ? 'Central Store Stock' : 'Ward & Department Sub-Store Stock (with Par Levels)'}
           </h4>
           <div className="table-wrap">
-            <table>
+            <table className="store-fit-table">
               <thead>
                 <tr>
                   <th>Store / Ward</th>
@@ -310,14 +310,14 @@ export default function CentralStoreStockScreen() {
         <div className="card" style={{ padding: 14 }}>
           <h4 style={{ marginTop: 0 }}>Item × Store / Ward Distribution Matrix</h4>
           <div className="table-wrap">
-            <table>
+            <table className="store-fit-table">
               <thead>
                 <tr>
                   <th>Code</th>
                   <th>Item Name</th>
                   <th>UOM</th>
                   {(matrixData.stores || []).map(st => (
-                    <th key={st.id} style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{st.storeName}</th>
+                    <th key={st.id} style={{ textAlign: 'right' }}>{st.storeName}</th>
                   ))}
                   <th style={{ textAlign: 'right' }}>Total</th>
                   <th style={{ textAlign: 'right' }}>In-Transit</th>
@@ -362,7 +362,7 @@ export default function CentralStoreStockScreen() {
         <div className="card" style={{ padding: 14 }}>
           <h4 style={{ marginTop: 0 }}>Batch-Level Stock &amp; Adjustments</h4>
           <div className="table-wrap">
-            <table>
+            <table className="store-fit-table">
               <thead>
                 <tr>
                   <th>Store</th>
@@ -427,7 +427,7 @@ export default function CentralStoreStockScreen() {
         <div className="card" style={{ padding: 14 }}>
           <h4 style={{ marginTop: 0 }}>Bin Card / Stock Movement Ledger</h4>
           <div className="table-wrap">
-            <table>
+            <table className="store-fit-table">
               <thead>
                 <tr>
                   <th>Date/Time</th>
