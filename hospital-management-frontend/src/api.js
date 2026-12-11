@@ -2,9 +2,27 @@ import axios from 'axios';
 
 const AUTH_TOKEN_KEY = 'hms_auth_token';
 const AUTH_USER_KEY = 'hms_auth_user_name';
+export const AUTH_ACTIVITY_KEY = 'hms_last_activity_at';
 let currentUserDisplayName = '';
+let lastActivityWriteMs = 0;
 let unauthorizedHandler = null;
 let forbiddenHandler = null;
+
+export const recordUserActivity = (force = false) => {
+  const now = Date.now();
+  if (!force && now - lastActivityWriteMs < 3000) return now;
+  lastActivityWriteMs = now;
+  if (typeof localStorage !== 'undefined' && localStorage.getItem(AUTH_TOKEN_KEY)) {
+    localStorage.setItem(AUTH_ACTIVITY_KEY, String(now));
+  }
+  return now;
+};
+
+export const getLastUserActivity = () => {
+  if (typeof localStorage === 'undefined') return Date.now();
+  const raw = Number(localStorage.getItem(AUTH_ACTIVITY_KEY));
+  return Number.isFinite(raw) && raw > 0 ? raw : Date.now();
+};
 
 export const getStoredToken = () =>
   typeof localStorage !== 'undefined' ? localStorage.getItem(AUTH_TOKEN_KEY) : null;
@@ -31,9 +49,11 @@ export const setStoredToken = token => {
   if (typeof localStorage !== 'undefined') {
     if (token) {
       localStorage.setItem(AUTH_TOKEN_KEY, token);
+      localStorage.setItem(AUTH_ACTIVITY_KEY, String(Date.now()));
     } else {
       localStorage.removeItem(AUTH_TOKEN_KEY);
       localStorage.removeItem(AUTH_USER_KEY);
+      localStorage.removeItem(AUTH_ACTIVITY_KEY);
     }
   }
   if (!token) {
@@ -51,6 +71,7 @@ export const registerForbiddenHandler = fn => {
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  timeout: 30000,
   headers: { 'Content-Type': 'application/json' }
 });
 
@@ -58,6 +79,9 @@ api.interceptors.request.use(config => {
   const token = getStoredToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+    if (!String(config.url || '').includes('/auth/refresh')) {
+      recordUserActivity();
+    }
   }
   return config;
 });
@@ -83,6 +107,7 @@ api.interceptors.response.use(
 // Authentication & Role-Based User Administration
 export const loginUser = data => api.post('/auth/login', data);
 export const fetchCurrentUser = () => api.get('/auth/me');
+export const refreshSession = () => api.post('/auth/refresh');
 export const changeMyPassword = data => api.post('/auth/change-password', data);
 
 export const getAdminUsers = (params = {}) => api.get('/admin/users', { params });
@@ -658,6 +683,107 @@ export const saveOtOperativeNote = (id, data) => api.put(`/ot/cases/${id}/operat
 export const saveOtPacuRecovery = (id, data) => api.put(`/ot/cases/${id}/pacu`, data);
 export const addOtConsumable = (id, data) => api.post(`/ot/cases/${id}/consumables`, data);
 export const postOtBilling = (id, data = {}) => api.post(`/ot/cases/${id}/post-billing`, data);
+
+// Central Store & Ward-Wise Inventory
+export const getCentralStoreDashboard = () => api.get('/central-store/dashboard');
+
+export const getStoreLocations = (params = {}) => api.get('/central-store/locations', { params });
+export const createStoreLocation = data => api.post('/central-store/locations', data);
+export const updateStoreLocation = (id, data) => api.put(`/central-store/locations/${id}`, data);
+export const toggleStoreLocationStatus = id => api.post(`/central-store/locations/${id}/toggle-status`);
+export const syncWardStoreLocations = () => api.post('/central-store/locations/sync-wards');
+
+export const getStoreItems = (params = {}) => api.get('/central-store/items', { params });
+export const getStoreItemOptions = (params = {}) => api.get('/central-store/items/options', { params });
+export const createStoreItem = data => api.post('/central-store/items', data);
+export const createCustomStoreItem = data => api.post('/central-store/items/custom', data);
+export const updateStoreItem = (id, data) => api.put(`/central-store/items/${id}`, data);
+export const toggleStoreItemStatus = id => api.post(`/central-store/items/${id}/toggle-status`);
+export const syncMedicinesToStore = () => api.post('/central-store/items/sync-medicines');
+
+export const convertCustomIndentItem = (indentId, indentItemId, data = {}) =>
+  api.post(`/central-store/indents/${indentId}/items/${indentItemId}/convert`, data);
+
+export const getStorePurchaseOrders = (params = {}) => api.get('/central-store/purchase-orders', { params });
+export const getStorePurchaseOrder = id => api.get(`/central-store/purchase-orders/${id}`);
+export const createStorePurchaseOrder = data => api.post('/central-store/purchase-orders', data);
+export const updateStorePoStatus = (id, action) =>
+  api.post(`/central-store/purchase-orders/${id}/status`, null, { params: { action } });
+
+export const getStoreGrns = (params = {}) => api.get('/central-store/grns', { params });
+export const getStoreGrn = id => api.get(`/central-store/grns/${id}`);
+export const receiveStoreGrn = data => api.post('/central-store/grns', data);
+
+export const getTotalHospitalStock = (params = {}) => api.get('/central-store/stock/total', { params });
+export const getStoreWiseStock = (params = {}) => api.get('/central-store/stock/store-wise', { params });
+export const getItemStoreMatrix = (params = {}) => api.get('/central-store/stock/matrix', { params });
+export const getStoreBatches = (params = {}) => api.get('/central-store/stock/batches', { params });
+export const adjustCentralStoreStock = data => api.post('/central-store/stock/adjust', data);
+export const getStoreMovements = (params = {}) => api.get('/central-store/movements', { params });
+
+export const getStoreParLevels = (params = {}) => api.get('/central-store/par-levels', { params });
+export const upsertStoreParLevel = data => api.post('/central-store/par-levels', data);
+
+export const getStoreIndents = (params = {}) => api.get('/central-store/indents', { params });
+export const getStoreIndent = id => api.get(`/central-store/indents/${id}`);
+export const createStoreIndent = data => api.post('/central-store/indents', data);
+export const generateBelowParIndent = (storeId, remarks = '') =>
+  api.post('/central-store/indents/below-par', null, { params: { storeId, remarks } });
+export const decideStoreIndent = (id, data) => api.post(`/central-store/indents/${id}/decide`, data);
+
+export const getStoreIssues = (params = {}) => api.get('/central-store/issues', { params });
+export const getStoreIssue = id => api.get(`/central-store/issues/${id}`);
+export const issueCentralStoreStock = data => api.post('/central-store/issues', data);
+export const receiveStoreIssue = (id, data = {}) => api.post(`/central-store/issues/${id}/receive`, data);
+
+export const getWardConsumptions = (params = {}) => api.get('/central-store/consumptions', { params });
+export const recordWardConsumption = data => api.post('/central-store/consumptions', data);
+
+export const getStoreExpiryReport = (params = {}) => api.get('/central-store/reports/expiry', { params });
+export const getStoreWardConsumptionReport = (params = {}) =>
+  api.get('/central-store/reports/ward-consumption', { params });
+export const getStoreAbcReport = (params = {}) => api.get('/central-store/reports/abc', { params });
+export const getStorePurchaseRegister = (params = {}) =>
+  api.get('/central-store/reports/purchase-register', { params });
+
+// Pharmacy Store & Sub-Stores (Maintained separately under Pharmacy Module)
+export const getPharmacyStoreDashboard = () => api.get('/pharmacy/store/dashboard');
+export const getPharmacyStoreMedicineOptions = (params = {}) => api.get('/pharmacy/store/medicines/options', { params });
+export const getPharmacyStoreLocations = (params = {}) => api.get('/pharmacy/store/locations', { params });
+export const createPharmacyStoreLocation = data => api.post('/pharmacy/store/locations', data);
+export const updatePharmacyStoreLocation = (id, data) => api.put(`/pharmacy/store/locations/${id}`, data);
+export const togglePharmacyStoreLocationStatus = id => api.post(`/pharmacy/store/locations/${id}/toggle-status`);
+export const syncPharmacyWardLocations = () => api.post('/pharmacy/store/locations/sync-wards');
+
+export const getPharmacyStoreTotalStock = (params = {}) => api.get('/pharmacy/store/stock/total', { params });
+export const getPharmacyStoreWiseStock = (params = {}) => api.get('/pharmacy/store/stock/store-wise', { params });
+export const getPharmacyStoreMatrix = (params = {}) => api.get('/pharmacy/store/stock/matrix', { params });
+export const getPharmacyStoreBatches = (params = {}) => api.get('/pharmacy/store/stock/batches', { params });
+export const adjustPharmacyStoreBatchStock = data => api.post('/pharmacy/store/stock/adjust', data);
+
+export const getPharmacyStoreParLevels = (params = {}) => api.get('/pharmacy/store/par-levels', { params });
+export const upsertPharmacyStoreParLevel = data => api.post('/pharmacy/store/par-levels', data);
+
+export const getPharmacyStoreIndents = (params = {}) => api.get('/pharmacy/store/indents', { params });
+export const getPharmacyStoreIndent = id => api.get(`/pharmacy/store/indents/${id}`);
+export const createPharmacyStoreIndent = data => api.post('/pharmacy/store/indents', data);
+export const generatePharmacyBelowParIndent = (storeId, remarks = '') =>
+  api.post('/pharmacy/store/indents/below-par', null, { params: { storeId, remarks } });
+export const decidePharmacyStoreIndent = (id, data) => api.post(`/pharmacy/store/indents/${id}/decide`, data);
+
+export const getPharmacyStoreIssues = (params = {}) => api.get('/pharmacy/store/issues', { params });
+export const getPharmacyStoreIssue = id => api.get(`/pharmacy/store/issues/${id}`);
+export const issuePharmacyStoreStock = data => api.post('/pharmacy/store/issues', data);
+export const receivePharmacyStoreIssue = (id, data = {}) => api.post(`/pharmacy/store/issues/${id}/receive`, data);
+
+export const getPharmacyStoreConsumptions = (params = {}) => api.get('/pharmacy/store/consumptions', { params });
+export const recordPharmacyStoreConsumption = data => api.post('/pharmacy/store/consumptions', data);
+
+export const getPharmacyStoreExpiryReport = (params = {}) => api.get('/pharmacy/store/reports/expiry', { params });
+export const getPharmacyStoreConsumptionReport = (params = {}) =>
+  api.get('/pharmacy/store/reports/consumption-summary', { params });
+export const getPharmacyStoreAbcReport = (params = {}) => api.get('/pharmacy/store/reports/abc', { params });
+
 
 
 

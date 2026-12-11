@@ -16,6 +16,7 @@ import com.hospital.management.repository.RadiologyModalityRepository;
 import com.hospital.management.repository.RadiologyOrderItemRepository;
 import com.hospital.management.repository.RadiologyOrderRepository;
 import com.hospital.management.repository.RadiologyStudyRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +34,9 @@ import static com.hospital.management.service.RadiologyMasterService.trimToNull;
 
 @Service
 public class RadiologyOrderService {
+
+    @Autowired(required = false)
+    private IdSequenceService sequenceService;
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.BASIC_ISO_DATE;
     private static final Set<String> VALID_ENCOUNTERS = Set.of("OP", "IP");
@@ -67,7 +71,7 @@ public class RadiologyOrderService {
     }
 
     @Transactional
-    public synchronized OrderResponse createOrder(OrderCreateRequest req) {
+    public OrderResponse createOrder(OrderCreateRequest req) {
         String encounterType = req.encounterType().trim().toUpperCase(Locale.ROOT);
         if (!VALID_ENCOUNTERS.contains(encounterType)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Encounter type must be OP or IP");
@@ -166,7 +170,7 @@ public class RadiologyOrderService {
     }
 
     @Transactional
-    public synchronized OrderResponse createAutoVerifiedFreeOrder(
+    public OrderResponse createAutoVerifiedFreeOrder(
         String encounterType,
         Patient patient,
         OpConsultation consultation,
@@ -750,6 +754,14 @@ public class RadiologyOrderService {
 
     private String nextOrderNo(LocalDate date) {
         String prefix = "RAD-" + date.format(DATE_FMT) + "-";
+        if (sequenceService != null) {
+            return sequenceService.nextDailyCode(
+                prefix,
+                () -> orderRepository.findMaxOrderNoByPrefix(prefix),
+                orderRepository::existsByRadOrderNo,
+                4
+            );
+        }
         int seq = orderRepository.findMaxOrderNoByPrefix(prefix)
             .map(max -> {
                 try {
@@ -769,6 +781,14 @@ public class RadiologyOrderService {
 
     private String nextAccessionNo(LocalDate date) {
         String prefix = "ACC-" + date.format(DATE_FMT) + "-";
+        if (sequenceService != null) {
+            return sequenceService.nextDailyCode(
+                prefix,
+                () -> orderRepository.findMaxAccessionNoByPrefix(prefix),
+                orderRepository::existsByAccessionNo,
+                4
+            );
+        }
         int seq = orderRepository.findMaxAccessionNoByPrefix(prefix)
             .map(max -> {
                 try {

@@ -384,6 +384,30 @@ class PatientServiceTest {
     }
 
     @Test
+    void searchFastPrefixShortCircuitsFullScanSearchWhenMatchesFound() {
+        Patient p = new Patient();
+        p.setId(55L);
+        p.setPmrn("202612110001");
+        p.setOpid("202612110001");
+        p.setFirstName("Raju");
+        p.setLastName("Rao");
+        p.setMobileNumber("9876543210");
+        p.setAddress("Hyderabad");
+        p.setPatientType("General");
+        p.setSpecialization("General Medicine");
+        p.setDoctor("Dr. A");
+        p.setUnitName("Unit 1");
+
+        when(patientRepository.searchFastPrefix("98765", PageRequest.of(0, 50))).thenReturn(List.of(p));
+        when(consultationRepository.findByPatientIdInOrderByCreatedAtDescIdDesc(List.of(55L))).thenReturn(List.of());
+
+        List<PatientResponse> res = service.search("98765");
+        assertEquals(1, res.size());
+        assertEquals("202612110001", res.get(0).pmrn());
+        verify(patientRepository, never()).search(anyString(), any(Pageable.class));
+    }
+
+    @Test
     void startupBackfillAvoidsLoadingAllPatientsIntoMemory() {
         when(patientRepository.findPatientsNeedingBackfill(PageRequest.of(0, 200))).thenReturn(List.of());
         when(consultationRepository.findMissingMetadata(PageRequest.of(0, 200))).thenReturn(List.of());

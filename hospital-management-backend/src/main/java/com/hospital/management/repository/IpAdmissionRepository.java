@@ -24,6 +24,20 @@ public interface IpAdmissionRepository extends JpaRepository<IpAdmission, Long> 
 
     @Query("""
         select a from IpAdmission a
+        where upper(a.status) <> 'CANCELLED'
+          and (:patientSource = 'ALL' or coalesce(a.dataSource, 'ACTUAL') = :patientSource)
+          and a.admitDateTime is not null
+          and a.admitDateTime <= :toDt
+          and (a.dischargeDateTime is null or a.dischargeDateTime >= :fromDt)
+        """)
+    List<IpAdmission> findOverlappingAdmissions(
+        @Param("fromDt") LocalDateTime fromDt,
+        @Param("toDt") LocalDateTime toDt,
+        @Param("patientSource") String patientSource
+    );
+
+    @Query("""
+        select a from IpAdmission a
         join fetch a.patient p
         where (:status is null or a.status = :status)
           and (:q = ''

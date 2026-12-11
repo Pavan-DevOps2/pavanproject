@@ -14,6 +14,7 @@ import com.hospital.management.repository.OpConsultationRepository;
 import com.hospital.management.repository.OpDepartmentRepository;
 import com.hospital.management.repository.PatientRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
@@ -41,6 +42,9 @@ public class PatientService {
     private final IdSequenceService sequenceService;
     private static final DateTimeFormatter DATE = DateTimeFormatter.BASIC_ISO_DATE;
 
+    @Value("${app.startup.run-backfill:true}")
+    private boolean runStartupBackfill = true;
+
     public PatientService(
         PatientRepository repository,
         OpConsultationRepository consultationRepository,
@@ -65,6 +69,9 @@ public class PatientService {
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void backfillInitialConsultations() {
+        if (!runStartupBackfill) {
+            return;
+        }
         repository.backfillMissingDataSource();
         consultationRepository.backfillMissingDataSource();
 
@@ -370,7 +377,22 @@ public class PatientService {
     public List<PatientResponse> search(String q, int limit) {
         String trimmed = q == null ? "" : q.trim();
         int safeLimit = Math.min(Math.max(1, limit), 100);
-        return toPatientResponses(repository.search(trimmed, PageRequest.of(0, safeLimit)));
+        PageRequest pageable = PageRequest.of(0, safeLimit);
+        if (trimmed.isEmpty()) {
+            return toPatientResponses(repository.findAllByOrderByCreatedAtDescIdDesc(pageable).getContent());
+        }
+        // Index-friendly prefix lookup avoids scanning 10-20L rows when query matches PMRN/OPID/mobile/name prefix
+        List<Patient> fastMatches = repository.searchFastPrefix(trimmed, pageable);
+        if (!fastMatches.isEmpty()) {
+            return toPatientResponses(fastMatches);
+        }
+        if (!trimmed.contains(" ")) {
+            List<Long> opidMatchedPatientIds = consultationRepository.findPatientIdsByOpidPrefix(trimmed, pageable);
+            if (!opidMatchedPatientIds.isEmpty()) {
+                return toPatientResponses(repository.findByIdInOrderByCreatedAtDescIdDesc(opidMatchedPatientIds));
+            }
+        }
+        return toPatientResponses(repository.search(trimmed, pageable));
     }
 
     @Transactional(readOnly = true)

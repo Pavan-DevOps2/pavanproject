@@ -35,6 +35,11 @@ public class AuthController {
         return authService.getCurrentUser();
     }
 
+    @PostMapping("/refresh")
+    public LoginResponse refresh() {
+        return authService.refreshSession();
+    }
+
     @PostMapping("/change-password")
     public Map<String, String> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         authService.changePassword(request);

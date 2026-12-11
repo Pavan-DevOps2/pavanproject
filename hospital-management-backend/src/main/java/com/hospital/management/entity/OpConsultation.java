@@ -14,6 +14,9 @@ import java.time.LocalDateTime;
     indexes = {
         @Index(name = "idx_consult_patient_created", columnList = "patient_id, createdAt, id"),
         @Index(name = "idx_consult_reg_date_source", columnList = "registrationDate, dataSource, registrationType"),
+        @Index(name = "idx_consult_reg_date_doc", columnList = "registrationDate, doctor"),
+        @Index(name = "idx_consult_reg_date_spec", columnList = "registrationDate, specialization"),
+        @Index(name = "idx_consult_created_by", columnList = "createdBy, registrationDate"),
         @Index(name = "idx_consult_created", columnList = "createdAt, id")
     }
 )

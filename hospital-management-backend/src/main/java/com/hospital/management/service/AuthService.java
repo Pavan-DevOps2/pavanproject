@@ -8,8 +8,10 @@ import com.hospital.management.entity.AppLoginAudit;
 import com.hospital.management.entity.AppUser;
 import com.hospital.management.repository.AppLoginAuditRepository;
 import com.hospital.management.repository.AppUserRepository;
+import com.hospital.management.security.AuthPrincipalCache;
 import com.hospital.management.security.JwtService;
 import com.hospital.management.security.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -26,6 +28,9 @@ public class AuthService {
     private final AppLoginAuditRepository auditRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+
+    @Autowired(required = false)
+    private AuthPrincipalCache principalCache;
 
     public AuthService(
         AppUserRepository userRepository,
@@ -62,6 +67,9 @@ public class AuthService {
                 user.setLocked(true);
             }
             userRepository.save(user);
+            if (user.isLocked() && principalCache != null) {
+                principalCache.evict(user.getId());
+            }
             recordAudit(user.getUsername(), user.getId(), user.isLocked() ? "LOCKED" : "BAD_CREDENTIALS", ipAddress, userAgent);
             throw new ResponseStatusException(
                 HttpStatus.UNAUTHORIZED,
@@ -88,6 +96,21 @@ public class AuthService {
         return AuthUserResponse.from(user);
     }
 
+    @Transactional(readOnly = true)
+    public LoginResponse refreshSession() {
+        String username = SecurityUtils.currentUsernameOrSystem();
+        AppUser user = userRepository.findByUsernameIgnoreCase(username)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user not found"));
+        if (!user.isActive() || user.getRole() == null || !user.getRole().isActive()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "User account or role is inactive.");
+        }
+        if (user.isLocked()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Account is locked.");
+        }
+        String token = jwtService.generateToken(user);
+        return new LoginResponse(token, AuthUserResponse.from(user));
+    }
+
     @Transactional
     public void changePassword(ChangePasswordRequest request) {
         String username = SecurityUtils.currentUsernameOrSystem();
@@ -99,6 +122,9 @@ public class AuthService {
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setMustChangePassword(false);
         userRepository.save(user);
+        if (principalCache != null) {
+            principalCache.evict(user.getId());
+        }
     }
 
     private void recordAudit(String username, Long userId, String status, String ipAddress, String userAgent) {

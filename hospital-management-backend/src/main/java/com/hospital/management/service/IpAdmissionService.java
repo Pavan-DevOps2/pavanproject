@@ -91,7 +91,14 @@ public class IpAdmissionService {
     @Transactional(readOnly = true)
     public List<OpLookupResponse> lookupOp(String query) {
         String q = query == null ? "" : query.trim();
-        return consultationRepository.searchForIpLookup(q, PageRequest.of(0, 50)).stream()
+        PageRequest page = PageRequest.of(0, 50);
+        if (!q.isEmpty()) {
+            List<OpConsultation> fast = consultationRepository.searchForIpLookupFastPrefix(q, page);
+            if (!fast.isEmpty()) {
+                return fast.stream().map(OpLookupResponse::from).toList();
+            }
+        }
+        return consultationRepository.searchForIpLookup(q, page).stream()
             .map(OpLookupResponse::from)
             .toList();
     }
@@ -214,7 +221,7 @@ public class IpAdmissionService {
     }
 
     @Transactional
-    public synchronized IpAdmissionResponse cancelAdmission(String ipid) {
+    public IpAdmissionResponse cancelAdmission(String ipid) {
         IpAdmission admission = admissionRepository.findByIpidWithPatient(ipid.trim())
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "IP admission not found for IPID: " + ipid
@@ -233,12 +240,12 @@ public class IpAdmissionService {
     }
 
     @Transactional
-    public synchronized IpAdmissionResponse discharge(String ipid, boolean toBeAvailable) {
+    public IpAdmissionResponse discharge(String ipid, boolean toBeAvailable) {
         return discharge(ipid, toBeAvailable ? "TO_BE_AVAILABLE" : "AVAILABLE");
     }
 
     @Transactional
-    public synchronized IpAdmissionResponse discharge(String ipid, String nextBedStatus) {
+    public IpAdmissionResponse discharge(String ipid, String nextBedStatus) {
         IpAdmission admission = admissionRepository.findByIpidWithPatient(ipid.trim())
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "IP admission not found for IPID: " + ipid
@@ -259,7 +266,7 @@ public class IpAdmissionService {
     }
 
     @Transactional
-    public synchronized IpTransferResponse transfer(IpTransferRequest r) {
+    public IpTransferResponse transfer(IpTransferRequest r) {
         IpAdmission admission = admissionRepository.findByIpidWithPatient(r.ipid().trim())
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "IP admission not found for IPID: " + r.ipid()
@@ -407,7 +414,7 @@ public class IpAdmissionService {
     }
 
     @Transactional
-    public synchronized BedStatusResponse.BedItem updateBedStatus(Long bedId, String nextStatus) {
+    public BedStatusResponse.BedItem updateBedStatus(Long bedId, String nextStatus) {
         WardBed bed = wardBedRepository.findById(bedId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bed not found"));
         if ("OCCUPIED".equals(bed.getStatus())) {

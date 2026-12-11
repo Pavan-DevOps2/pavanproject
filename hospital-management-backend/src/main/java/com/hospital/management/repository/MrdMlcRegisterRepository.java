@@ -6,10 +6,29 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 public interface MrdMlcRegisterRepository extends JpaRepository<MrdMlcRegister, Long> {
     Optional<MrdMlcRegister> findByMlcRegisterNoIgnoreCase(String mlcRegisterNo);
+
+    @Query("""
+        select count(m.id) from MrdMlcRegister m
+        where (:patientSource = 'ALL' or coalesce(m.dataSource, 'ACTUAL') = :patientSource)
+          and upper(coalesce(m.status, '')) <> 'CLOSED'
+        """)
+    long countOpenBySource(@Param("patientSource") String patientSource);
+
+    @Query("""
+        select count(m.id) from MrdMlcRegister m
+        where (:patientSource = 'ALL' or coalesce(m.dataSource, 'ACTUAL') = :patientSource)
+          and m.createdAt >= :fromDt and m.createdAt <= :toDt
+        """)
+    long countInPeriodBySource(
+        @Param("patientSource") String patientSource,
+        @Param("fromDt") LocalDateTime fromDt,
+        @Param("toDt") LocalDateTime toDt
+    );
 
     @Query(
         value = """

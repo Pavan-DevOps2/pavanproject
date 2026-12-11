@@ -8,6 +8,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface MrdReleaseRequestRepository extends JpaRepository<MrdReleaseRequest, Long> {
+    @Query("""
+        select count(r.id) from MrdReleaseRequest r
+        where (:patientSource = 'ALL' or coalesce(r.dataSource, 'ACTUAL') = :patientSource)
+          and upper(coalesce(r.status, '')) in ('REQUESTED', 'APPROVED')
+        """)
+    long countPendingBySource(@Param("patientSource") String patientSource);
     @Query(
         value = """
             select r from MrdReleaseRequest r

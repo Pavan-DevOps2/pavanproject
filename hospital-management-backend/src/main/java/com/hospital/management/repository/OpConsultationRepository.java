@@ -26,6 +26,9 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
 
     List<OpConsultation> findByPatientIdInOrderByCreatedAtDescIdDesc(Collection<Long> patientIds);
 
+    @Query("select c.patient.id from OpConsultation c where c.opid like concat(:prefix, '%') order by c.id desc")
+    List<Long> findPatientIdsByOpidPrefix(@Param("prefix") String prefix, Pageable pageable);
+
     @Query("select max(c.opid) from OpConsultation c where c.opid like concat(:prefix, '%')")
     Optional<String> findMaxOpidByPrefix(@Param("prefix") String prefix);
 
@@ -63,6 +66,18 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
         group by c.specialization, coalesce(c.dataSource, 'ACTUAL'), coalesce(c.registrationType, 'NEW')
         """)
     List<Object[]> countGroupedBySpecializationAndSource(@Param("date") LocalDate date);
+
+    @Query("""
+        select c from OpConsultation c
+        join fetch c.patient p
+        where c.opid like concat(:q, '%')
+           or p.pmrn like concat(:q, '%')
+           or p.mobileNumber like concat(:q, '%')
+           or lower(p.firstName) like lower(concat(:q, '%'))
+           or lower(p.lastName) like lower(concat(:q, '%'))
+        order by c.createdAt desc, c.id desc
+        """)
+    List<OpConsultation> searchForIpLookupFastPrefix(@Param("q") String query, Pageable pageable);
 
     @Query("""
         select c from OpConsultation c
@@ -139,6 +154,145 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
     );
 
     @Query("""
+        select c from OpConsultation c
+        join fetch c.patient p
+        left join fetch p.addressRecord addr
+        where (:registrationType is null or c.registrationType = :registrationType)
+          and (:dataSource is null or c.dataSource = :dataSource)
+          and (:fromDate is null or c.registrationDate >= :fromDate)
+          and (:toDate is null or c.registrationDate <= :toDate)
+          and (:specialization is null or lower(c.specialization) = lower(:specialization))
+          and (:doctor is null or lower(c.doctor) = lower(:doctor))
+          and (:patientType is null or lower(c.patientType) = lower(:patientType))
+          and (:unitName is null or lower(c.unitName) = lower(:unitName))
+          and (:feeType is null or lower(coalesce(c.feeType, '')) = lower(:feeType))
+          and (:caseType is null or lower(coalesce(c.caseType, '')) = lower(:caseType))
+          and (
+              :address is null
+              or lower(coalesce(p.address, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(p.area, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(p.city, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(p.state, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(p.country, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.addressLine, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.locality, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.village, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.mandal, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.district, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.state, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.country, '')) like lower(concat('%', :address, '%'))
+              or lower(coalesce(addr.pin, '')) like lower(concat('%', :address, '%'))
+          )
+        order by c.createdAt desc, c.id desc
+        """)
+    List<OpConsultation> findForReportPage(
+        @Param("registrationType") String registrationType,
+        @Param("dataSource") String dataSource,
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate,
+        @Param("specialization") String specialization,
+        @Param("doctor") String doctor,
+        @Param("patientType") String patientType,
+        @Param("unitName") String unitName,
+        @Param("feeType") String feeType,
+        @Param("caseType") String caseType,
+        @Param("address") String address,
+        Pageable pageable
+    );
+
+    @Query("""
+        select
+            count(c.id),
+            coalesce(sum(case when coalesce(c.registrationType, 'NEW') = 'NEW' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, 'NEW') = 'OLD' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, 'NEW') = 'NEW' and upper(trim(coalesce(p.gender, ''))) in ('MALE', 'M') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, 'NEW') = 'NEW' and upper(trim(coalesce(p.gender, ''))) in ('FEMALE', 'F') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, 'NEW') = 'OLD' and upper(trim(coalesce(p.gender, ''))) in ('MALE', 'M') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, 'NEW') = 'OLD' and upper(trim(coalesce(p.gender, ''))) in ('FEMALE', 'F') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.dataSource, 'ACTUAL') = 'ACTUAL' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.dataSource, 'ACTUAL') = 'SYSTEM' then 1 else 0 end), 0),
+            count(distinct p.id)
+        from OpConsultation c
+        join c.patient p
+        where (:registrationType is null or c.registrationType = :registrationType)
+          and (:dataSource is null or c.dataSource = :dataSource)
+          and (:fromDate is null or c.registrationDate >= :fromDate)
+          and (:toDate is null or c.registrationDate <= :toDate)
+          and (:specialization is null or lower(c.specialization) = lower(:specialization))
+          and (:doctor is null or lower(c.doctor) = lower(:doctor))
+          and (:patientType is null or lower(c.patientType) = lower(:patientType))
+          and (:unitName is null or lower(c.unitName) = lower(:unitName))
+          and (:feeType is null or lower(coalesce(c.feeType, '')) = lower(:feeType))
+          and (:caseType is null or lower(coalesce(c.caseType, '')) = lower(:caseType))
+        """)
+    List<Object[]> summarizeReportTotals(
+        @Param("registrationType") String registrationType,
+        @Param("dataSource") String dataSource,
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate,
+        @Param("specialization") String specialization,
+        @Param("doctor") String doctor,
+        @Param("patientType") String patientType,
+        @Param("unitName") String unitName,
+        @Param("feeType") String feeType,
+        @Param("caseType") String caseType
+    );
+
+    @Query("""
+        select
+            case :groupBy
+                when 'doctor' then coalesce(nullif(trim(c.doctor), ''), 'Unspecified')
+                when 'patientType' then coalesce(nullif(trim(c.patientType), ''), 'Unspecified')
+                when 'unitName' then coalesce(nullif(trim(c.unitName), ''), 'Unspecified')
+                when 'feeType' then coalesce(nullif(trim(c.feeType), ''), 'Unspecified')
+                when 'caseType' then coalesce(nullif(trim(c.caseType), ''), 'Unspecified')
+                else coalesce(nullif(trim(c.specialization), ''), 'Unspecified')
+            end,
+            count(c.id),
+            coalesce(sum(case when coalesce(c.registrationType, 'NEW') = 'NEW' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, 'NEW') = 'OLD' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, 'NEW') = 'NEW' and upper(trim(coalesce(p.gender, ''))) in ('MALE', 'M') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, 'NEW') = 'NEW' and upper(trim(coalesce(p.gender, ''))) in ('FEMALE', 'F') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, 'NEW') = 'OLD' and upper(trim(coalesce(p.gender, ''))) in ('MALE', 'M') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, 'NEW') = 'OLD' and upper(trim(coalesce(p.gender, ''))) in ('FEMALE', 'F') then 1 else 0 end), 0),
+            count(distinct p.id)
+        from OpConsultation c
+        join c.patient p
+        where (:registrationType is null or c.registrationType = :registrationType)
+          and (:dataSource is null or c.dataSource = :dataSource)
+          and (:fromDate is null or c.registrationDate >= :fromDate)
+          and (:toDate is null or c.registrationDate <= :toDate)
+          and (:specialization is null or lower(c.specialization) = lower(:specialization))
+          and (:doctor is null or lower(c.doctor) = lower(:doctor))
+          and (:patientType is null or lower(c.patientType) = lower(:patientType))
+          and (:unitName is null or lower(c.unitName) = lower(:unitName))
+          and (:feeType is null or lower(coalesce(c.feeType, '')) = lower(:feeType))
+          and (:caseType is null or lower(coalesce(c.caseType, '')) = lower(:caseType))
+        group by
+            case :groupBy
+                when 'doctor' then coalesce(nullif(trim(c.doctor), ''), 'Unspecified')
+                when 'patientType' then coalesce(nullif(trim(c.patientType), ''), 'Unspecified')
+                when 'unitName' then coalesce(nullif(trim(c.unitName), ''), 'Unspecified')
+                when 'feeType' then coalesce(nullif(trim(c.feeType), ''), 'Unspecified')
+                when 'caseType' then coalesce(nullif(trim(c.caseType), ''), 'Unspecified')
+                else coalesce(nullif(trim(c.specialization), ''), 'Unspecified')
+            end
+        """)
+    List<Object[]> groupReportSummary(
+        @Param("registrationType") String registrationType,
+        @Param("dataSource") String dataSource,
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate,
+        @Param("specialization") String specialization,
+        @Param("doctor") String doctor,
+        @Param("patientType") String patientType,
+        @Param("unitName") String unitName,
+        @Param("feeType") String feeType,
+        @Param("caseType") String caseType,
+        @Param("groupBy") String groupBy
+    );
+
+    @Query("""
         select new com.hospital.management.dto.OpDashboardRow(
             c.id,
             p.id,
@@ -194,5 +348,298 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
         @Param("unitName") String unitName,
         @Param("feeType") String feeType,
         @Param("caseType") String caseType
+    );
+
+    @Query("""
+        select
+            count(c.id),
+            count(distinct p.id),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = 'NEW' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) <> 'NEW' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = 'NEW' and upper(trim(coalesce(p.gender, ''))) in ('MALE', 'M') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = 'NEW' and upper(trim(coalesce(p.gender, ''))) in ('FEMALE', 'F') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) <> 'NEW' and upper(trim(coalesce(p.gender, ''))) in ('MALE', 'M') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) <> 'NEW' and upper(trim(coalesce(p.gender, ''))) in ('FEMALE', 'F') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.dataSource, coalesce(p.dataSource, 'ACTUAL')) = 'SYSTEM' then 1 else 0 end), 0),
+            coalesce(sum(coalesce(c.consultationFee, 0)), 0),
+            coalesce(sum(coalesce(c.charity, 0)), 0),
+            coalesce(sum(coalesce(c.netAmount, case when (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) > 0 then (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) else 0 end)), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = 'NEW' then coalesce(c.netAmount, case when (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) > 0 then (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) else 0 end) else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) <> 'NEW' then coalesce(c.netAmount, case when (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) > 0 then (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) else 0 end) else 0 end), 0),
+            coalesce(sum(case when coalesce(c.netAmount, case when (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) > 0 then (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) else 0 end) > 0 and upper(trim(coalesce(c.feeType, ''))) <> 'FREE' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.charity, 0) > 0 then 1 else 0 end), 0),
+            coalesce(sum(case when p.age is not null and ((upper(coalesce(p.ageUnit, 'Y')) = 'Y' and p.age < 18) or (upper(coalesce(p.ageUnit, 'Y')) = 'M' and p.age < 216) or (upper(coalesce(p.ageUnit, 'Y')) = 'D' and p.age < 6570)) then 1 else 0 end), 0),
+            coalesce(sum(case when p.age is not null and ((upper(coalesce(p.ageUnit, 'Y')) = 'Y' and p.age >= 18 and p.age < 60) or (upper(coalesce(p.ageUnit, 'Y')) = 'M' and p.age >= 216 and p.age < 720) or (upper(coalesce(p.ageUnit, 'Y')) = 'D' and p.age >= 6570 and p.age < 21900)) then 1 else 0 end), 0),
+            coalesce(sum(case when p.age is not null and ((upper(coalesce(p.ageUnit, 'Y')) = 'Y' and p.age >= 60) or (upper(coalesce(p.ageUnit, 'Y')) = 'M' and p.age >= 720) or (upper(coalesce(p.ageUnit, 'Y')) = 'D' and p.age >= 21900)) then 1 else 0 end), 0),
+            coalesce(sum(case when p.mlc = true then 1 else 0 end), 0),
+            coalesce(sum(case when p.abhaId is not null and trim(p.abhaId) <> '' then 1 else 0 end), 0),
+            coalesce(sum(case when p.aadharNumber is not null and trim(p.aadharNumber) <> '' then 1 else 0 end), 0)
+        from OpConsultation c
+        join c.patient p
+        where (:registrationType is null or coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = :registrationType)
+          and (:dataSource is null or coalesce(c.dataSource, coalesce(p.dataSource, 'ACTUAL')) = :dataSource)
+          and (:fromDate is null or c.registrationDate >= :fromDate)
+          and (:toDate is null or c.registrationDate <= :toDate)
+          and (:specialization is null or lower(c.specialization) = lower(:specialization))
+          and (:doctor is null or lower(c.doctor) = lower(:doctor))
+          and (:patientType is null or lower(c.patientType) = lower(:patientType))
+          and (:unitName is null or lower(c.unitName) = lower(:unitName))
+          and (:feeType is null or lower(coalesce(c.feeType, '')) = lower(:feeType))
+          and (:caseType is null or lower(coalesce(c.caseType, '')) = lower(:caseType))
+        """)
+    List<Object[]> summarizeDashboardMetrics(
+        @Param("registrationType") String registrationType,
+        @Param("dataSource") String dataSource,
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate,
+        @Param("specialization") String specialization,
+        @Param("doctor") String doctor,
+        @Param("patientType") String patientType,
+        @Param("unitName") String unitName,
+        @Param("feeType") String feeType,
+        @Param("caseType") String caseType
+    );
+
+    @Query("""
+        select
+            coalesce(nullif(trim(c.feeType), ''), 'Unspecified'),
+            count(c.id),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = 'NEW' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) <> 'NEW' then 1 else 0 end), 0),
+            coalesce(sum(coalesce(c.consultationFee, 0)), 0),
+            coalesce(sum(coalesce(c.charity, 0)), 0),
+            coalesce(sum(coalesce(c.netAmount, case when (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) > 0 then (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) else 0 end)), 0)
+        from OpConsultation c
+        join c.patient p
+        where (:registrationType is null or coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = :registrationType)
+          and (:dataSource is null or coalesce(c.dataSource, coalesce(p.dataSource, 'ACTUAL')) = :dataSource)
+          and (:fromDate is null or c.registrationDate >= :fromDate)
+          and (:toDate is null or c.registrationDate <= :toDate)
+          and (:specialization is null or lower(c.specialization) = lower(:specialization))
+          and (:doctor is null or lower(c.doctor) = lower(:doctor))
+          and (:patientType is null or lower(c.patientType) = lower(:patientType))
+          and (:unitName is null or lower(c.unitName) = lower(:unitName))
+          and (:feeType is null or lower(coalesce(c.feeType, '')) = lower(:feeType))
+          and (:caseType is null or lower(coalesce(c.caseType, '')) = lower(:caseType))
+        group by coalesce(nullif(trim(c.feeType), ''), 'Unspecified')
+        """)
+    List<Object[]> groupDashboardFeeType(
+        @Param("registrationType") String registrationType,
+        @Param("dataSource") String dataSource,
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate,
+        @Param("specialization") String specialization,
+        @Param("doctor") String doctor,
+        @Param("patientType") String patientType,
+        @Param("unitName") String unitName,
+        @Param("feeType") String feeType,
+        @Param("caseType") String caseType
+    );
+
+    @Query("""
+        select
+            case :groupField
+                when 'patientType' then coalesce(nullif(trim(c.patientType), ''), 'Unspecified')
+                when 'caseType' then coalesce(nullif(trim(c.caseType), ''), 'Unspecified')
+                else coalesce(nullif(trim(c.specialization), ''), 'Unspecified')
+            end,
+            count(c.id),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = 'NEW' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) <> 'NEW' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = 'NEW' and upper(trim(coalesce(p.gender, ''))) in ('MALE', 'M') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = 'NEW' and upper(trim(coalesce(p.gender, ''))) in ('FEMALE', 'F') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) <> 'NEW' and upper(trim(coalesce(p.gender, ''))) in ('MALE', 'M') then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) <> 'NEW' and upper(trim(coalesce(p.gender, ''))) in ('FEMALE', 'F') then 1 else 0 end), 0),
+            count(distinct p.id),
+            coalesce(sum(coalesce(c.consultationFee, 0)), 0),
+            coalesce(sum(coalesce(c.charity, 0)), 0),
+            coalesce(sum(coalesce(c.netAmount, case when (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) > 0 then (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) else 0 end)), 0)
+        from OpConsultation c
+        join c.patient p
+        where (:registrationType is null or coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = :registrationType)
+          and (:dataSource is null or coalesce(c.dataSource, coalesce(p.dataSource, 'ACTUAL')) = :dataSource)
+          and (:fromDate is null or c.registrationDate >= :fromDate)
+          and (:toDate is null or c.registrationDate <= :toDate)
+          and (:specialization is null or lower(c.specialization) = lower(:specialization))
+          and (:doctor is null or lower(c.doctor) = lower(:doctor))
+          and (:patientType is null or lower(c.patientType) = lower(:patientType))
+          and (:unitName is null or lower(c.unitName) = lower(:unitName))
+          and (:feeType is null or lower(coalesce(c.feeType, '')) = lower(:feeType))
+          and (:caseType is null or lower(coalesce(c.caseType, '')) = lower(:caseType))
+        group by
+            case :groupField
+                when 'patientType' then coalesce(nullif(trim(c.patientType), ''), 'Unspecified')
+                when 'caseType' then coalesce(nullif(trim(c.caseType), ''), 'Unspecified')
+                else coalesce(nullif(trim(c.specialization), ''), 'Unspecified')
+            end
+        """)
+    List<Object[]> groupDashboardByField(
+        @Param("registrationType") String registrationType,
+        @Param("dataSource") String dataSource,
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate,
+        @Param("specialization") String specialization,
+        @Param("doctor") String doctor,
+        @Param("patientType") String patientType,
+        @Param("unitName") String unitName,
+        @Param("feeType") String feeType,
+        @Param("caseType") String caseType,
+        @Param("groupField") String groupField
+    );
+
+    @Query("""
+        select
+            coalesce(nullif(trim(c.doctor), ''), 'Unspecified'),
+            coalesce(nullif(trim(c.specialization), ''), 'Unspecified'),
+            coalesce(nullif(trim(c.unitName), ''), 'Unspecified'),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = 'NEW' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) <> 'NEW' then 1 else 0 end), 0),
+            count(c.id),
+            coalesce(sum(coalesce(c.consultationFee, 0)), 0),
+            coalesce(sum(coalesce(c.charity, 0)), 0),
+            coalesce(sum(coalesce(c.netAmount, case when (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) > 0 then (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) else 0 end)), 0)
+        from OpConsultation c
+        join c.patient p
+        where (:registrationType is null or coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = :registrationType)
+          and (:dataSource is null or coalesce(c.dataSource, coalesce(p.dataSource, 'ACTUAL')) = :dataSource)
+          and (:fromDate is null or c.registrationDate >= :fromDate)
+          and (:toDate is null or c.registrationDate <= :toDate)
+          and (:specialization is null or lower(c.specialization) = lower(:specialization))
+          and (:doctor is null or lower(c.doctor) = lower(:doctor))
+          and (:patientType is null or lower(c.patientType) = lower(:patientType))
+          and (:unitName is null or lower(c.unitName) = lower(:unitName))
+          and (:feeType is null or lower(coalesce(c.feeType, '')) = lower(:feeType))
+          and (:caseType is null or lower(coalesce(c.caseType, '')) = lower(:caseType))
+        group by
+            coalesce(nullif(trim(c.doctor), ''), 'Unspecified'),
+            coalesce(nullif(trim(c.specialization), ''), 'Unspecified'),
+            coalesce(nullif(trim(c.unitName), ''), 'Unspecified')
+        """)
+    List<Object[]> groupDashboardDoctorUnit(
+        @Param("registrationType") String registrationType,
+        @Param("dataSource") String dataSource,
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate,
+        @Param("specialization") String specialization,
+        @Param("doctor") String doctor,
+        @Param("patientType") String patientType,
+        @Param("unitName") String unitName,
+        @Param("feeType") String feeType,
+        @Param("caseType") String caseType
+    );
+
+    @Query("""
+        select
+            coalesce(nullif(trim(c.createdBy), ''), 'SYSTEM'),
+            count(c.id),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = 'NEW' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) <> 'NEW' then 1 else 0 end), 0),
+            coalesce(sum(coalesce(c.consultationFee, 0)), 0),
+            coalesce(sum(coalesce(c.charity, 0)), 0),
+            coalesce(sum(coalesce(c.netAmount, case when (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) > 0 then (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) else 0 end)), 0),
+            coalesce(sum(case when upper(trim(coalesce(c.feeType, ''))) = 'CASH' then coalesce(c.netAmount, case when (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) > 0 then (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) else 0 end) else 0 end), 0),
+            coalesce(sum(case when upper(trim(coalesce(c.feeType, ''))) <> 'CASH' then coalesce(c.netAmount, case when (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) > 0 then (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) else 0 end) else 0 end), 0)
+        from OpConsultation c
+        join c.patient p
+        where (:registrationType is null or coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = :registrationType)
+          and (:dataSource is null or coalesce(c.dataSource, coalesce(p.dataSource, 'ACTUAL')) = :dataSource)
+          and (:fromDate is null or c.registrationDate >= :fromDate)
+          and (:toDate is null or c.registrationDate <= :toDate)
+          and (:specialization is null or lower(c.specialization) = lower(:specialization))
+          and (:doctor is null or lower(c.doctor) = lower(:doctor))
+          and (:patientType is null or lower(c.patientType) = lower(:patientType))
+          and (:unitName is null or lower(c.unitName) = lower(:unitName))
+          and (:feeType is null or lower(coalesce(c.feeType, '')) = lower(:feeType))
+          and (:caseType is null or lower(coalesce(c.caseType, '')) = lower(:caseType))
+        group by coalesce(nullif(trim(c.createdBy), ''), 'SYSTEM')
+        """)
+    List<Object[]> groupDashboardCounter(
+        @Param("registrationType") String registrationType,
+        @Param("dataSource") String dataSource,
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate,
+        @Param("specialization") String specialization,
+        @Param("doctor") String doctor,
+        @Param("patientType") String patientType,
+        @Param("unitName") String unitName,
+        @Param("feeType") String feeType,
+        @Param("caseType") String caseType
+    );
+
+    @Query("""
+        select
+            c.registrationDate,
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = 'NEW' then 1 else 0 end), 0),
+            coalesce(sum(case when coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) <> 'NEW' then 1 else 0 end), 0),
+            count(c.id),
+            coalesce(sum(coalesce(c.netAmount, case when (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) > 0 then (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) else 0 end)), 0)
+        from OpConsultation c
+        join c.patient p
+        where c.registrationDate is not null
+          and (:registrationType is null or coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = :registrationType)
+          and (:dataSource is null or coalesce(c.dataSource, coalesce(p.dataSource, 'ACTUAL')) = :dataSource)
+          and (:fromDate is null or c.registrationDate >= :fromDate)
+          and (:toDate is null or c.registrationDate <= :toDate)
+          and (:specialization is null or lower(c.specialization) = lower(:specialization))
+          and (:doctor is null or lower(c.doctor) = lower(:doctor))
+          and (:patientType is null or lower(c.patientType) = lower(:patientType))
+          and (:unitName is null or lower(c.unitName) = lower(:unitName))
+          and (:feeType is null or lower(coalesce(c.feeType, '')) = lower(:feeType))
+          and (:caseType is null or lower(coalesce(c.caseType, '')) = lower(:caseType))
+        group by c.registrationDate
+        order by c.registrationDate asc
+        """)
+    List<Object[]> groupDashboardDailyTrend(
+        @Param("registrationType") String registrationType,
+        @Param("dataSource") String dataSource,
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate,
+        @Param("specialization") String specialization,
+        @Param("doctor") String doctor,
+        @Param("patientType") String patientType,
+        @Param("unitName") String unitName,
+        @Param("feeType") String feeType,
+        @Param("caseType") String caseType
+    );
+
+    @Query("""
+        select
+            coalesce(nullif(trim(addr.district), ''), coalesce(nullif(trim(p.city), ''), 'Unspecified')),
+            coalesce(nullif(trim(addr.mandal), ''), '—'),
+            coalesce(nullif(trim(addr.village), ''), '—'),
+            count(c.id),
+            count(distinct p.id),
+            coalesce(sum(coalesce(c.netAmount, case when (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) > 0 then (coalesce(c.consultationFee, 0) - coalesce(c.charity, 0)) else 0 end)), 0)
+        from OpConsultation c
+        join c.patient p
+        left join p.addressRecord addr
+        where (:registrationType is null or coalesce(c.registrationType, case when c.opid = p.opid then 'NEW' else 'OLD' end) = :registrationType)
+          and (:dataSource is null or coalesce(c.dataSource, coalesce(p.dataSource, 'ACTUAL')) = :dataSource)
+          and (:fromDate is null or c.registrationDate >= :fromDate)
+          and (:toDate is null or c.registrationDate <= :toDate)
+          and (:specialization is null or lower(c.specialization) = lower(:specialization))
+          and (:doctor is null or lower(c.doctor) = lower(:doctor))
+          and (:patientType is null or lower(c.patientType) = lower(:patientType))
+          and (:unitName is null or lower(c.unitName) = lower(:unitName))
+          and (:feeType is null or lower(coalesce(c.feeType, '')) = lower(:feeType))
+          and (:caseType is null or lower(coalesce(c.caseType, '')) = lower(:caseType))
+        group by
+            coalesce(nullif(trim(addr.district), ''), coalesce(nullif(trim(p.city), ''), 'Unspecified')),
+            coalesce(nullif(trim(addr.mandal), ''), '—'),
+            coalesce(nullif(trim(addr.village), ''), '—')
+        order by count(c.id) desc
+        """)
+    List<Object[]> groupDashboardGeography(
+        @Param("registrationType") String registrationType,
+        @Param("dataSource") String dataSource,
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate,
+        @Param("specialization") String specialization,
+        @Param("doctor") String doctor,
+        @Param("patientType") String patientType,
+        @Param("unitName") String unitName,
+        @Param("feeType") String feeType,
+        @Param("caseType") String caseType,
+        Pageable pageable
     );
 }

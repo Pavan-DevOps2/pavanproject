@@ -93,7 +93,7 @@ public class IpManagementService {
     }
 
     @Transactional
-    public synchronized IpDepartment createDepartment(DepartmentRequest request) {
+    public IpDepartment createDepartment(DepartmentRequest request) {
         String name = request.name().trim();
         if (departmentRepository.existsByNameIgnoreCase(name)) {
             throw new ResponseStatusException(
@@ -108,7 +108,7 @@ public class IpManagementService {
     }
 
     @Transactional
-    public synchronized IpDepartment updateDepartment(Long departmentId, DepartmentRequest request) {
+    public IpDepartment updateDepartment(Long departmentId, DepartmentRequest request) {
         IpDepartment dept = departmentRepository.findById(departmentId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Department not found"));
         String name = request.name().trim();
@@ -138,7 +138,7 @@ public class IpManagementService {
     }
 
     @Transactional
-    public synchronized IpDepartment toggleDepartmentStatus(Long departmentId) {
+    public IpDepartment toggleDepartmentStatus(Long departmentId) {
         IpDepartment dept = departmentRepository.findById(departmentId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Department not found"));
         dept.setActive(!dept.isActive());
@@ -151,7 +151,7 @@ public class IpManagementService {
     }
 
     @Transactional
-    public synchronized IpWard createWard(WardRequest request) {
+    public IpWard createWard(WardRequest request) {
         String wardName = request.wardName().trim().toUpperCase();
         String deptName = request.departmentName().trim();
         if (wardRepository.existsByWardNameIgnoreCase(wardName)) {
@@ -169,7 +169,7 @@ public class IpManagementService {
     }
 
     @Transactional
-    public synchronized IpWard updateWard(Long wardId, WardRequest request) {
+    public IpWard updateWard(Long wardId, WardRequest request) {
         IpWard ward = wardRepository.findById(wardId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ward not found"));
         String wardName = request.wardName().trim().toUpperCase();
@@ -234,7 +234,7 @@ public class IpManagementService {
     }
 
     @Transactional
-    public synchronized IpWard toggleWardStatus(Long wardId) {
+    public IpWard toggleWardStatus(Long wardId) {
         IpWard ward = wardRepository.findById(wardId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ward not found"));
         ward.setActive(!ward.isActive());
@@ -242,7 +242,7 @@ public class IpManagementService {
     }
 
     @Transactional
-    public synchronized WardBed createBed(BedRequest request) {
+    public WardBed createBed(BedRequest request) {
         String wardName = request.wardName().trim().toUpperCase();
         String bedNumber = request.bedNumber().trim().toUpperCase();
         String bedType = request.bedType().trim().toUpperCase();
@@ -267,7 +267,7 @@ public class IpManagementService {
     }
 
     @Transactional
-    public synchronized WardBed updateBed(Long bedId, BedRequest request) {
+    public WardBed updateBed(Long bedId, BedRequest request) {
         WardBed bed = wardBedRepository.findById(bedId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bed not found"));
         if ("OCCUPIED".equalsIgnoreCase(bed.getStatus())) {
@@ -299,7 +299,7 @@ public class IpManagementService {
     }
 
     @Transactional
-    public synchronized WardBed toggleBedStatus(Long bedId) {
+    public WardBed toggleBedStatus(Long bedId) {
         WardBed bed = wardBedRepository.findById(bedId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bed not found"));
         if ("OCCUPIED".equalsIgnoreCase(bed.getStatus())) {
@@ -313,7 +313,7 @@ public class IpManagementService {
     }
 
     @Transactional
-    public synchronized void deleteWard(Long wardId) {
+    public void deleteWard(Long wardId) {
         IpWard ward = wardRepository.findById(wardId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ward not found"));
         List<WardBed> beds = wardBedRepository.findByWardNameIgnoreCase(ward.getWardName());
@@ -329,7 +329,7 @@ public class IpManagementService {
     }
 
     @Transactional
-    public synchronized void deleteBed(Long bedId) {
+    public void deleteBed(Long bedId) {
         WardBed bed = wardBedRepository.findById(bedId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bed not found"));
         if ("OCCUPIED".equalsIgnoreCase(bed.getStatus())) {

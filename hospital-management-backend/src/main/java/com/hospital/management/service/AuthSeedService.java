@@ -106,6 +106,12 @@ public class AuthSeedService {
             new PermSeed("OT_ANESTHESIA", "OT", "OT Anesthesia & PACU Recovery", "Record intra-op anesthesia flowsheet, vitals timeline, and PACU Aldrete discharge"),
             new PermSeed("OT_MASTERS", "OT", "OT Masters Setup", "Configure OT rooms, surgery/package tariffs, and equipment/CSSD trays"),
             new PermSeed("OT_REPORTS", "REPORTS", "OT Registers & NABH Analytics", "View and export OT surgery registers, implant logs, and NABH KPIs"),
+            new PermSeed("STORE_VIEW", "STORE", "Central Store Dashboard & Stock View", "View Central Store dashboard, Total Hospital Stock, and Ward-wise balances"),
+            new PermSeed("STORE_MASTER", "STORE", "Central Store Masters & Par Levels", "Manage store locations, unified item catalogue, and ward par levels"),
+            new PermSeed("STORE_PROCUREMENT", "STORE", "Central Store PO & GRN Procurement", "Create vendor purchase orders and receive GRN stock into Central Store"),
+            new PermSeed("STORE_ISSUE", "STORE", "Central Store Indent Approval & Issue", "Approve ward indents, dispatch FEFO batches, adjust stock, and accept returns"),
+            new PermSeed("STORE_INDENT", "STORE", "Ward/Dept Store Indent & Receipt", "Raise ward/dept replenishment indents, confirm delivery receipt, and log consumption"),
+            new PermSeed("STORE_REPORTS", "REPORTS", "Central Store Reports & Valuation", "View and export stock ledger, expiry, ward consumption cost, and ABC analytics"),
             new PermSeed("REPORT_PATIENT_SOURCE", "REPORTS", "Patient List Source", "Filter Actual vs System patient source across all reports"),
             new PermSeed("ADMIN_MASTER", "ADMIN", "Hospital Setup Masters", "Manage OP specializations, IP wards/beds, address masters"),
             new PermSeed("ADMIN_USERS", "ADMIN", "User & Role Security Management", "Create staff users, manage roles/permissions, view login audits")
@@ -226,6 +232,18 @@ public class AuthSeedService {
                 "Consultant Anesthetist",
                 "Pre-anesthetic checkup (PAC), WHO Safety Checklist, intra-op anesthesia records, and PACU recovery clearance",
                 Set.of("OT_VIEW", "OT_PREOP_PAC", "OT_INTRAOP_NURSE", "OT_ANESTHESIA", "OT_REPORTS", "OP_VIEW", "IP_VIEW", "DOCTOR_WORKBENCH")
+            ),
+            new RoleSeed(
+                "STORE_MANAGER",
+                "Central Store Manager",
+                "Full Central Store control: masters, PO/GRN procurement, indent approval, FEFO issues, ward par levels, and valuation reports",
+                Set.of("STORE_VIEW", "STORE_MASTER", "STORE_PROCUREMENT", "STORE_ISSUE", "STORE_INDENT", "STORE_REPORTS", "PHARMACY_MASTER", "IP_VIEW")
+            ),
+            new RoleSeed(
+                "STORE_KEEPER",
+                "Central Store Keeper",
+                "Day-to-day GRN receipt, FEFO indent dispatch, inter-store transfers, and stock adjustments",
+                Set.of("STORE_VIEW", "STORE_PROCUREMENT", "STORE_ISSUE", "STORE_INDENT", "STORE_REPORTS", "IP_VIEW")
             )
         );
 
@@ -257,7 +275,8 @@ public class AuthSeedService {
             "BB_VIEW", "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS",
             "RAD_VIEW", "RAD_WORKBENCH", "RAD_VERIFY", "RAD_MASTERS", "RAD_REPORTS",
             "MRD_VIEW", "MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_MASTERS", "MRD_REPORTS",
-            "OT_VIEW", "OT_SCHEDULE", "OT_PREOP_PAC", "OT_INTRAOP_NURSE", "OT_SURGEON_NOTES", "OT_ANESTHESIA", "OT_MASTERS", "OT_REPORTS"
+            "OT_VIEW", "OT_SCHEDULE", "OT_PREOP_PAC", "OT_INTRAOP_NURSE", "OT_SURGEON_NOTES", "OT_ANESTHESIA", "OT_MASTERS", "OT_REPORTS",
+            "STORE_VIEW", "STORE_MASTER", "STORE_PROCUREMENT", "STORE_ISSUE", "STORE_INDENT", "STORE_REPORTS"
         ));
         syncRolePermissions(map.get("PATHOLOGIST"), perms, List.of("BB_VIEW", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_REPORTS"));
         syncRolePermissions(map.get("DOCTOR"), perms, List.of(
@@ -266,7 +285,13 @@ public class AuthSeedService {
             "MRD_VIEW", "MRD_REPORTS",
             "OT_VIEW", "OT_SCHEDULE", "OT_SURGEON_NOTES", "OT_REPORTS"
         ));
-        syncRolePermissions(map.get("NURSE"), perms, List.of("BB_VIEW", "BB_TRANSFUSION_NURSE", "BB_CROSSMATCH_ISSUE", "RAD_VIEW", "OT_VIEW", "OT_PREOP_PAC"));
+        syncRolePermissions(map.get("NURSE"), perms, List.of("BB_VIEW", "BB_TRANSFUSION_NURSE", "BB_CROSSMATCH_ISSUE", "RAD_VIEW", "OT_VIEW", "OT_PREOP_PAC", "STORE_INDENT", "STORE_VIEW"));
+        syncRolePermissions(map.get("PHARMACIST"), perms, List.of("STORE_INDENT", "STORE_VIEW"));
+        syncRolePermissions(map.get("LAB_TECH"), perms, List.of("STORE_INDENT", "STORE_VIEW"));
+        syncRolePermissions(map.get("OT_NURSE"), perms, List.of("STORE_INDENT", "STORE_VIEW"));
+        syncRolePermissions(map.get("RADIOLOGY_TECH"), perms, List.of("STORE_INDENT", "STORE_VIEW"));
+        syncRolePermissions(map.get("RADIOLOGIST"), perms, List.of("STORE_INDENT", "STORE_VIEW"));
+        syncRolePermissions(map.get("MRD_OFFICER"), perms, List.of("STORE_INDENT", "STORE_VIEW"));
         syncRolePermissions(map.get("IP_DESK"), perms, List.of("OT_VIEW", "OT_SCHEDULE"));
         syncRolePermissions(map.get("BILLING_CLERK"), perms, List.of("OT_VIEW"));
         return map;
@@ -305,7 +330,9 @@ public class AuthSeedService {
             new UserSeed("EMP-010", "bloodbank", "Blood@123", "Karthik Blood Centre Officer", "Blood Centre Officer", "Blood Centre", "BLOOD_BANK_TECH"),
             new UserSeed("EMP-011", "mrd", "Mrd@123", "Ananya MRD Officer", "Medical Records Officer", "Medical Records (MRD)", "MRD_OFFICER"),
             new UserSeed("EMP-012", "otnurse", "OtNurse@123", "Lakshmi OT Nurse", "Senior OT Scrub Nurse", "Operation Theater", "OT_NURSE"),
-            new UserSeed("EMP-013", "anesthetist", "Anesth@123", "Dr. Vikram Anesthetist", "Consultant Anesthetist", "Anesthesiology", "ANESTHETIST")
+            new UserSeed("EMP-013", "anesthetist", "Anesth@123", "Dr. Vikram Anesthetist", "Consultant Anesthetist", "Anesthesiology", "ANESTHETIST"),
+            new UserSeed("EMP-014", "storemgr", "StoreMgr@123", "Prakash Store Manager", "Central Store Manager", "Central Stores", "STORE_MANAGER"),
+            new UserSeed("EMP-015", "storekeeper", "StoreKeep@123", "Naveen Store Keeper", "Central Store Keeper", "Central Stores", "STORE_KEEPER")
         );
 
         for (UserSeed seed : seeds) {

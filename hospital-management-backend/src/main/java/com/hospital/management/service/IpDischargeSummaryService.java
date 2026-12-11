@@ -26,6 +26,7 @@ import com.hospital.management.security.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -237,8 +238,11 @@ public class IpDischargeSummaryService {
         return draft;
     }
 
+    @Autowired(required = false)
+    private IdSequenceService sequenceService;
+
     @Transactional
-    public synchronized IpDischargeSummaryResponse saveDraft(IpDischargeSummaryRequest request) {
+    public IpDischargeSummaryResponse saveDraft(IpDischargeSummaryRequest request) {
         IpAdmission admission = admissionRepository.findByIpidWithPatient(request.ipid().trim())
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "IP admission not found for IPID: " + request.ipid()
@@ -297,7 +301,7 @@ public class IpDischargeSummaryService {
     }
 
     @Transactional
-    public synchronized IpDischargeSummaryResponse finalizeSummary(
+    public IpDischargeSummaryResponse finalizeSummary(
         String ipid,
         boolean dischargeNow,
         String bedNextStatus
@@ -351,7 +355,7 @@ public class IpDischargeSummaryService {
     }
 
     @Transactional
-    public synchronized IpDischargeSummary getOrCreateDraftSummary(IpAdmission admission) {
+    public IpDischargeSummary getOrCreateDraftSummary(IpAdmission admission) {
         return summaryRepository.findByIpidWithAdmission(admission.getIpid())
             .orElseGet(() -> {
                 IpDischargeSummary ds = new IpDischargeSummary();
@@ -366,7 +370,7 @@ public class IpDischargeSummaryService {
     }
 
     @Transactional
-    public synchronized IpDischargeSummary syncBillingClearance(IpAdmission admission, boolean cleared, String actor) {
+    public IpDischargeSummary syncBillingClearance(IpAdmission admission, boolean cleared, String actor) {
         IpDischargeSummary ds = prepareMutableDraft(admission);
         ds.setBillingCleared(cleared);
         if (cleared) {
@@ -380,7 +384,7 @@ public class IpDischargeSummaryService {
     }
 
     @Transactional
-    public synchronized IpDischargeSummary syncPharmacyClearance(IpAdmission admission, boolean cleared) {
+    public IpDischargeSummary syncPharmacyClearance(IpAdmission admission, boolean cleared) {
         IpDischargeSummary ds = prepareMutableDraft(admission);
         ds.setPharmacyCleared(cleared);
         return updateReadyStatusAndSave(ds);
@@ -492,6 +496,14 @@ public class IpDischargeSummaryService {
 
     private String generateNextSummaryCode(LocalDate date) {
         String prefix = "DS-" + date.format(DATE);
+        if (sequenceService != null) {
+            return sequenceService.nextDailyCode(
+                prefix,
+                () -> summaryRepository.findMaxSummaryCodeByPrefix(prefix),
+                summaryRepository::existsBySummaryCode,
+                4
+            );
+        }
         long serial = extractSuffix(summaryRepository.findMaxSummaryCodeByPrefix(prefix), prefix) + 1;
         String candidate = prefix + String.format("%04d", serial);
         while (summaryRepository.existsBySummaryCode(candidate)) {

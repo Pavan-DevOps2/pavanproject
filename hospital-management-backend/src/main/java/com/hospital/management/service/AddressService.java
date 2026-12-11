@@ -33,7 +33,7 @@ public class AddressService {
     }
 
     @Transactional
-    public synchronized AddressResponse create(AddressRequest request) {
+    public AddressResponse create(AddressRequest request) {
         NormalizedAddress norm = normalizeAndCanonicalize(request, repository.findByPmrnIsNullOrderByIdDesc());
         validateAtLeastOneField(norm);
         ensureNoDuplicate(norm, null);
@@ -44,7 +44,7 @@ public class AddressService {
     }
 
     @Transactional
-    public synchronized AddressResponse update(Long id, AddressRequest request) {
+    public AddressResponse update(Long id, AddressRequest request) {
         Address addr = repository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Address not found"));
         NormalizedAddress norm = normalizeAndCanonicalize(request, repository.findByPmrnIsNullOrderByIdDesc());
@@ -60,7 +60,7 @@ public class AddressService {
     }
 
     @Transactional
-    public synchronized AddressResponse toggleStatus(Long id) {
+    public AddressResponse toggleStatus(Long id) {
         Address addr = repository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Address not found"));
         addr.setActive(!addr.isActive());

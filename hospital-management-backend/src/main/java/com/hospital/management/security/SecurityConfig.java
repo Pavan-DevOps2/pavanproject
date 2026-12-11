@@ -37,11 +37,17 @@ public class SecurityConfig {
     }
 
     @Bean
+    public AuthPrincipalCache authPrincipalCache() {
+        return new AuthPrincipalCache();
+    }
+
+    @Bean
     public JwtAuthenticationFilter jwtAuthenticationFilter(
         JwtService jwtService,
-        AppUserRepository userRepository
+        AppUserRepository userRepository,
+        AuthPrincipalCache authPrincipalCache
     ) {
-        return new JwtAuthenticationFilter(jwtService, userRepository);
+        return new JwtAuthenticationFilter(jwtService, userRepository, authPrincipalCache);
     }
 
     @Bean
@@ -183,6 +189,16 @@ public class SecurityConfig {
                 )
                 .requestMatchers(HttpMethod.GET, "/api/lab/**").authenticated()
                 .requestMatchers("/api/lab/**").hasAuthority("LAB_MASTERS")
+                // Pharmacy Multi-Location Store (Nursing, OT, Lab, Radiology - NOT MRD)
+                .requestMatchers(HttpMethod.GET, "/api/pharmacy/store/**").hasAnyAuthority(
+                    "PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS",
+                    "NURSING_VIEW", "NURSING_CARE", "OT_VIEW", "OT_INTRAOP_NURSE",
+                    "LAB_WORKBENCH", "RAD_VIEW", "RAD_WORKBENCH"
+                )
+                .requestMatchers("/api/pharmacy/store/**").hasAnyAuthority(
+                    "PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE",
+                    "NURSING_CARE", "OT_INTRAOP_NURSE", "LAB_WORKBENCH", "RAD_WORKBENCH"
+                )
                 .requestMatchers(HttpMethod.GET, "/api/pharmacy/**").hasAnyAuthority(
                     "PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS",
                     "DOCTOR_WORKBENCH", "OP_CONSULTATION", "DOCTOR_ORDERS",
@@ -220,6 +236,18 @@ public class SecurityConfig {
                 .requestMatchers("/api/ot/**").hasAnyAuthority(
                     "OT_SCHEDULE", "OT_PREOP_PAC", "OT_INTRAOP_NURSE", "OT_SURGEON_NOTES",
                     "OT_ANESTHESIA", "OT_MASTERS", "DOCTOR_WORKBENCH", "DOCTOR_ORDERS", "OP_CONSULTATION", "NURSING_CARE", "BILLING_IP", "BILLING_OP"
+                )
+
+                // Central Store & Ward-Wise Inventory (General Items Only; includes Nursing, OT, Lab, Radiology, MRD)
+                .requestMatchers(HttpMethod.GET, "/api/central-store/**").hasAnyAuthority(
+                    "STORE_VIEW", "STORE_MASTER", "STORE_PROCUREMENT", "STORE_ISSUE", "STORE_INDENT", "STORE_REPORTS",
+                    "NURSING_VIEW", "NURSING_CARE", "OT_VIEW", "OT_INTRAOP_NURSE", "LAB_WORKBENCH",
+                    "RAD_VIEW", "RAD_WORKBENCH", "MRD_VIEW", "MRD_FILES", "MRD_MASTERS"
+                )
+                .requestMatchers("/api/central-store/**").hasAnyAuthority(
+                    "STORE_MASTER", "STORE_PROCUREMENT", "STORE_ISSUE", "STORE_INDENT",
+                    "NURSING_CARE", "OT_INTRAOP_NURSE", "LAB_WORKBENCH",
+                    "RAD_WORKBENCH", "MRD_FILES", "MRD_MASTERS"
                 )
 
                 .anyRequest().authenticated()

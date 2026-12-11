@@ -9,6 +9,7 @@ import java.time.LocalDate;
     name = "medicine_stock_batch",
     indexes = {
         @Index(name = "idx_med_batch_med_exp", columnList = "medicine_id, expiryDate"),
+        @Index(name = "idx_med_batch_loc_med", columnList = "store_location_id, medicine_id"),
         @Index(name = "idx_med_batch_expiry", columnList = "expiryDate"),
         @Index(name = "idx_med_batch_active", columnList = "active")
     }
@@ -22,6 +23,10 @@ public class MedicineStockBatch extends LabAuditEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "medicine_id", nullable = false, foreignKey = @ForeignKey(name = "fk_med_batch_medicine"))
     private MedicineMaster medicine;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "store_location_id", foreignKey = @ForeignKey(name = "fk_med_batch_store_loc"))
+    private PharmacyStoreLocation storeLocation;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "supplier_id", foreignKey = @ForeignKey(name = "fk_med_batch_supplier"))
@@ -64,6 +69,9 @@ public class MedicineStockBatch extends LabAuditEntity {
 
     public MedicineMaster getMedicine() { return medicine; }
     public void setMedicine(MedicineMaster medicine) { this.medicine = medicine; }
+
+    public PharmacyStoreLocation getStoreLocation() { return storeLocation; }
+    public void setStoreLocation(PharmacyStoreLocation storeLocation) { this.storeLocation = storeLocation; }
 
     public PharmacySupplier getSupplier() { return supplier; }
     public void setSupplier(PharmacySupplier supplier) { this.supplier = supplier; }

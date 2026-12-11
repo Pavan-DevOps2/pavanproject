@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { ClipboardCheck, HeartPulse, LayoutDashboard } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ClipboardCheck, HeartPulse, LayoutDashboard, Package } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { usePersistedTab } from './usePersistedTab';
 import { getIpBedStatus } from './api';
+import { scrollElementIntoView } from './opUtils';
 import NurseDashboardScreen from './NurseDashboardScreen';
 import NursingPatientChartScreen, { NURSING_PATIENT_TABS } from './NursingPatientChartScreen';
 import ShiftHandoverScreen from './ShiftHandoverScreen';
+import NursingWardStoreTab from './NursingWardStoreTab';
 
 export default function NursingModule() {
   const { hasAnyPermission } = useAuth();
@@ -18,6 +20,7 @@ export default function NursingModule() {
   const canCare = hasAnyPermission('NURSING_CARE', 'NURSING_VIEW');
   const canMar = hasAnyPermission('NURSING_MAR', 'NURSING_VIEW');
   const canHandover = hasAnyPermission('NURSING_REPORTS', 'NURSING_CARE', 'NURSING_VIEW');
+  const canWardStore = hasAnyPermission('STORE_INDENT', 'STORE_VIEW', 'NURSING_CARE', 'NURSING_VIEW');
   const canBloodRequest = hasAnyPermission(
     'NURSING_CARE',
     'NURSING_VIEW',
@@ -53,7 +56,7 @@ export default function NursingModule() {
   const [tab, setTab] = usePersistedTab(
     'hms_nursing_tab',
     firstAllowed,
-    ['dashboard', 'patient-chart', 'handover']
+    ['dashboard', 'patient-chart', 'handover', 'ward-store']
   );
   const [patientTab, setPatientTab] = usePersistedTab(
     'hms_nursing_patient_tab',
@@ -63,6 +66,12 @@ export default function NursingModule() {
   const [wardName, setWardName] = useState('');
   const [wards, setWards] = useState([]);
   const [selectedIpid, setSelectedIpid] = useState('');
+  const moduleTopRef = useRef(null);
+
+  const selectTab = nextTab => {
+    setTab(nextTab);
+    scrollElementIntoView(moduleTopRef.current, 'start');
+  };
 
   useEffect(() => {
     getIpBedStatus({})
@@ -74,12 +83,13 @@ export default function NursingModule() {
     const allowedMap = {
       dashboard: canDashboard,
       'patient-chart': canPatientChart,
-      handover: canHandover
+      handover: canHandover,
+      'ward-store': canWardStore
     };
     if (!allowedMap[tab]) {
       setTab(firstAllowed());
     }
-  }, [canDashboard, canPatientChart, canHandover]);
+  }, [canDashboard, canPatientChart, canHandover, canWardStore]);
 
   const jumpToPatientTab = (nextTab, ipid) => {
     setSelectedIpid(ipid || '');
@@ -92,13 +102,13 @@ export default function NursingModule() {
   };
 
   return (
-    <div>
+    <div ref={moduleTopRef}>
       <div className="tabs">
         {canDashboard && (
           <button
             type="button"
             className={tab === 'dashboard' ? 'selected' : ''}
-            onClick={() => setTab('dashboard')}
+            onClick={() => selectTab('dashboard')}
           >
             <LayoutDashboard size={16} /> Nurse Dashboard
           </button>
@@ -107,7 +117,7 @@ export default function NursingModule() {
           <button
             type="button"
             className={tab === 'patient-chart' ? 'selected' : ''}
-            onClick={() => setTab('patient-chart')}
+            onClick={() => selectTab('patient-chart')}
           >
             <HeartPulse size={16} /> Nursing Patient Chart
           </button>
@@ -116,9 +126,18 @@ export default function NursingModule() {
           <button
             type="button"
             className={tab === 'handover' ? 'selected' : ''}
-            onClick={() => setTab('handover')}
+            onClick={() => selectTab('handover')}
           >
             <ClipboardCheck size={16} /> Handover &amp; Shift Reports
+          </button>
+        )}
+        {canWardStore && (
+          <button
+            type="button"
+            className={tab === 'ward-store' ? 'selected' : ''}
+            onClick={() => selectTab('ward-store')}
+          >
+            <Package size={16} /> Ward Stock &amp; Indent
           </button>
         )}
       </div>
@@ -142,6 +161,9 @@ export default function NursingModule() {
       )}
       {canHandover && tab === 'handover' && (
         <ShiftHandoverScreen wardName={wardName} wards={wards} />
+      )}
+      {canWardStore && tab === 'ward-store' && (
+        <NursingWardStoreTab wardName={wardName} />
       )}
     </div>
   );

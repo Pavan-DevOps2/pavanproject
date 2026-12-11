@@ -60,7 +60,7 @@ public class OpDoctorScheduleService {
     }
 
     @Transactional
-    public synchronized List<OpDoctorScheduleResponse> create(OpDoctorScheduleRequest request) {
+    public List<OpDoctorScheduleResponse> create(OpDoctorScheduleRequest request) {
         OpDepartment dept = departmentRepository.findById(request.departmentId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "OP department not found"));
 
@@ -108,7 +108,7 @@ public class OpDoctorScheduleService {
     }
 
     @Transactional
-    public synchronized OpDoctorScheduleResponse update(Long id, OpDoctorScheduleRequest request) {
+    public OpDoctorScheduleResponse update(Long id, OpDoctorScheduleRequest request) {
         OpDoctorSchedule existing = scheduleRepository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor schedule not found"));
         OpDepartment dept = departmentRepository.findById(request.departmentId())
@@ -143,7 +143,7 @@ public class OpDoctorScheduleService {
     }
 
     @Transactional
-    public synchronized OpDoctorScheduleResponse toggleStatus(Long id) {
+    public OpDoctorScheduleResponse toggleStatus(Long id) {
         OpDoctorSchedule existing = scheduleRepository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor schedule not found"));
         existing.setActive(!existing.isActive());
@@ -151,7 +151,7 @@ public class OpDoctorScheduleService {
     }
 
     @Transactional
-    public synchronized void delete(Long id) {
+    public void delete(Long id) {
         OpDoctorSchedule existing = scheduleRepository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor schedule not found"));
         scheduleRepository.delete(existing);

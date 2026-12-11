@@ -93,6 +93,9 @@ public class NursingStationService {
     private IpDailyRoundNoteRepository roundRepository;
     private IpServiceOrderRepository serviceOrderRepository;
     private NursingProgressNoteRepository progressNoteRepository;
+
+    @Autowired(required = false)
+    private IdSequenceService sequenceService;
     private NursingLineTrackerRepository lineTrackerRepository;
     private IpDischargeSummaryRepository dischargeSummaryRepository;
     private IpDischargeSummaryService dischargeSummaryService;
@@ -314,7 +317,7 @@ public class NursingStationService {
     }
 
     @Transactional
-    public synchronized NursingCarePlanResponse createCarePlan(NursingCarePlanRequest r) {
+    public NursingCarePlanResponse createCarePlan(NursingCarePlanRequest r) {
         IpAdmission adm = requireAdmittedPatient(r.ipid());
         NursingCarePlan plan = new NursingCarePlan();
         plan.setPlanCode(nextCode("NCP-", carePlanRepository.findMaxPlanCodeByPrefix("NCP-" + LocalDate.now().format(DATE)), carePlanRepository::existsByPlanCode));
@@ -405,7 +408,7 @@ public class NursingStationService {
     }
 
     @Transactional
-    public synchronized MedicationOrderResponse createMedicationOrder(MedicationOrderRequest r) {
+    public MedicationOrderResponse createMedicationOrder(MedicationOrderRequest r) {
         IpAdmission adm = requireAdmittedPatient(r.ipid());
         String freq = trimOrDefault(r.frequency(), "BD").toUpperCase();
         String times = trimToNull(r.scheduleTimes());
@@ -566,7 +569,7 @@ public class NursingStationService {
     }
 
     @Transactional
-    public synchronized ShiftHandoverResponse generateOrGetHandover(LocalDate shiftDate, String shiftType, String wardName) {
+    public ShiftHandoverResponse generateOrGetHandover(LocalDate shiftDate, String shiftType, String wardName) {
         String ward = trimToNull(wardName);
         if (ward == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ward name is required for shift handover");
@@ -871,7 +874,7 @@ public class NursingStationService {
     }
 
     @Transactional
-    public synchronized IpDischargeSummaryResponse completeNursingDischargeClearance(
+    public IpDischargeSummaryResponse completeNursingDischargeClearance(
         String ipid,
         NursingDischargeClearanceRequest req
     ) {
@@ -1362,6 +1365,9 @@ public class NursingStationService {
 
     private String nextCode(String basePrefix, Optional<String> maxCode, Predicate<String> existsCheck) {
         String fullPrefix = basePrefix + LocalDate.now().format(DATE);
+        if (sequenceService != null) {
+            return sequenceService.nextDailyCode(fullPrefix, () -> maxCode, existsCheck, 4);
+        }
         long serial = 1L;
         if (maxCode.isPresent() && maxCode.get().startsWith(fullPrefix)) {
             try {

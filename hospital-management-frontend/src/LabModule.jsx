@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   BedDouble,
@@ -9,11 +9,14 @@ import {
   LayoutDashboard,
   Link2,
   ListChecks,
+  Package,
   TestTube2,
   UserCheck
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { usePersistedTab } from './usePersistedTab';
+import { scrollElementIntoView } from './opUtils';
+import DeptStoreIndentTab from './DeptStoreIndentTab';
 import LabDashboardScreen from './LabDashboardScreen';
 import LabDepartmentMaster from './LabDepartmentMaster';
 import LabEncounterWorkbench from './LabEncounterWorkbench';
@@ -40,12 +43,14 @@ export default function LabModule() {
   const canDashboard = hasAnyPermission('LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_REPORTS');
   const canWorkbench = hasAnyPermission('LAB_WORKBENCH', 'LAB_VERIFY');
   const canReports = hasPermission('LAB_REPORTS');
+  const canStore = hasAnyPermission('LAB_WORKBENCH', 'LAB_VERIFY', 'LAB_MASTERS', 'STORE_INDENT');
   const canMasters = hasPermission('LAB_MASTERS');
 
   const firstAllowed = () => {
     if (canDashboard) return 'dashboard';
     if (canWorkbench) return 'opLab';
     if (canReports) return 'opReport';
+    if (canStore) return 'store';
     if (canMasters) return 'masters';
     return '';
   };
@@ -53,7 +58,7 @@ export default function LabModule() {
   const [section, setSection] = usePersistedTab(
     'hms_lab_section',
     firstAllowed,
-    ['dashboard', 'opLab', 'ipLab', 'opReport', 'ipReport', 'masters']
+    ['dashboard', 'opLab', 'ipLab', 'opReport', 'ipReport', 'store', 'masters']
   );
   const [masterTab, setMasterTab] = usePersistedTab(
     'hms_lab_master_tab',
@@ -61,6 +66,12 @@ export default function LabModule() {
     LAB_MASTER_TABS.map(t => t.id)
   );
   const [jumpOrderId, setJumpOrderId] = useState(null);
+  const moduleTopRef = useRef(null);
+
+  const selectSection = nextSec => {
+    setSection(nextSec);
+    scrollElementIntoView(moduleTopRef.current, 'start');
+  };
 
   useEffect(() => {
     const allowedMap = {
@@ -69,12 +80,13 @@ export default function LabModule() {
       ipLab: canWorkbench,
       opReport: canReports,
       ipReport: canReports,
+      store: canStore,
       masters: canMasters
     };
     if (!allowedMap[section]) {
       setSection(firstAllowed());
     }
-  }, [canDashboard, canWorkbench, canReports, canMasters]);
+  }, [canDashboard, canWorkbench, canReports, canStore, canMasters]);
 
   const handleOpenFromDashboard = order => {
     setJumpOrderId(order.id);
@@ -82,13 +94,13 @@ export default function LabModule() {
   };
 
   return (
-    <div>
+    <div ref={moduleTopRef}>
       <div className="tabs">
         {canDashboard && (
           <button
             type="button"
             className={section === 'dashboard' ? 'selected' : ''}
-            onClick={() => setSection('dashboard')}
+            onClick={() => selectSection('dashboard')}
           >
             <LayoutDashboard size={16} /> Dashboard
           </button>
@@ -100,7 +112,7 @@ export default function LabModule() {
               className={section === 'opLab' ? 'selected' : ''}
               onClick={() => {
                 setJumpOrderId(null);
-                setSection('opLab');
+                selectSection('opLab');
               }}
             >
               <UserCheck size={16} /> OP Laboratory
@@ -110,7 +122,7 @@ export default function LabModule() {
               className={section === 'ipLab' ? 'selected' : ''}
               onClick={() => {
                 setJumpOrderId(null);
-                setSection('ipLab');
+                selectSection('ipLab');
               }}
             >
               <BedDouble size={16} /> IP Laboratory
@@ -122,24 +134,33 @@ export default function LabModule() {
             <button
               type="button"
               className={section === 'opReport' ? 'selected' : ''}
-              onClick={() => setSection('opReport')}
+              onClick={() => selectSection('opReport')}
             >
               <BarChart3 size={16} /> OP Lab Report
             </button>
             <button
               type="button"
               className={section === 'ipReport' ? 'selected' : ''}
-              onClick={() => setSection('ipReport')}
+              onClick={() => selectSection('ipReport')}
             >
               <BarChart3 size={16} /> IP Lab Report
             </button>
           </>
         )}
+        {canStore && (
+          <button
+            type="button"
+            className={section === 'store' ? 'selected' : ''}
+            onClick={() => selectSection('store')}
+          >
+            <Package size={16} /> Lab Store &amp; Indents
+          </button>
+        )}
         {canMasters && (
           <button
             type="button"
             className={section === 'masters' ? 'selected' : ''}
-            onClick={() => setSection('masters')}
+            onClick={() => selectSection('masters')}
           >
             <FlaskConical size={16} /> Central Lab Masters (7)
           </button>
@@ -157,6 +178,9 @@ export default function LabModule() {
       )}
       {canReports && section === 'opReport' && <LabReportsScreen key="op-lab-report" scope="OP" />}
       {canReports && section === 'ipReport' && <LabReportsScreen key="ip-lab-report" scope="IP" />}
+      {canStore && section === 'store' && (
+        <DeptStoreIndentTab departmentType="LAB" sourceModule="LAB" allowPharmacy={true} allowCentral={true} />
+      )}
 
       {canMasters && section === 'masters' && (
         <div>

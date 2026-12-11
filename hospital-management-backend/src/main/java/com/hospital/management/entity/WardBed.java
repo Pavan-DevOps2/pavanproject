@@ -11,6 +11,10 @@ public class WardBed {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint not null default 0")
+    private Long version = 0L;
+
     @Column(nullable = false, length = 64)
     private String wardName;
 

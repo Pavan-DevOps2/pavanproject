@@ -5,12 +5,15 @@ import com.hospital.management.entity.MedicineMaster;
 import com.hospital.management.entity.MedicineStockBatch;
 import com.hospital.management.entity.MedicineStockMovement;
 import com.hospital.management.entity.PharmacySale;
+import com.hospital.management.entity.PharmacyStoreLocation;
 import com.hospital.management.entity.PharmacySupplier;
 import com.hospital.management.repository.MedicineMasterRepository;
 import com.hospital.management.repository.MedicineStockBatchRepository;
 import com.hospital.management.repository.MedicineStockMovementRepository;
 import com.hospital.management.repository.PharmacySaleRepository;
+import com.hospital.management.repository.PharmacyStoreLocationRepository;
 import com.hospital.management.repository.PharmacySupplierRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +45,9 @@ public class PharmacyInventoryService {
     private final PharmacySaleRepository saleRepository;
     private final PharmacyMasterService masterService;
 
+    @Autowired(required = false)
+    private PharmacyStoreLocationRepository pharmStoreLocationRepository;
+
     public PharmacyInventoryService(
         MedicineMasterRepository medicineRepository,
         PharmacySupplierRepository supplierRepository,
@@ -71,6 +77,9 @@ public class PharmacyInventoryService {
         );
 
         List<MedicineStockBatchResponse> savedList = new ArrayList<>();
+        PharmacyStoreLocation mainStore = pharmStoreLocationRepository != null
+            ? pharmStoreLocationRepository.findFirstByStoreTypeAndActiveTrueOrderByIdAsc("MAIN_PHARMACY").orElse(null)
+            : null;
         for (PharmacyGrnRequest.Item item : req.items()) {
             MedicineMaster med = medicineRepository.findById(item.medicineId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Medicine not found: " + item.medicineId()));
@@ -83,6 +92,7 @@ public class PharmacyInventoryService {
 
             MedicineStockBatch batch = new MedicineStockBatch();
             batch.setMedicine(med);
+            batch.setStoreLocation(mainStore);
             batch.setSupplier(supplier);
             batch.setInvoiceNo(invoiceNo);
             batch.setReceivedDate(receivedDate);
@@ -255,6 +265,7 @@ public class PharmacyInventoryService {
         MedicineStockMovement mv = new MedicineStockMovement();
         mv.setMedicine(med);
         mv.setBatch(batch);
+        mv.setStoreLocation(batch != null ? batch.getStoreLocation() : null);
         mv.setMovementType(movementType);
         mv.setQtyChange(qtyChange);
         mv.setBalanceAfter(balanceAfter);

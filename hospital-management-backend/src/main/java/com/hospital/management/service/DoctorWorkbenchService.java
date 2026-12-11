@@ -59,6 +59,7 @@ import com.hospital.management.repository.PatientRepository;
 import com.hospital.management.repository.RadiologyOrderRepository;
 import com.hospital.management.security.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -587,8 +588,11 @@ public class DoctorWorkbenchService {
             .toList();
     }
 
+    @Autowired(required = false)
+    private IdSequenceService sequenceService;
+
     @Transactional
-    public synchronized SpecialistReferralResponse createReferral(String ipid, SpecialistReferralRequest req) {
+    public SpecialistReferralResponse createReferral(String ipid, SpecialistReferralRequest req) {
         if (admissionRepository == null || referralRepository == null) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Referral service unavailable");
         }
@@ -599,15 +603,25 @@ public class DoctorWorkbenchService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found: " + ipid));
 
         String prefix = "REF-" + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
-        long serial = 1L;
-        var maxOpt = referralRepository.findMaxCodeByPrefix(prefix);
-        if (maxOpt.isPresent() && maxOpt.get().startsWith(prefix)) {
-            try { serial = Long.parseLong(maxOpt.get().substring(prefix.length())) + 1; } catch (NumberFormatException ignored) {}
-        }
-        String code = prefix + String.format("%04d", serial);
-        while (referralRepository.existsByReferralCode(code)) {
-            serial++;
+        String code;
+        if (sequenceService != null) {
+            code = sequenceService.nextDailyCode(
+                prefix,
+                () -> referralRepository.findMaxCodeByPrefix(prefix),
+                referralRepository::existsByReferralCode,
+                4
+            );
+        } else {
+            long serial = 1L;
+            var maxOpt = referralRepository.findMaxCodeByPrefix(prefix);
+            if (maxOpt.isPresent() && maxOpt.get().startsWith(prefix)) {
+                try { serial = Long.parseLong(maxOpt.get().substring(prefix.length())) + 1; } catch (NumberFormatException ignored) {}
+            }
             code = prefix + String.format("%04d", serial);
+            while (referralRepository.existsByReferralCode(code)) {
+                serial++;
+                code = prefix + String.format("%04d", serial);
+            }
         }
 
         IpSpecialistReferral ref = new IpSpecialistReferral();

@@ -10,11 +10,12 @@ const QUICK_ROLES = [
   { label: 'Billing', username: 'billing', pass: 'Billing@123', desc: 'OP/IP Billing & Reports' },
   { label: 'Lab Tech', username: 'labtech', pass: 'LabTech@123', desc: 'Sample + Result Entry' },
   { label: 'Pathologist', username: 'pathologist', pass: 'Patho@123', desc: 'Verify + Lab Masters' },
-  { label: 'Doctor', username: 'doctor', pass: 'Doctor@123', desc: 'View Clinical + Reports' }
+  { label: 'Doctor', username: 'doctor', pass: 'Doctor@123', desc: 'View Clinical + Reports' },
+  { label: 'Store Mgr', username: 'storemgr', pass: 'StoreMgr@123', desc: 'Central Store + PO/GRN' }
 ];
 
 export default function LoginScreen() {
-  const { login } = useAuth();
+  const { login, idleReasonNotice, clearIdleReasonNotice } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,6 +29,7 @@ export default function LoginScreen() {
     }
     setBusy(true);
     setError('');
+    clearIdleReasonNotice();
     try {
       await login({ username: username.trim(), password });
     } catch (err) {
@@ -65,6 +67,12 @@ export default function LoginScreen() {
             <h1 style={{ fontSize: 20, margin: 0, color: '#0f172a' }}>Health Management Information System (HMIS)</h1>
           </div>
         </div>
+
+        {idleReasonNotice && (
+          <div className="notice" style={{ marginBottom: 14 }}>
+            {idleReasonNotice}
+          </div>
+        )}
 
         {error && (
           <div className="notice" style={{ marginBottom: 14 }}>

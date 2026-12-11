@@ -26,6 +26,14 @@ public class MedicineStockMovement {
     @JoinColumn(name = "batch_id", nullable = false, foreignKey = @ForeignKey(name = "fk_med_mov_batch"))
     private MedicineStockBatch batch;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "store_location_id", foreignKey = @ForeignKey(name = "fk_med_mov_store_loc"))
+    private PharmacyStoreLocation storeLocation;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "counterparty_store_id", foreignKey = @ForeignKey(name = "fk_med_mov_counterparty"))
+    private PharmacyStoreLocation counterpartyStore;
+
     @Column(nullable = false, length = 24)
     private String movementType;
 
@@ -63,6 +71,12 @@ public class MedicineStockMovement {
 
     public MedicineStockBatch getBatch() { return batch; }
     public void setBatch(MedicineStockBatch batch) { this.batch = batch; }
+
+    public PharmacyStoreLocation getStoreLocation() { return storeLocation; }
+    public void setStoreLocation(PharmacyStoreLocation storeLocation) { this.storeLocation = storeLocation; }
+
+    public PharmacyStoreLocation getCounterpartyStore() { return counterpartyStore; }
+    public void setCounterpartyStore(PharmacyStoreLocation counterpartyStore) { this.counterpartyStore = counterpartyStore; }
 
     public String getMovementType() { return movementType; }
     public void setMovementType(String movementType) { this.movementType = movementType; }

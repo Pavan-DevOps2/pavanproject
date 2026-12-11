@@ -7,6 +7,7 @@ import com.hospital.management.entity.Address;
 import com.hospital.management.entity.OpConsultation;
 import com.hospital.management.entity.Patient;
 import com.hospital.management.repository.OpConsultationRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -83,18 +84,90 @@ public class ReportService {
 
         List<String> addressTokens = splitAddressTokens(address);
         String dbAddressQuery = addressTokens.isEmpty() ? null : addressTokens.get(0);
+        String normSpec = trimToNull(specialization);
+        String normDoc = trimToNull(doctor);
+        String normPatType = trimToNull(patientType);
+        String normUnit = trimToNull(unitName);
+        String normFeeType = trimToNull(feeType);
+        String normCaseType = trimToNull(caseType);
+
+        if (addressTokens.isEmpty()) {
+            List<Object[]> totalsRows = consultationRepository.summarizeReportTotals(
+                regTypeFilter, sourceFilter, fromDate, toDate,
+                normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType
+            );
+            if (!totalsRows.isEmpty()) {
+                Object[] t = totalsRows.get(0);
+                long totalCount = toLong(t[0]);
+                long newCount = toLong(t[1]);
+                long oldCount = toLong(t[2]);
+                long newMaleCount = toLong(t[3]);
+                long newFemaleCount = toLong(t[4]);
+                long oldMaleCount = toLong(t[5]);
+                long oldFemaleCount = toLong(t[6]);
+                long actualCount = toLong(t[7]);
+                long systemCount = toLong(t[8]);
+                long uniquePatientCount = toLong(t[9]);
+
+                List<ConsultationSummaryRow> breakdown = consultationRepository.groupReportSummary(
+                    regTypeFilter, sourceFilter, fromDate, toDate,
+                    normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType,
+                    effectiveGroupBy
+                ).stream()
+                    .map(row -> new ConsultationSummaryRow(
+                        row[0] != null ? String.valueOf(row[0]) : "Unspecified",
+                        toLong(row[1]),
+                        toLong(row[2]),
+                        toLong(row[3]),
+                        toLong(row[4]),
+                        toLong(row[5]),
+                        toLong(row[6]),
+                        toLong(row[7]),
+                        toLong(row[8])
+                    ))
+                    .sorted(Comparator.comparingLong(ConsultationSummaryRow::totalCount).reversed()
+                        .thenComparing(ConsultationSummaryRow::groupKey))
+                    .toList();
+
+                List<ReportItemResponse> records = consultationRepository.findForReportPage(
+                    regTypeFilter, sourceFilter, fromDate, toDate,
+                    normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType,
+                    null, PageRequest.of(0, 2000)
+                ).stream()
+                    .map(ReportItemResponse::from)
+                    .toList();
+
+                return new RegistrationReportResponse(
+                    normalizedType,
+                    normalizedSource,
+                    effectiveGroupBy,
+                    totalCount,
+                    newCount,
+                    oldCount,
+                    newMaleCount,
+                    newFemaleCount,
+                    oldMaleCount,
+                    oldFemaleCount,
+                    actualCount,
+                    systemCount,
+                    uniquePatientCount,
+                    breakdown,
+                    records
+                );
+            }
+        }
 
         List<OpConsultation> consultations = consultationRepository.findForReport(
             regTypeFilter,
             sourceFilter,
             fromDate,
             toDate,
-            trimToNull(specialization),
-            trimToNull(doctor),
-            trimToNull(patientType),
-            trimToNull(unitName),
-            trimToNull(feeType),
-            trimToNull(caseType),
+            normSpec,
+            normDoc,
+            normPatType,
+            normUnit,
+            normFeeType,
+            normCaseType,
             dbAddressQuery
         );
 
@@ -237,5 +310,9 @@ public class ReportService {
 
     private boolean containsIgnoreCase(String value, String needle) {
         return value != null && value.toLowerCase().contains(needle);
+    }
+
+    private long toLong(Object value) {
+        return value instanceof Number n ? n.longValue() : 0L;
     }
 }

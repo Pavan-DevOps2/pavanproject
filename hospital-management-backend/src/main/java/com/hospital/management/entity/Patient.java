@@ -18,6 +18,8 @@ import java.util.List;
         @Index(name = "idx_patient_reg_date", columnList = "registrationDate"),
         @Index(name = "idx_patient_mobile", columnList = "mobileNumber"),
         @Index(name = "idx_patient_name", columnList = "firstName, lastName"),
+        @Index(name = "idx_patient_first_name", columnList = "firstName"),
+        @Index(name = "idx_patient_last_name", columnList = "lastName"),
         @Index(name = "idx_patient_created", columnList = "createdAt, id")
     }
 )

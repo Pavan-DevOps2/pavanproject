@@ -12,7 +12,9 @@ import com.hospital.management.repository.AppLoginAuditRepository;
 import com.hospital.management.repository.AppPermissionRepository;
 import com.hospital.management.repository.AppRoleRepository;
 import com.hospital.management.repository.AppUserRepository;
+import com.hospital.management.security.AuthPrincipalCache;
 import com.hospital.management.security.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -34,6 +36,9 @@ public class UserAdminService {
     private final AppPermissionRepository permissionRepository;
     private final AppLoginAuditRepository auditRepository;
     private final PasswordEncoder passwordEncoder;
+
+    @Autowired(required = false)
+    private AuthPrincipalCache principalCache;
 
     public UserAdminService(
         AppUserRepository userRepository,
@@ -135,7 +140,9 @@ public class UserAdminService {
             if (!request.locked()) user.setFailedAttempts(0);
         }
         if (request.mustChangePassword() != null) user.setMustChangePassword(request.mustChangePassword());
-        return AuthUserResponse.from(userRepository.save(user));
+        AuthUserResponse saved = AuthUserResponse.from(userRepository.save(user));
+        if (principalCache != null) principalCache.evict(id);
+        return saved;
     }
 
     @Transactional
@@ -146,7 +153,9 @@ public class UserAdminService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot deactivate your own active account");
         }
         user.setActive(!user.isActive());
-        return AuthUserResponse.from(userRepository.save(user));
+        AuthUserResponse saved = AuthUserResponse.from(userRepository.save(user));
+        if (principalCache != null) principalCache.evict(id);
+        return saved;
     }
 
     @Transactional
@@ -155,7 +164,9 @@ public class UserAdminService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
         user.setLocked(false);
         user.setFailedAttempts(0);
-        return AuthUserResponse.from(userRepository.save(user));
+        AuthUserResponse saved = AuthUserResponse.from(userRepository.save(user));
+        if (principalCache != null) principalCache.evict(id);
+        return saved;
     }
 
     @Transactional
@@ -170,6 +181,7 @@ public class UserAdminService {
         user.setFailedAttempts(0);
         user.setMustChangePassword(true);
         userRepository.save(user);
+        if (principalCache != null) principalCache.evict(id);
     }
 
     @Transactional(readOnly = true)
@@ -199,7 +211,9 @@ public class UserAdminService {
         AppRole role = roleRepository.findById(roleId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Role not found"));
         role.setPermissions(resolvePermissions(permissionCodes));
-        return RoleResponse.from(roleRepository.save(role));
+        RoleResponse saved = RoleResponse.from(roleRepository.save(role));
+        if (principalCache != null) principalCache.evictAll();
+        return saved;
     }
 
     @Transactional
@@ -216,7 +230,9 @@ public class UserAdminService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot deactivate your own active role");
         }
         role.setActive(!role.isActive());
-        return RoleResponse.from(roleRepository.save(role));
+        RoleResponse saved = RoleResponse.from(roleRepository.save(role));
+        if (principalCache != null) principalCache.evictAll();
+        return saved;
     }
 
     @Transactional(readOnly = true)

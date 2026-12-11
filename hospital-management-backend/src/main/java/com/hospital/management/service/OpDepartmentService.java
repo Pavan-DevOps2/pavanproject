@@ -63,7 +63,7 @@ public class OpDepartmentService {
     }
 
     @Transactional
-    public synchronized OpDepartmentResponse create(OpDepartmentRequest request) {
+    public OpDepartmentResponse create(OpDepartmentRequest request) {
         String name = request.name().trim();
         if (repository.existsByNameIgnoreCase(name)) {
             throw new ResponseStatusException(
@@ -77,7 +77,7 @@ public class OpDepartmentService {
     }
 
     @Transactional
-    public synchronized OpDepartmentResponse update(Long id, OpDepartmentRequest request) {
+    public OpDepartmentResponse update(Long id, OpDepartmentRequest request) {
         OpDepartment dept = repository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "OP department not found"));
         String name = request.name().trim();
@@ -96,7 +96,7 @@ public class OpDepartmentService {
     }
 
     @Transactional
-    public synchronized OpDepartmentResponse toggleStatus(Long id) {
+    public OpDepartmentResponse toggleStatus(Long id) {
         OpDepartment dept = repository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "OP department not found"));
         dept.setActive(!dept.isActive());

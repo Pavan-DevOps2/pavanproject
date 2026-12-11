@@ -12,6 +12,7 @@ import com.hospital.management.dto.OpDashboardRow;
 import com.hospital.management.entity.OpDoctorSchedule;
 import com.hospital.management.repository.OpConsultationRepository;
 import com.hospital.management.repository.OpDoctorScheduleRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -78,6 +79,28 @@ public class OpDashboardService {
         String normUnit = trimToNull(unitName);
         String normFeeType = trimToNull(feeType);
         String normCaseType = trimToNull(caseType);
+
+        List<Object[]> summaryRows = consultationRepository.summarizeDashboardMetrics(
+            regTypeFilter, sourceFilter, effFrom, effTo,
+            normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType
+        );
+        if (!summaryRows.isEmpty()) {
+            return buildDashboardFromSqlAggregates(
+                summaryRows.get(0),
+                normType,
+                normSource,
+                regTypeFilter,
+                sourceFilter,
+                effFrom,
+                effTo,
+                normSpec,
+                normDoc,
+                normPatType,
+                normUnit,
+                normFeeType,
+                normCaseType
+            );
+        }
 
         List<OpDashboardRow> rows = consultationRepository.findForDashboard(
             regTypeFilter, sourceFilter, effFrom, effTo,
@@ -362,18 +385,35 @@ public class OpDashboardService {
             return List.of();
         }
 
-        List<OpDashboardRow> todayRows = consultationRepository.findForDashboard(
+        List<Object[]> todayAgg = consultationRepository.groupDashboardDoctorUnit(
             regTypeFilter, sourceFilter, today, today,
             normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType
         );
-
         Map<String, RosterCounter> countsByKey = new HashMap<>();
-        for (OpDashboardRow r : todayRows) {
-            String key = normalizeKey(r.specialization()) + "||" + normalizeKey(r.doctor()) + "||" + normalizeKey(r.unitName());
-            BigDecimal fee = safeMoney(r.consultationFee());
-            BigDecimal charity = safeMoney(r.charity());
-            BigDecimal net = resolveNet(r.netAmount(), fee, charity);
-            countsByKey.computeIfAbsent(key, k -> new RosterCounter()).add(isNewVisit(r), net);
+        if (!todayAgg.isEmpty()) {
+            for (Object[] row : todayAgg) {
+                String doc = row[0] != null ? String.valueOf(row[0]) : "Unspecified";
+                String spec = row[1] != null ? String.valueOf(row[1]) : "Unspecified";
+                String unit = row[2] != null ? String.valueOf(row[2]) : "Unspecified";
+                String key = normalizeKey(spec) + "||" + normalizeKey(doc) + "||" + normalizeKey(unit);
+                RosterCounter counter = countsByKey.computeIfAbsent(key, k -> new RosterCounter());
+                counter.newCount += toLong(row[3]);
+                counter.oldCount += toLong(row[4]);
+                counter.total += toLong(row[5]);
+                counter.net = counter.net.add(toMoney(row[8]));
+            }
+        } else {
+            List<OpDashboardRow> todayRows = consultationRepository.findForDashboard(
+                regTypeFilter, sourceFilter, today, today,
+                normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType
+            );
+            for (OpDashboardRow r : todayRows) {
+                String key = normalizeKey(r.specialization()) + "||" + normalizeKey(r.doctor()) + "||" + normalizeKey(r.unitName());
+                BigDecimal fee = safeMoney(r.consultationFee());
+                BigDecimal charity = safeMoney(r.charity());
+                BigDecimal net = resolveNet(r.netAmount(), fee, charity);
+                countsByKey.computeIfAbsent(key, k -> new RosterCounter()).add(isNewVisit(r), net);
+            }
         }
 
         // Deduplicate if both ALL and specific day exist for same doctor+dept+unit
@@ -686,5 +726,259 @@ public class OpDashboardService {
         GeographyRow toRow() {
             return new GeographyRow(district, mandal, village, visitCount, patients.size(), scaleMoney(net));
         }
+    }
+
+    private OpDashboardResponse buildDashboardFromSqlAggregates(
+        Object[] s,
+        String normType,
+        String normSource,
+        String regTypeFilter,
+        String sourceFilter,
+        LocalDate effFrom,
+        LocalDate effTo,
+        String normSpec,
+        String normDoc,
+        String normPatType,
+        String normUnit,
+        String normFeeType,
+        String normCaseType
+    ) {
+        long totalCount = toLong(s[0]);
+        long uniquePatientCount = toLong(s[1]);
+        long newCount = toLong(s[2]);
+        long oldCount = toLong(s[3]);
+        long newMale = toLong(s[4]);
+        long newFemale = toLong(s[5]);
+        long newOther = Math.max(0L, newCount - newMale - newFemale);
+        long oldMale = toLong(s[6]);
+        long oldFemale = toLong(s[7]);
+        long oldOther = Math.max(0L, oldCount - oldMale - oldFemale);
+        long systemCount = toLong(s[8]);
+        long actualCount = Math.max(0L, totalCount - systemCount);
+        BigDecimal grossFee = toMoney(s[9]);
+        BigDecimal totalCharity = toMoney(s[10]);
+        BigDecimal netCollection = toMoney(s[11]);
+        BigDecimal newNetCollection = toMoney(s[12]);
+        BigDecimal oldNetCollection = toMoney(s[13]);
+        long paidVisitCount = toLong(s[14]);
+        long freeOrZeroFeeCount = Math.max(0L, totalCount - paidVisitCount);
+        long discountedVisitCount = toLong(s[15]);
+        long pediatricCount = toLong(s[16]);
+        long adultCount = toLong(s[17]);
+        long seniorCount = toLong(s[18]);
+        long mlcCount = toLong(s[19]);
+        long abhaLinkedCount = toLong(s[20]);
+        long aadharLinkedCount = toLong(s[21]);
+
+        BigDecimal averageNetFee = totalCount > 0
+            ? netCollection.divide(BigDecimal.valueOf(totalCount), 2, RoundingMode.HALF_UP)
+            : ZERO;
+
+        Long previousTotalCount = null;
+        BigDecimal previousNetCollection = null;
+        if (effFrom != null && effTo != null) {
+            long spanDays = ChronoUnit.DAYS.between(effFrom, effTo) + 1;
+            LocalDate prevTo = effFrom.minusDays(1);
+            LocalDate prevFrom = prevTo.minusDays(spanDays - 1);
+            List<Object[]> prevSummary = consultationRepository.summarizeDashboardMetrics(
+                regTypeFilter, sourceFilter, prevFrom, prevTo,
+                normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType
+            );
+            if (!prevSummary.isEmpty()) {
+                previousTotalCount = toLong(prevSummary.get(0)[0]);
+                previousNetCollection = scaleMoney(toMoney(prevSummary.get(0)[11]));
+            } else {
+                previousTotalCount = 0L;
+                previousNetCollection = ZERO;
+            }
+        }
+
+        List<FeeTypeRow> feeTypeBreakdown = consultationRepository.groupDashboardFeeType(
+            regTypeFilter, sourceFilter, effFrom, effTo,
+            normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType
+        ).stream()
+            .map(row -> new FeeTypeRow(
+                strOrDefault(row[0], "Unspecified"),
+                toLong(row[1]),
+                toLong(row[2]),
+                toLong(row[3]),
+                scaleMoney(toMoney(row[4])),
+                scaleMoney(toMoney(row[5])),
+                scaleMoney(toMoney(row[6]))
+            ))
+            .sorted(Comparator.comparingLong(FeeTypeRow::visitCount).reversed()
+                .thenComparing(FeeTypeRow::feeType))
+            .toList();
+
+        List<GroupBreakdownRow> specializationBreakdown = toGroupRows(consultationRepository.groupDashboardByField(
+            regTypeFilter, sourceFilter, effFrom, effTo,
+            normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType, "specialization"
+        ));
+        List<GroupBreakdownRow> patientTypeBreakdown = toGroupRows(consultationRepository.groupDashboardByField(
+            regTypeFilter, sourceFilter, effFrom, effTo,
+            normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType, "patientType"
+        ));
+        List<GroupBreakdownRow> caseTypeBreakdown = toGroupRows(consultationRepository.groupDashboardByField(
+            regTypeFilter, sourceFilter, effFrom, effTo,
+            normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType, "caseType"
+        ));
+
+        List<DoctorUnitRow> doctorUnitBreakdown = consultationRepository.groupDashboardDoctorUnit(
+            regTypeFilter, sourceFilter, effFrom, effTo,
+            normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType
+        ).stream()
+            .map(row -> new DoctorUnitRow(
+                strOrDefault(row[0], "Unspecified"),
+                strOrDefault(row[1], "Unspecified"),
+                strOrDefault(row[2], "Unspecified"),
+                toLong(row[3]),
+                toLong(row[4]),
+                toLong(row[5]),
+                scaleMoney(toMoney(row[6])),
+                scaleMoney(toMoney(row[7])),
+                scaleMoney(toMoney(row[8]))
+            ))
+            .sorted(Comparator.comparingLong(DoctorUnitRow::totalCount).reversed()
+                .thenComparing(DoctorUnitRow::doctor))
+            .toList();
+
+        List<CounterCollectionRow> counterBreakdown = consultationRepository.groupDashboardCounter(
+            regTypeFilter, sourceFilter, effFrom, effTo,
+            normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType
+        ).stream()
+            .map(row -> new CounterCollectionRow(
+                strOrDefault(row[0], "SYSTEM"),
+                toLong(row[1]),
+                toLong(row[2]),
+                toLong(row[3]),
+                scaleMoney(toMoney(row[4])),
+                scaleMoney(toMoney(row[5])),
+                scaleMoney(toMoney(row[6])),
+                scaleMoney(toMoney(row[7])),
+                scaleMoney(toMoney(row[8]))
+            ))
+            .sorted(Comparator.comparing(CounterCollectionRow::netCollection, Comparator.reverseOrder())
+                .thenComparing(CounterCollectionRow::totalCount, Comparator.reverseOrder())
+                .thenComparing(CounterCollectionRow::username))
+            .toList();
+
+        Map<LocalDate, DailyAcc> dailyMap = new TreeMap<>();
+        for (Object[] row : consultationRepository.groupDashboardDailyTrend(
+            regTypeFilter, sourceFilter, effFrom, effTo,
+            normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType
+        )) {
+            if (row[0] instanceof LocalDate d) {
+                DailyAcc acc = new DailyAcc(d);
+                acc.newCount = toLong(row[1]);
+                acc.oldCount = toLong(row[2]);
+                acc.total = toLong(row[3]);
+                acc.net = toMoney(row[4]);
+                dailyMap.put(d, acc);
+            }
+        }
+        List<DailyTrendRow> dailyTrend = buildDailyTrend(dailyMap, effFrom, effTo);
+        List<RosterLoadRow> todayRosterLoad = buildTodayRosterLoad(
+            regTypeFilter, sourceFilter, normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType
+        );
+
+        List<GeographyRow> topGeography = consultationRepository.groupDashboardGeography(
+            regTypeFilter, sourceFilter, effFrom, effTo,
+            normSpec, normDoc, normPatType, normUnit, normFeeType, normCaseType,
+            PageRequest.of(0, 12)
+        ).stream()
+            .map(row -> new GeographyRow(
+                strOrDefault(row[0], "Unspecified"),
+                strOrDefault(row[1], "—"),
+                strOrDefault(row[2], "—"),
+                toLong(row[3]),
+                toLong(row[4]),
+                scaleMoney(toMoney(row[5]))
+            ))
+            .toList();
+
+        return new OpDashboardResponse(
+            effFrom,
+            effTo,
+            normSource,
+            normType,
+            totalCount,
+            uniquePatientCount,
+            newCount,
+            oldCount,
+            newMale,
+            newFemale,
+            newOther,
+            oldMale,
+            oldFemale,
+            oldOther,
+            newMale + oldMale,
+            newFemale + oldFemale,
+            newOther + oldOther,
+            actualCount,
+            systemCount,
+            previousTotalCount,
+            previousNetCollection,
+            scaleMoney(grossFee),
+            scaleMoney(totalCharity),
+            scaleMoney(netCollection),
+            scaleMoney(newNetCollection),
+            scaleMoney(oldNetCollection),
+            averageNetFee,
+            paidVisitCount,
+            freeOrZeroFeeCount,
+            discountedVisitCount,
+            pediatricCount,
+            adultCount,
+            seniorCount,
+            mlcCount,
+            abhaLinkedCount,
+            aadharLinkedCount,
+            feeTypeBreakdown,
+            specializationBreakdown,
+            doctorUnitBreakdown,
+            patientTypeBreakdown,
+            caseTypeBreakdown,
+            counterBreakdown,
+            dailyTrend,
+            todayRosterLoad,
+            topGeography
+        );
+    }
+
+    private List<GroupBreakdownRow> toGroupRows(List<Object[]> rawRows) {
+        return rawRows.stream()
+            .map(row -> new GroupBreakdownRow(
+                strOrDefault(row[0], "Unspecified"),
+                toLong(row[1]),
+                toLong(row[2]),
+                toLong(row[3]),
+                toLong(row[4]),
+                toLong(row[5]),
+                toLong(row[6]),
+                toLong(row[7]),
+                toLong(row[8]),
+                scaleMoney(toMoney(row[9])),
+                scaleMoney(toMoney(row[10])),
+                scaleMoney(toMoney(row[11]))
+            ))
+            .sorted(Comparator.comparingLong(GroupBreakdownRow::totalCount).reversed()
+                .thenComparing(GroupBreakdownRow::groupKey))
+            .toList();
+    }
+
+    private static long toLong(Object val) {
+        return val instanceof Number n ? n.longValue() : 0L;
+    }
+
+    private static BigDecimal toMoney(Object val) {
+        if (val instanceof BigDecimal bd) return bd;
+        if (val instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
+        return BigDecimal.ZERO;
+    }
+
+    private static String strOrDefault(Object val, String fallback) {
+        if (val == null) return fallback;
+        String s = String.valueOf(val).trim();
+        return s.isEmpty() ? fallback : s;
     }
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Activity,
   Archive,
@@ -28,6 +28,7 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  Warehouse,
   X
 } from 'lucide-react';
 import {
@@ -40,26 +41,28 @@ import {
   updatePatient
 } from './api';
 import { AuthProvider, useAuth } from './AuthContext';
-import AdminModule from './AdminModule';
-import BillingModule from './BillingModule';
-import BloodBankModule from './BloodBankModule';
-import BulkModule from './BulkModule';
-import DoctorModule from './DoctorModule';
-import IpModule from './IpModule';
-import LabModule from './LabModule';
-import NursingModule from './NursingModule';
-import OtModule from './OtModule';
-import PharmacyModule from './PharmacyModule';
-import RadiologyModule from './RadiologyModule';
-import MrdModule from './MrdModule';
 import LoginScreen from './LoginScreen';
-import OldRegistration from './OldRegistration';
-import OpDashboardScreen from './OpDashboardScreen';
-import Reports from './Reports';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import PaginationBar, { usePagination } from './PaginationBar';
 import { usePersistedTab } from './usePersistedTab';
 import { measureSuggestionListMaxHeight } from './SuggestionSelectInput';
+
+const AdminModule = lazy(() => import('./AdminModule'));
+const BillingModule = lazy(() => import('./BillingModule'));
+const BloodBankModule = lazy(() => import('./BloodBankModule'));
+const BulkModule = lazy(() => import('./BulkModule'));
+const DoctorModule = lazy(() => import('./DoctorModule'));
+const IpModule = lazy(() => import('./IpModule'));
+const LabModule = lazy(() => import('./LabModule'));
+const NursingModule = lazy(() => import('./NursingModule'));
+const OtModule = lazy(() => import('./OtModule'));
+const PharmacyModule = lazy(() => import('./PharmacyModule'));
+const RadiologyModule = lazy(() => import('./RadiologyModule'));
+const MrdModule = lazy(() => import('./MrdModule'));
+const CentralStoreModule = lazy(() => import('./CentralStoreModule'));
+const OldRegistration = lazy(() => import('./OldRegistration'));
+const OpDashboardScreen = lazy(() => import('./OpDashboardScreen'));
+const Reports = lazy(() => import('./Reports'));
 import {
   buildDoctorsMap,
   calculateAgeFromDob,
@@ -227,6 +230,11 @@ const pageMeta = {
     crumb: 'Operation Theater',
     title: 'Operation Theater & Surgical Safety',
     subtitle: 'Manage OT suites, surgery booking, PAC fitness, consents, WHO Surgical Safety Checklist, anesthesia records, PACU recovery, implants, and billing.'
+  },
+  centralstore: {
+    crumb: 'Central Store',
+    title: 'Central Store & Ward Inventory Control',
+    subtitle: 'Manage vendor POs & GRNs, Total Hospital Stock, Ward/Sub-Store stock & par levels, FEFO indents, transfers, and consumption reports.'
   }
 };
 
@@ -244,6 +252,9 @@ function AppShell() {
     checking,
     forbiddenNotice,
     clearForbiddenNotice,
+    idleWarningSeconds,
+    idleTimeoutMinutes,
+    stayLoggedIn,
     logout,
     refreshUser,
     hasPermission,
@@ -308,6 +319,14 @@ function AppShell() {
     'OT_ANESTHESIA',
     'OT_MASTERS',
     'OT_REPORTS'
+  );
+  const canCentralStore = hasAnyPermission(
+    'STORE_VIEW',
+    'STORE_MASTER',
+    'STORE_PROCUREMENT',
+    'STORE_ISSUE',
+    'STORE_INDENT',
+    'STORE_REPORTS'
   );
 
   const [showPwdModal, setShowPwdModal] = useState(false);
@@ -576,7 +595,8 @@ function AppShell() {
       bloodbank: canBloodBank,
       radiology: canRadiology,
       mrd: canMrd,
-      ot: canOt
+      ot: canOt,
+      centralstore: canCentralStore
     };
     if (!allowedTabs[tab]) {
       const next =
@@ -588,6 +608,7 @@ function AppShell() {
         (canNursing && 'nursing') ||
         (canBilling && 'billing') ||
         (canPharmacy && 'pharmacy') ||
+        (canCentralStore && 'centralstore') ||
         (canBloodBank && 'bloodbank') ||
         (canRadiology && 'radiology') ||
         (canMrd && 'mrd') ||
@@ -598,7 +619,7 @@ function AppShell() {
         'register';
       setTab(next);
     }
-  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canDoctor, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canBloodBank, canRadiology, canMrd, canOt]);
+  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canDoctor, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canCentralStore, canBloodBank, canRadiology, canMrd, canOt]);
 
   const todayDay = getTodayDayOfWeek();
   const doctorsMap = buildDoctorsMap(opDepartments);
@@ -1337,6 +1358,14 @@ function AppShell() {
             <Pill size={18} /> Pharmacy
           </button>
         )}
+        {canCentralStore && (
+          <button
+            className={`nav-item ${tab === 'centralstore' ? 'active' : ''}`}
+            onClick={() => setTab('centralstore')}
+          >
+            <Warehouse size={18} /> Central Store
+          </button>
+        )}
         {canBloodBank && (
           <button
             className={`nav-item ${tab === 'bloodbank' ? 'active' : ''}`}
@@ -1436,7 +1465,9 @@ function AppShell() {
                             ? 'NURSING MANAGEMENT'
                               : tab === 'pharmacy'
                                 ? 'CENTRAL PHARMACY'
-                                : tab === 'bloodbank'
+                                : tab === 'centralstore'
+                                  ? 'CENTRAL STORE & INVENTORY'
+                                  : tab === 'bloodbank'
                                   ? 'BLOOD CENTRE SERVICES'
                                   : tab === 'radiology'
                                     ? 'RADIOLOGY & IMAGING'
@@ -1475,6 +1506,8 @@ function AppShell() {
                   <Stethoscope size={25} />
                 ) : tab === 'pharmacy' ? (
                   <Pill size={25} />
+                ) : tab === 'centralstore' ? (
+                  <Warehouse size={25} />
                 ) : tab === 'bloodbank' ? (
                   <Droplets size={25} />
                 ) : tab === 'radiology' ? (
@@ -2104,60 +2137,64 @@ function AppShell() {
             </form>
           )}
 
-          {tab === 'old' && (
-            <OldRegistration
-              initialPatient={oldPatient}
-              opDepartments={opDepartments}
-              opDoctorSchedules={opDoctorSchedules}
-            />
-          )}
+          <Suspense fallback={<div className="card" style={{ padding: 24 }}>Loading module...</div>}>
+            {tab === 'old' && (
+              <OldRegistration
+                initialPatient={oldPatient}
+                opDepartments={opDepartments}
+                opDoctorSchedules={opDoctorSchedules}
+              />
+            )}
 
-          {tab === 'bulk' && <BulkModule opDepartments={opDepartments} />}
+            {tab === 'bulk' && <BulkModule opDepartments={opDepartments} />}
 
-          {tab === 'opDashboard' && (
-            <OpDashboardScreen
-              opDepartments={opDepartments}
-              onOpenReports={preset => {
-                setReportsFilterPreset(preset);
-                setTab('reports');
-              }}
-            />
-          )}
+            {tab === 'opDashboard' && (
+              <OpDashboardScreen
+                opDepartments={opDepartments}
+                onOpenReports={preset => {
+                  setReportsFilterPreset(preset);
+                  setTab('reports');
+                }}
+              />
+            )}
 
-          {tab === 'reports' && (
-            <Reports
-              opDepartments={opDepartments}
-              initialFilterPreset={reportsFilterPreset}
-              onPresetApplied={() => setReportsFilterPreset(null)}
-            />
-          )}
+            {tab === 'reports' && (
+              <Reports
+                opDepartments={opDepartments}
+                initialFilterPreset={reportsFilterPreset}
+                onPresetApplied={() => setReportsFilterPreset(null)}
+              />
+            )}
 
-          {tab === 'admin' && (
-            <AdminModule
-              onOpDepartmentsChanged={loadOpDepartments}
-              onAddressesChanged={loadSavedAddresses}
-            />
-          )}
+            {tab === 'admin' && (
+              <AdminModule
+                onOpDepartmentsChanged={loadOpDepartments}
+                onAddressesChanged={loadSavedAddresses}
+              />
+            )}
 
-          {tab === 'doctor' && <DoctorModule />}
+            {tab === 'doctor' && <DoctorModule />}
 
-          {tab === 'ip' && <IpModule />}
+            {tab === 'ip' && <IpModule />}
 
-          {tab === 'nursing' && <NursingModule />}
+            {tab === 'nursing' && <NursingModule />}
 
-          {tab === 'lab' && <LabModule />}
+            {tab === 'lab' && <LabModule />}
 
-          {tab === 'billing' && <BillingModule />}
+            {tab === 'billing' && <BillingModule />}
 
-          {tab === 'pharmacy' && <PharmacyModule />}
+            {tab === 'pharmacy' && <PharmacyModule />}
 
-          {tab === 'bloodbank' && <BloodBankModule />}
+            {tab === 'centralstore' && <CentralStoreModule />}
 
-          {tab === 'radiology' && <RadiologyModule />}
+            {tab === 'bloodbank' && <BloodBankModule />}
 
-          {tab === 'mrd' && <MrdModule />}
+            {tab === 'radiology' && <RadiologyModule />}
 
-          {tab === 'ot' && <OtModule />}
+            {tab === 'mrd' && <MrdModule />}
+
+            {tab === 'ot' && <OtModule />}
+          </Suspense>
 
           {tab === 'search' && (
             <div className="card search-card">
@@ -2794,6 +2831,36 @@ function AppShell() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {idleWarningSeconds != null && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.6)',
+            display: 'grid',
+            placeItems: 'center',
+            zIndex: 10000,
+            padding: 16
+          }}
+        >
+          <div className="card" style={{ width: '100%', maxWidth: 420, padding: 24 }}>
+            <h2 style={{ marginTop: 0, marginBottom: 8 }}>Session Timeout Warning</h2>
+            <p style={{ fontSize: 14, color: '#475569', marginBottom: 16 }}>
+              You have been inactive ({idleTimeoutMinutes} min policy for {user.roleCode}). You will be signed out in{' '}
+              <b>{idleWarningSeconds}s</b> to protect patient and billing records.
+            </p>
+            <div className="form-actions">
+              <button type="button" className="btn light" onClick={() => logout('Signed out manually.')}>
+                Logout Now
+              </button>
+              <button type="button" className="btn primary" onClick={stayLoggedIn}>
+                Continue Session
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

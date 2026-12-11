@@ -86,23 +86,13 @@ public class MrdReportService {
             .filter(m -> m.getDueDate() != null && m.getDueDate().isBefore(today))
             .count();
 
-        long openMlc = mlcRepository.findAll().stream()
-            .filter(m -> matchesSource(m.getDataSource(), source))
-            .filter(m -> !"CLOSED".equalsIgnoreCase(m.getStatus()))
-            .count();
+        long openMlc = mlcRepository.countOpenBySource(source);
 
-        long births = birthRepository.findAll().stream()
-            .filter(b -> matchesSource(b.getDataSource(), source))
-            .count();
+        long births = birthRepository.countBySource(source);
 
-        long deaths = deathRepository.findAll().stream()
-            .filter(d -> matchesSource(d.getDataSource(), source))
-            .count();
+        long deaths = deathRepository.countBySource(source);
 
-        long pendingRoi = roiRepository.findAll().stream()
-            .filter(r -> matchesSource(r.getDataSource(), source))
-            .filter(r -> "REQUESTED".equalsIgnoreCase(r.getStatus()) || "APPROVED".equalsIgnoreCase(r.getStatus()))
-            .count();
+        long pendingRoi = roiRepository.countPendingBySource(source);
 
         return new MrdDashboardResponse(
             pendingReceipt,
@@ -148,11 +138,8 @@ public class MrdReportService {
         long totalBeds = Math.max(1L, wardBedRepository.count());
         long periodDays = Math.max(1L, ChronoUnit.DAYS.between(from, to) + 1L);
 
-        // Compute patient-days overlap across all admissions active or discharged in [fromDt, toDt]
-        List<IpAdmission> allAdms = ipAdmissionRepository.findAll().stream()
-            .filter(a -> !"CANCELLED".equalsIgnoreCase(a.getStatus()))
-            .filter(a -> matchesSource(a.getDataSource(), source))
-            .toList();
+        // Compute patient-days overlap across admissions active or discharged in [fromDt, toDt]
+        List<IpAdmission> allAdms = ipAdmissionRepository.findOverlappingAdmissions(fromDt, toDt, source);
         double patientDays = 0.0;
         for (IpAdmission a : allAdms) {
             if (a.getAdmitDateTime() == null) continue;
@@ -185,10 +172,7 @@ public class MrdReportService {
             }
         }
 
-        long deathRegCount = deathRepository.findAll().stream()
-            .filter(d -> matchesSource(d.getDataSource(), source))
-            .filter(d -> d.getDeathDateTime() != null && !d.getDeathDateTime().isBefore(fromDt) && !d.getDeathDateTime().isAfter(toDt))
-            .count();
+        long deathRegCount = deathRepository.countInPeriodBySource(source, fromDt, toDt);
         long deaths = Math.max(deathRegCount, dischargeDeaths);
         double deathRate = discharged.isEmpty() ? 0.0 : round2((deaths * 100.0) / discharged.size());
         double lamaRate = discharged.isEmpty() ? 0.0 : round2((lamaDama * 100.0) / discharged.size());
@@ -200,15 +184,9 @@ public class MrdReportService {
             .filter(f -> "CODED".equalsIgnoreCase(f.getStatus()) || "ARCHIVED".equalsIgnoreCase(f.getStatus()))
             .count();
 
-        long mlcCount = mlcRepository.findAll().stream()
-            .filter(m -> matchesSource(m.getDataSource(), source))
-            .filter(m -> m.getCreatedAt() != null && !m.getCreatedAt().isBefore(fromDt) && !m.getCreatedAt().isAfter(toDt))
-            .count();
+        long mlcCount = mlcRepository.countInPeriodBySource(source, fromDt, toDt);
 
-        long birthCount = birthRepository.findAll().stream()
-            .filter(b -> matchesSource(b.getDataSource(), source))
-            .filter(b -> b.getBirthDateTime() != null && !b.getBirthDateTime().isBefore(fromDt) && !b.getBirthDateTime().isAfter(toDt))
-            .count();
+        long birthCount = birthRepository.countInPeriodBySource(source, fromDt, toDt);
 
         List<TopIcdRow> topDiagnoses = diagnosisRepository.countTopDiagnoses(fromDt, toDt, source).stream()
             .limit(15)

@@ -220,5 +220,17 @@ class AuthAndRbacServiceTest {
             userAdminService.toggleRoleStatus(1L)
         );
         assertEquals(HttpStatus.BAD_REQUEST, adminEx.getStatusCode());
+
+        // Sliding refreshSession rejects disabled user, then issues fresh token once active
+        when(userRepository.findByUsernameIgnoreCase("doctor1")).thenReturn(Optional.of(user));
+        ResponseStatusException inactiveRefresh = assertThrows(ResponseStatusException.class, () ->
+            authService.refreshSession()
+        );
+        assertEquals(HttpStatus.FORBIDDEN, inactiveRefresh.getStatusCode());
+
+        user.setActive(true);
+        LoginResponse refreshed = authService.refreshSession();
+        assertNotNull(refreshed.token());
+        assertEquals("doctor1", refreshed.user().username());
     }
 }

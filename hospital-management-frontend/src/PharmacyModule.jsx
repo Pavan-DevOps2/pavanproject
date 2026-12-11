@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   BarChart3,
   BedDouble,
+  Building2,
   ClipboardList,
   LayoutDashboard,
   Package,
@@ -9,12 +10,14 @@ import {
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { usePersistedTab } from './usePersistedTab';
+import { scrollElementIntoView } from './opUtils';
 import PharmacyDashboardScreen from './PharmacyDashboardScreen';
 import PharmacyDispenseScreen from './PharmacyDispenseScreen';
 import PharmacyIpIssueScreen from './PharmacyIpIssueScreen';
 import PharmacyMasterScreen from './PharmacyMasterScreen';
 import PharmacyReportsScreen from './PharmacyReportsScreen';
 import PharmacyStockScreen from './PharmacyStockScreen';
+import PharmacyStoreScreen from './PharmacyStoreScreen';
 
 export default function PharmacyModule() {
   const { hasPermission, hasAnyPermission } = useAuth();
@@ -49,8 +52,14 @@ export default function PharmacyModule() {
   const [subTab, setSubTab] = usePersistedTab(
     'hms_pharmacy_tab',
     firstAllowed,
-    ['dashboard', 'dispense', 'ip', 'stock', 'masters', 'reports']
+    ['dashboard', 'dispense', 'ip', 'stock', 'store', 'masters', 'reports']
   );
+
+  const moduleTopRef = useRef(null);
+  const selectTab = nextTab => {
+    setSubTab(nextTab);
+    scrollElementIntoView(moduleTopRef.current, 'start');
+  };
 
   useEffect(() => {
     const allowed = {
@@ -58,6 +67,7 @@ export default function PharmacyModule() {
       dispense: canDispense,
       ip: canIp,
       stock: canStock,
+      store: canStock,
       masters: canMaster,
       reports: canReports
     };
@@ -67,13 +77,13 @@ export default function PharmacyModule() {
   }, [canDashboard, canDispense, canIp, canStock, canMaster, canReports]);
 
   return (
-    <div>
+    <div ref={moduleTopRef}>
       <div className="tabs">
         {canDashboard && (
           <button
             type="button"
             className={subTab === 'dashboard' ? 'selected' : ''}
-            onClick={() => setSubTab('dashboard')}
+            onClick={() => selectTab('dashboard')}
           >
             <LayoutDashboard size={16} /> Dashboard
           </button>
@@ -82,7 +92,7 @@ export default function PharmacyModule() {
           <button
             type="button"
             className={subTab === 'dispense' ? 'selected' : ''}
-            onClick={() => setSubTab('dispense')}
+            onClick={() => selectTab('dispense')}
           >
             <ShoppingBag size={16} /> OP Pharmacy Billing
           </button>
@@ -91,25 +101,34 @@ export default function PharmacyModule() {
           <button
             type="button"
             className={subTab === 'ip' ? 'selected' : ''}
-            onClick={() => setSubTab('ip')}
+            onClick={() => selectTab('ip')}
           >
             <BedDouble size={16} /> IP Pharmacy Billing &amp; Advance
           </button>
         )}
         {canStock && (
-          <button
-            type="button"
-            className={subTab === 'stock' ? 'selected' : ''}
-            onClick={() => setSubTab('stock')}
-          >
-            <Package size={16} /> {hasPermission('PHARMACY_STOCK') ? 'GRN & Batch Stock' : 'Stock View'}
-          </button>
+          <>
+            <button
+              type="button"
+              className={subTab === 'stock' ? 'selected' : ''}
+              onClick={() => selectTab('stock')}
+            >
+              <Package size={16} /> {hasPermission('PHARMACY_STOCK') ? 'GRN & Counter Stock' : 'Stock View'}
+            </button>
+            <button
+              type="button"
+              className={subTab === 'store' ? 'selected' : ''}
+              onClick={() => selectTab('store')}
+            >
+              <Building2 size={16} /> Pharmacy Store &amp; Sub-Stores
+            </button>
+          </>
         )}
         {canMaster && (
           <button
             type="button"
             className={subTab === 'masters' ? 'selected' : ''}
-            onClick={() => setSubTab('masters')}
+            onClick={() => selectTab('masters')}
           >
             <ClipboardList size={16} />{' '}
             {hasPermission('PHARMACY_MASTER') ? 'Medicine & Supplier Masters' : 'Medicine Catalogue'}
@@ -119,7 +138,7 @@ export default function PharmacyModule() {
           <button
             type="button"
             className={subTab === 'reports' ? 'selected' : ''}
-            onClick={() => setSubTab('reports')}
+            onClick={() => selectTab('reports')}
           >
             <BarChart3 size={16} /> Pharmacy Reports
           </button>
@@ -127,11 +146,12 @@ export default function PharmacyModule() {
       </div>
 
       {subTab === 'dashboard' && canDashboard && (
-        <PharmacyDashboardScreen onNavigateTab={setSubTab} />
+        <PharmacyDashboardScreen onNavigateTab={selectTab} />
       )}
       {subTab === 'dispense' && canDispense && <PharmacyDispenseScreen />}
       {subTab === 'ip' && canIp && <PharmacyIpIssueScreen />}
       {subTab === 'stock' && canStock && <PharmacyStockScreen />}
+      {subTab === 'store' && canStock && <PharmacyStoreScreen />}
       {subTab === 'masters' && canMaster && <PharmacyMasterScreen />}
       {subTab === 'reports' && canReports && <PharmacyReportsScreen />}
     </div>

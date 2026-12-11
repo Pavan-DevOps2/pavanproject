@@ -24,6 +24,7 @@ import com.hospital.management.repository.IpServiceOrderRepository;
 import com.hospital.management.repository.ServiceMasterRepository;
 import com.hospital.management.security.SecurityUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,9 @@ import java.util.function.Supplier;
 
 @Service
 public class IpClinicalService {
+
+    @Autowired(required = false)
+    private IdSequenceService sequenceService;
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.BASIC_ISO_DATE;
     private static final Set<String> ROUND_TYPES = Set.of("MORNING", "EVENING", "NIGHT", "SPECIALIST", "EMERGENCY");
@@ -94,7 +98,7 @@ public class IpClinicalService {
     }
 
     @Transactional
-    public synchronized IpRoundResponse createRound(IpRoundRequest r) {
+    public IpRoundResponse createRound(IpRoundRequest r) {
         IpAdmission adm = requireActiveOrDischargedAdmission(r.ipid(), false);
         String roundType = trimOrDefault(r.roundType(), "MORNING").toUpperCase();
         if (!ROUND_TYPES.contains(roundType)) {
@@ -133,7 +137,7 @@ public class IpClinicalService {
     }
 
     @Transactional
-    public synchronized IpDietOrderResponse createDietOrder(IpDietOrderRequest r) {
+    public IpDietOrderResponse createDietOrder(IpDietOrderRequest r) {
         IpAdmission adm = requireActiveOrDischargedAdmission(r.ipid(), true);
         String dietType = r.dietType().trim().toUpperCase();
         if (!DIET_TYPES.contains(dietType)) {
@@ -271,7 +275,7 @@ public class IpClinicalService {
     }
 
     @Transactional
-    public synchronized IpServiceOrderResponse createServiceOrder(IpServiceOrderRequest r) {
+    public IpServiceOrderResponse createServiceOrder(IpServiceOrderRequest r) {
         IpAdmission adm = requireActiveOrDischargedAdmission(r.ipid(), true);
         ServiceMaster master = null;
         if (r.serviceId() != null) {
@@ -407,6 +411,9 @@ public class IpClinicalService {
 
     private String nextCode(String basePrefix, Optional<String> maxCode, Predicate<String> existsCheck) {
         String fullPrefix = basePrefix + LocalDate.now().format(DATE);
+        if (sequenceService != null) {
+            return sequenceService.nextDailyCode(fullPrefix, () -> maxCode, existsCheck, 4);
+        }
         long serial = 1L;
         if (maxCode.isPresent() && maxCode.get().startsWith(fullPrefix)) {
             try {

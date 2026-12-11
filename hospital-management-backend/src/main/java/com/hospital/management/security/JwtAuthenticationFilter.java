@@ -20,10 +20,20 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final AppUserRepository userRepository;
+    private final AuthPrincipalCache principalCache;
 
     public JwtAuthenticationFilter(JwtService jwtService, AppUserRepository userRepository) {
+        this(jwtService, userRepository, new AuthPrincipalCache());
+    }
+
+    public JwtAuthenticationFilter(
+        JwtService jwtService,
+        AppUserRepository userRepository,
+        AuthPrincipalCache principalCache
+    ) {
         this.jwtService = jwtService;
         this.userRepository = userRepository;
+        this.principalCache = principalCache != null ? principalCache : new AuthPrincipalCache();
     }
 
     @Override
@@ -37,24 +47,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String token = header.substring(7).trim();
             AuthenticatedUserPrincipal parsed = jwtService.parseAndValidate(token);
             if (parsed != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                AppUser user = userRepository.findById(parsed.userId()).orElse(null);
-                if (user != null && user.isActive() && !user.isLocked() && user.getRole() != null && user.getRole().isActive()) {
-                    List<String> perms = user.getRole().getPermissions().stream()
-                        .filter(AppPermission::isActive)
-                        .map(AppPermission::getCode)
-                        .sorted()
-                        .toList();
-                    AuthenticatedUserPrincipal livePrincipal = new AuthenticatedUserPrincipal(
-                        user.getId(),
-                        user.getUsername(),
-                        user.getFullName(),
-                        user.getRole().getCode(),
-                        user.getRole().getName(),
-                        perms
-                    );
+                AuthenticatedUserPrincipal livePrincipal = resolveLivePrincipal(parsed);
+                if (livePrincipal != null) {
                     List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-                    authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().getCode()));
-                    for (String perm : perms) {
+                    authorities.add(new SimpleGrantedAuthority("ROLE_" + livePrincipal.roleCode()));
+                    for (String perm : livePrincipal.permissions()) {
                         authorities.add(new SimpleGrantedAuthority(perm));
                     }
                     UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
@@ -66,5 +63,32 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         filterChain.doFilter(request, response);
+    }
+
+    private AuthenticatedUserPrincipal resolveLivePrincipal(AuthenticatedUserPrincipal parsed) {
+        AuthPrincipalCache.Entry cached = principalCache.get(parsed.userId());
+        if (cached != null) {
+            return cached.allowed() ? cached.principal() : null;
+        }
+        AppUser user = userRepository.findById(parsed.userId()).orElse(null);
+        if (user != null && user.isActive() && !user.isLocked() && user.getRole() != null && user.getRole().isActive()) {
+            List<String> perms = user.getRole().getPermissions().stream()
+                .filter(AppPermission::isActive)
+                .map(AppPermission::getCode)
+                .sorted()
+                .toList();
+            AuthenticatedUserPrincipal livePrincipal = new AuthenticatedUserPrincipal(
+                user.getId(),
+                user.getUsername(),
+                user.getFullName(),
+                user.getRole().getCode(),
+                user.getRole().getName(),
+                perms
+            );
+            principalCache.putAllowed(user.getId(), livePrincipal);
+            return livePrincipal;
+        }
+        principalCache.putDenied(parsed.userId());
+        return null;
     }
 }

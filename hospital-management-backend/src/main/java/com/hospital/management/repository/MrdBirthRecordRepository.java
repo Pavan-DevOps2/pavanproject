@@ -7,7 +7,22 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
+
 public interface MrdBirthRecordRepository extends JpaRepository<MrdBirthRecord, Long> {
+    @Query("select count(b.id) from MrdBirthRecord b where (:patientSource = 'ALL' or coalesce(b.dataSource, 'ACTUAL') = :patientSource)")
+    long countBySource(@Param("patientSource") String patientSource);
+
+    @Query("""
+        select count(b.id) from MrdBirthRecord b
+        where (:patientSource = 'ALL' or coalesce(b.dataSource, 'ACTUAL') = :patientSource)
+          and b.birthDateTime >= :fromDt and b.birthDateTime <= :toDt
+        """)
+    long countInPeriodBySource(
+        @Param("patientSource") String patientSource,
+        @Param("fromDt") LocalDateTime fromDt,
+        @Param("toDt") LocalDateTime toDt
+    );
     @Query(
         value = """
             select b from MrdBirthRecord b

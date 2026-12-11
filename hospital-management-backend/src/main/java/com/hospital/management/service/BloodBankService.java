@@ -29,6 +29,7 @@ import com.hospital.management.repository.PatientRepository;
 import com.hospital.management.repository.ServiceMasterRepository;
 import com.hospital.management.security.SecurityUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,6 +79,9 @@ public class BloodBankService {
     private final IpAdmissionRepository admissionRepository;
     private final ServiceMasterRepository serviceMasterRepository;
     private final ObjectProvider<IpBillingService> billingServiceProvider;
+
+    @Autowired(required = false)
+    private IdSequenceService sequenceService;
 
     public BloodBankService(
         BbDonorRepository donorRepository,
@@ -164,7 +168,7 @@ public class BloodBankService {
     }
 
     @Transactional
-    public synchronized DonorResponse registerDonor(DonorRequest r) {
+    public DonorResponse registerDonor(DonorRequest r) {
         BbDonor d = new BbDonor();
         d.setDonorCode(nextCode("DON-", donorRepository.findMaxCodeByPrefix("DON-" + LocalDate.now().format(DATE)), donorRepository::existsByDonorCode));
         applyDonorFields(d, r);
@@ -172,7 +176,7 @@ public class BloodBankService {
     }
 
     @Transactional
-    public synchronized DonorResponse updateDonor(Long id, DonorRequest r) {
+    public DonorResponse updateDonor(Long id, DonorRequest r) {
         BbDonor d = donorRepository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Donor not found"));
         applyDonorFields(d, r);
@@ -226,7 +230,7 @@ public class BloodBankService {
     }
 
     @Transactional
-    public synchronized CollectionResponse recordCollection(CollectionRequest r) {
+    public CollectionResponse recordCollection(CollectionRequest r) {
         BbDonor donor = donorRepository.findById(r.donorId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Donor not found"));
         if ("PERMANENT_DEFERRED".equalsIgnoreCase(donor.getDeferralStatus())) {
@@ -275,7 +279,7 @@ public class BloodBankService {
     }
 
     @Transactional
-    public synchronized LabScreeningResponse recordLabScreening(LabScreeningRequest r) {
+    public LabScreeningResponse recordLabScreening(LabScreeningRequest r) {
         BbBloodCollection col = collectionRepository.findDetailedById(r.collectionId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Donation collection not found"));
 
@@ -344,7 +348,7 @@ public class BloodBankService {
     }
 
     @Transactional
-    public synchronized ComponentUnitResponse prepareComponent(ComponentPrepRequest r) {
+    public ComponentUnitResponse prepareComponent(ComponentPrepRequest r) {
         BbBloodCollection col = collectionRepository.findDetailedById(r.collectionId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Donation collection not found"));
         if ("REACTIVE".equalsIgnoreCase(col.getLabStatus())) {
@@ -386,7 +390,7 @@ public class BloodBankService {
     }
 
     @Transactional
-    public synchronized ComponentUnitResponse updateUnitStatus(Long id, String nextStatus, String discardReason) {
+    public ComponentUnitResponse updateUnitStatus(Long id, String nextStatus, String discardReason) {
         BbComponentUnit u = componentUnitRepository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Blood component unit not found"));
         String st = nextStatus == null ? "" : nextStatus.trim().toUpperCase();
@@ -415,7 +419,7 @@ public class BloodBankService {
     }
 
     @Transactional
-    public synchronized BloodRequestResponse createBloodRequest(BloodRequestCreate r) {
+    public BloodRequestResponse createBloodRequest(BloodRequestCreate r) {
         String inferredScope = trimToNull(r.ipid()) != null
             ? "IP"
             : (trimToNull(r.pmrn()) != null ? "OP" : "EXTERNAL");
@@ -473,7 +477,7 @@ public class BloodBankService {
     }
 
     @Transactional
-    public synchronized BloodRequestResponse recordSampleDecision(Long requestId, SampleDecisionRequest r) {
+    public BloodRequestResponse recordSampleDecision(Long requestId, SampleDecisionRequest r) {
         BbBloodRequest req = bloodRequestRepository.findDetailedById(requestId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Blood request not found"));
 
@@ -511,7 +515,7 @@ public class BloodBankService {
     }
 
     @Transactional
-    public synchronized CrossmatchResponse performCrossmatch(CrossmatchCreateRequest r) {
+    public CrossmatchResponse performCrossmatch(CrossmatchCreateRequest r) {
         BbBloodRequest req = bloodRequestRepository.findDetailedById(r.requestId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Blood request not found"));
         if (!"ACCEPTED".equalsIgnoreCase(req.getSampleDecision()) && !"STAT_EMERGENCY".equalsIgnoreCase(req.getPriority()) && !"EMERGENCY".equalsIgnoreCase(req.getPriority())) {
@@ -576,7 +580,7 @@ public class BloodBankService {
     }
 
     @Transactional
-    public synchronized BloodIssueResponse issueBloodUnit(BloodIssueCreateRequest r) {
+    public BloodIssueResponse issueBloodUnit(BloodIssueCreateRequest r) {
         BbCrossmatch xm = crossmatchRepository.findDetailedById(r.crossmatchId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Crossmatch record not found"));
         if (!"COMPATIBLE".equalsIgnoreCase(xm.getCrossmatchResult()) || !"RESERVED".equalsIgnoreCase(xm.getStatus())) {
@@ -651,7 +655,7 @@ public class BloodBankService {
     }
 
     @Transactional
-    public synchronized TransfusionMonitorResponse recordTransfusion(TransfusionMonitorRequest r) {
+    public TransfusionMonitorResponse recordTransfusion(TransfusionMonitorRequest r) {
         BbBloodIssue issue = bloodIssueRepository.findDetailedById(r.issueId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Blood issue not found"));
 
@@ -714,7 +718,7 @@ public class BloodBankService {
     }
 
     @Transactional
-    public synchronized BloodReturnResponse recordBloodReturn(BloodReturnRequest r) {
+    public BloodReturnResponse recordBloodReturn(BloodReturnRequest r) {
         BbBloodIssue issue = bloodIssueRepository.findDetailedById(r.issueId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Blood issue not found"));
         if (!"ISSUED".equalsIgnoreCase(issue.getIssueStatus())) {
@@ -847,6 +851,9 @@ public class BloodBankService {
 
     private String nextCode(String basePrefix, Optional<String> maxCode, Predicate<String> existsCheck) {
         String fullPrefix = basePrefix + LocalDate.now().format(DATE);
+        if (sequenceService != null) {
+            return sequenceService.nextDailyCode(fullPrefix, () -> maxCode, existsCheck, 4);
+        }
         long serial = 1L;
         if (maxCode.isPresent() && maxCode.get().startsWith(fullPrefix)) {
             try {

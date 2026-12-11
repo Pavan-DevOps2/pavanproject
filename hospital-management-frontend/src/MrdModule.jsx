@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from 'react';
-import { Archive, ArrowLeftRight, BarChart3, LayoutDashboard, Settings, ShieldAlert, Tag } from 'lucide-react';
+import { Archive, ArrowLeftRight, BarChart3, LayoutDashboard, Package, Settings, ShieldAlert, Tag } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { usePersistedTab } from './usePersistedTab';
 import { scrollElementIntoView } from './opUtils';
+import DeptStoreIndentTab from './DeptStoreIndentTab';
 import MrdCodingScreen from './MrdCodingScreen';
 import MrdDashboardScreen from './MrdDashboardScreen';
 import MrdFileMovementScreen from './MrdFileMovementScreen';
@@ -18,6 +19,7 @@ export default function MrdModule() {
   const canFiles = hasAnyPermission('MRD_FILES', 'MRD_VIEW');
   const canCoding = hasAnyPermission('MRD_CODING', 'MRD_VIEW');
   const canStatutory = hasAnyPermission('MRD_STATUTORY', 'MRD_VIEW');
+  const canStore = hasAnyPermission('MRD_VIEW', 'MRD_FILES', 'MRD_MASTERS', 'STORE_INDENT');
   const canReports = hasAnyPermission('MRD_REPORTS', 'MRD_VIEW');
   const canMasters = hasPermission('MRD_MASTERS');
 
@@ -27,6 +29,7 @@ export default function MrdModule() {
     if (canFiles) return 'movement';
     if (canCoding) return 'coding';
     if (canStatutory) return 'statutory';
+    if (canStore) return 'store';
     if (canReports) return 'reports';
     if (canMasters) return 'masters';
     return '';
@@ -35,7 +38,7 @@ export default function MrdModule() {
   const [tab, setTab] = usePersistedTab(
     'hms_mrd_tab',
     firstAllowed,
-    ['dashboard', 'files', 'movement', 'coding', 'statutory', 'reports', 'masters']
+    ['dashboard', 'files', 'movement', 'coding', 'statutory', 'store', 'reports', 'masters']
   );
 
   useEffect(() => {
@@ -45,11 +48,12 @@ export default function MrdModule() {
       movement: canFiles,
       coding: canCoding,
       statutory: canStatutory,
+      store: canStore,
       reports: canReports,
       masters: canMasters
     };
     if (!allowed[tab]) setTab(firstAllowed());
-  }, [canDashboard, canFiles, canCoding, canStatutory, canReports, canMasters]);
+  }, [canDashboard, canFiles, canCoding, canStatutory, canStore, canReports, canMasters]);
 
   const moduleTopRef = useRef(null);
 
@@ -90,6 +94,11 @@ export default function MrdModule() {
             <ShieldAlert size={16} /> MLC / Birth / Death / ROI
           </button>
         )}
+        {canStore && (
+          <button type="button" className={tab === 'store' ? 'selected' : ''} onClick={() => selectTab('store')}>
+            <Package size={16} /> Central Store Indents
+          </button>
+        )}
         {canReports && (
           <button type="button" className={tab === 'reports' ? 'selected' : ''} onClick={() => selectTab('reports')}>
             <BarChart3 size={16} /> MRD Analytics
@@ -107,6 +116,9 @@ export default function MrdModule() {
       {canFiles && tab === 'movement' && <MrdFileMovementScreen />}
       {canCoding && tab === 'coding' && <MrdCodingScreen />}
       {canStatutory && tab === 'statutory' && <MrdStatutoryScreen />}
+      {canStore && tab === 'store' && (
+        <DeptStoreIndentTab departmentType="MRD" sourceModule="MRD" allowPharmacy={false} allowCentral={true} />
+      )}
       {canReports && tab === 'reports' && <MrdReportsScreen />}
       {canMasters && tab === 'masters' && <MrdMastersScreen />}
     </div>

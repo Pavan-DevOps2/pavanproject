@@ -1,7 +1,9 @@
-import React, { Component, useEffect, useState } from 'react';
-import { BarChart3, CalendarPlus, ClipboardList, LayoutDashboard, Settings } from 'lucide-react';
+import React, { Component, useEffect, useRef, useState } from 'react';
+import { BarChart3, CalendarPlus, ClipboardList, LayoutDashboard, Package, Settings } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { usePersistedTab } from './usePersistedTab';
+import { scrollElementIntoView } from './opUtils';
+import DeptStoreIndentTab from './DeptStoreIndentTab';
 import OtBookingScreen from './OtBookingScreen';
 import OtCaseWorkbenchScreen from './OtCaseWorkbenchScreen';
 import OtDashboardScreen from './OtDashboardScreen';
@@ -67,12 +69,14 @@ export default function OtModule() {
     'NURSING_CARE'
   );
   const canReports = hasAnyPermission('OT_REPORTS', 'OT_VIEW');
+  const canStore = hasAnyPermission('OT_VIEW', 'OT_INTRAOP_NURSE', 'OT_PREOP_PAC', 'OT_ANESTHESIA', 'OT_MASTERS', 'STORE_INDENT');
   const canMasters = hasPermission('OT_MASTERS');
 
   const firstAllowed = () => {
     if (canDashboard) return 'dashboard';
     if (canBooking) return 'booking';
     if (canWorkbench) return 'workbench';
+    if (canStore) return 'store';
     if (canReports) return 'reports';
     if (canMasters) return 'masters';
     return '';
@@ -81,20 +85,27 @@ export default function OtModule() {
   const [tab, setTab] = usePersistedTab(
     'hms_ot_tab',
     firstAllowed,
-    ['dashboard', 'booking', 'workbench', 'reports', 'masters']
+    ['dashboard', 'booking', 'workbench', 'store', 'reports', 'masters']
   );
   const [jumpCaseId, setJumpCaseId] = useState(null);
+  const moduleTopRef = useRef(null);
+
+  const selectTab = nextTab => {
+    setTab(nextTab);
+    scrollElementIntoView(moduleTopRef.current, 'start');
+  };
 
   useEffect(() => {
     const allowed = {
       dashboard: canDashboard,
       booking: canBooking,
       workbench: canWorkbench,
+      store: canStore,
       reports: canReports,
       masters: canMasters
     };
     if (!allowed[tab]) setTab(firstAllowed());
-  }, [canDashboard, canBooking, canWorkbench, canReports, canMasters]);
+  }, [canDashboard, canBooking, canWorkbench, canStore, canReports, canMasters]);
 
   const openCaseWorkbench = caseId => {
     setJumpCaseId(caseId);
@@ -102,30 +113,35 @@ export default function OtModule() {
   };
 
   return (
-    <div>
+    <div ref={moduleTopRef}>
       <div className="tabs">
         {canDashboard && (
-          <button type="button" className={tab === 'dashboard' ? 'selected' : ''} onClick={() => setTab('dashboard')}>
+          <button type="button" className={tab === 'dashboard' ? 'selected' : ''} onClick={() => selectTab('dashboard')}>
             <LayoutDashboard size={16} /> Live Board &amp; Schedule
           </button>
         )}
         {canBooking && (
-          <button type="button" className={tab === 'booking' ? 'selected' : ''} onClick={() => setTab('booking')}>
+          <button type="button" className={tab === 'booking' ? 'selected' : ''} onClick={() => selectTab('booking')}>
             <CalendarPlus size={16} /> Booking &amp; Queue
           </button>
         )}
         {canWorkbench && (
-          <button type="button" className={tab === 'workbench' ? 'selected' : ''} onClick={() => setTab('workbench')}>
+          <button type="button" className={tab === 'workbench' ? 'selected' : ''} onClick={() => selectTab('workbench')}>
             <ClipboardList size={16} /> OT Clinical Workbench
           </button>
         )}
+        {canStore && (
+          <button type="button" className={tab === 'store' ? 'selected' : ''} onClick={() => selectTab('store')}>
+            <Package size={16} /> OT Store &amp; Indents
+          </button>
+        )}
         {canReports && (
-          <button type="button" className={tab === 'reports' ? 'selected' : ''} onClick={() => setTab('reports')}>
+          <button type="button" className={tab === 'reports' ? 'selected' : ''} onClick={() => selectTab('reports')}>
             <BarChart3 size={16} /> OT Reports &amp; NABH
           </button>
         )}
         {canMasters && (
-          <button type="button" className={tab === 'masters' ? 'selected' : ''} onClick={() => setTab('masters')}>
+          <button type="button" className={tab === 'masters' ? 'selected' : ''} onClick={() => selectTab('masters')}>
             <Settings size={16} /> OT Masters
           </button>
         )}
@@ -143,6 +159,9 @@ export default function OtModule() {
         )}
         {canWorkbench && tab === 'workbench' && (
           <OtCaseWorkbenchScreen initialCaseId={jumpCaseId} />
+        )}
+        {canStore && tab === 'store' && (
+          <DeptStoreIndentTab departmentType="OT" sourceModule="OT" allowPharmacy={true} allowCentral={true} />
         )}
         {canReports && tab === 'reports' && (
           <OtReportsScreen onOpenCase={canWorkbench ? openCaseWorkbench : null} />

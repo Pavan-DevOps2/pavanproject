@@ -666,7 +666,7 @@ public class IpBillingService {
     }
 
     @Transactional
-    public synchronized IpBillingLedgerResponse setDischargeBillingCleared(Long admissionId, boolean cleared) {
+    public IpBillingLedgerResponse setDischargeBillingCleared(Long admissionId, boolean cleared) {
         IpAdmission admission = admissionRepository.findById(admissionId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "IP admission not found"));
 
