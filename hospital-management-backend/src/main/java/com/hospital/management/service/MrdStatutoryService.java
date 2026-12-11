@@ -154,6 +154,13 @@ public class MrdStatutoryService {
     @Transactional
     public BirthRecordResponse createBirth(BirthRecordRequest req) {
         Patient mother = resolvePatient(req.motherPmrn());
+        String gender = mother.getGender() != null ? mother.getGender().trim() : "";
+        if (!"FEMALE".equalsIgnoreCase(gender)) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Birth registration is only allowed when the mother's gender is Female."
+            );
+        }
         IpAdmission adm = resolveAdmission(req.motherIpid());
         MrdBirthRecord b = new MrdBirthRecord();
         b.setBirthRegNo(nextCode("MRD_BIRTH", "BIRTH"));

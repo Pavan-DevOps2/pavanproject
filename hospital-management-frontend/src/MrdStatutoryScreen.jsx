@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Baby, FileCheck2, FileText, Printer, RefreshCw, Save, ShieldAlert, Skull } from 'lucide-react';
+import { Baby, ExternalLink, FileCheck2, FileText, Printer, RefreshCw, Save, ShieldAlert, Skull } from 'lucide-react';
 import {
   createMrdBirth,
   createMrdDeath,
@@ -62,6 +62,8 @@ const blankMlc = {
 
 const blankBirth = {
   motherPmrn: '',
+  motherName: '',
+  motherGender: '',
   motherIpid: '',
   fatherName: '',
   babyName: '',
@@ -70,7 +72,7 @@ const blankBirth = {
   birthWeightKg: '3.100',
   apgar1Min: 8,
   apgar5Min: 9,
-  deliveryType: 'NORMAL',
+  deliveryType: '',
   attendingDoctor: '',
   pediatrician: '',
   liveBirth: true,
@@ -254,9 +256,15 @@ export default function MrdStatutoryScreen() {
         mlcNumber: p.mlcNumber || f.mlcNumber
       }));
     } else if (subTab === 'birth') {
+      if (String(p.gender || '').trim().toLowerCase() !== 'female') {
+        showMsg('Birth registration is only allowed when the mother\'s gender is Female.', true);
+        return;
+      }
       setBirthForm(f => ({
         ...f,
         motherPmrn: p.pmrn,
+        motherName: formatPatientName(p),
+        motherGender: p.gender || 'Female',
         fatherName: f.fatherName || p.fatherName || ''
       }));
     } else if (subTab === 'death') {
@@ -303,10 +311,18 @@ export default function MrdStatutoryScreen() {
         certifyingDoctor: f.certifyingDoctor || adm.doctor || ''
       }));
     } else if (subTab === 'birth') {
+      if (String(adm.gender || '').trim().toLowerCase() !== 'female') {
+        setSelectedOnBedIpid('');
+        showMsg('Birth registration is only allowed when the mother\'s gender is Female.', true);
+        return;
+      }
       setBirthForm(f => ({
         ...f,
         motherPmrn: adm.pmrn || '',
+        motherName: adm.patientName || '',
+        motherGender: adm.gender || 'Female',
         motherIpid: adm.ipid || '',
+        fatherName: f.fatherName || adm.husbandName || adm.fatherName || '',
         attendingDoctor: f.attendingDoctor || adm.doctor || ''
       }));
     } else if (subTab === 'roi') {
@@ -349,12 +365,52 @@ export default function MrdStatutoryScreen() {
     }
   };
 
+  const resolveBirthMotherByPmrn = async pmrnVal => {
+    const clean = String(pmrnVal || '').trim();
+    if (!clean) {
+      setBirthForm(f => ({ ...f, motherName: '', motherGender: '' }));
+      return;
+    }
+    try {
+      const res = await searchPatients(clean);
+      const match = (res.data || []).find(p => String(p.pmrn || '').toLowerCase() === clean.toLowerCase());
+      if (!match) return;
+      if (String(match.gender || '').trim().toLowerCase() !== 'female') {
+        setBirthForm(f => ({ ...f, motherPmrn: '', motherName: '', motherGender: '' }));
+        showMsg('Birth registration is only allowed when the mother\'s gender is Female.', true);
+        return;
+      }
+      setBirthForm(f => ({
+        ...f,
+        motherPmrn: match.pmrn,
+        motherName: formatPatientName(match),
+        motherGender: match.gender || 'Female',
+        fatherName: f.fatherName || match.fatherName || ''
+      }));
+    } catch {
+      // ignore lookup error
+    }
+  };
+
   const saveBirth = async e => {
     e.preventDefault();
+    if (!birthForm.motherPmrn.trim()) {
+      showMsg('Mother UHID is required.', true);
+      return;
+    }
+    if (birthForm.motherGender && birthForm.motherGender.trim().toLowerCase() !== 'female') {
+      showMsg('Birth registration is only allowed when the mother\'s gender is Female.', true);
+      return;
+    }
+    if (!birthForm.deliveryType) {
+      showMsg('Delivery Type is required.', true);
+      return;
+    }
     setBusy(true);
     try {
+      const { motherName: _ignoredName, motherGender: _ignoredGender, ...birthFields } = birthForm;
       const payload = {
-        ...birthForm,
+        ...birthFields,
         birthWeightKg: birthForm.birthWeightKg ? Number(birthForm.birthWeightKg) : null,
         apgar1Min: birthForm.apgar1Min !== '' ? Number(birthForm.apgar1Min) : null,
         apgar5Min: birthForm.apgar5Min !== '' ? Number(birthForm.apgar5Min) : null
@@ -477,14 +533,24 @@ export default function MrdStatutoryScreen() {
               <label>
                 {subTab === 'mlc' || subTab === 'death'
                   ? 'IP On-Bed Patient Search (Department + Name / IPID / Bed)'
-                  : 'IP Admitted Patient Search (Name / IPID / Bed)'}
+                  : subTab === 'birth'
+                    ? 'IP Admitted Mother Search (Female Only · Name / IPID / Bed)'
+                    : 'IP Admitted Patient Search (Name / IPID / Bed)'}
               </label>
               <IpPatientPicker
-                patients={admittedPatients}
+                patients={
+                  subTab === 'birth'
+                    ? admittedPatients.filter(a => String(a.gender || '').trim().toLowerCase() === 'female')
+                    : admittedPatients
+                }
                 selectedIpid={selectedOnBedIpid}
                 onSelect={handleOnBedIpSelected}
-                placeholder="Click to browse or search on-bed IP patient by Name / IPID / Bed..."
-                emptyText="No matching on-bed IP patients."
+                placeholder={
+                  subTab === 'birth'
+                    ? 'Click to browse or search Female IP patient by Name / IPID / Bed...'
+                    : 'Click to browse or search on-bed IP patient by Name / IPID / Bed...'
+                }
+                emptyText={subTab === 'birth' ? 'No matching Female on-bed IP patients.' : 'No matching on-bed IP patients.'}
               />
             </div>
             <div className="field" style={{ marginBottom: 0 }}>
@@ -686,7 +752,22 @@ export default function MrdStatutoryScreen() {
             <form onSubmit={saveBirth} className="four-col-grid" style={{ marginBottom: 16 }}>
               <div className="field">
                 <label>Mother UHID <b>*</b></label>
-                <input value={birthForm.motherPmrn} onChange={e => setBirthForm({ ...birthForm, motherPmrn: e.target.value })} required disabled={Boolean(editingBirthId)} />
+                <input
+                  value={birthForm.motherPmrn}
+                  onChange={e => setBirthForm({ ...birthForm, motherPmrn: e.target.value, motherName: '', motherGender: '' })}
+                  onBlur={() => { if (!editingBirthId) resolveBirthMotherByPmrn(birthForm.motherPmrn); }}
+                  required
+                  disabled={Boolean(editingBirthId)}
+                />
+              </div>
+              <div className="field">
+                <label>Mother Name</label>
+                <input
+                  value={birthForm.motherName}
+                  readOnly
+                  disabled
+                  placeholder="Auto-filled from registered name"
+                />
               </div>
               <div className="field">
                 <label>Mother IPID</label>
@@ -717,10 +798,12 @@ export default function MrdStatutoryScreen() {
                 <input type="number" step="0.001" value={birthForm.birthWeightKg} onChange={e => setBirthForm({ ...birthForm, birthWeightKg: e.target.value })} />
               </div>
               <div className="field">
-                <label>Delivery Type</label>
-                <select value={birthForm.deliveryType} onChange={e => setBirthForm({ ...birthForm, deliveryType: e.target.value })}>
+                <label>Delivery Type <b>*</b></label>
+                <select required value={birthForm.deliveryType} onChange={e => setBirthForm({ ...birthForm, deliveryType: e.target.value })}>
+                  <option value="">-- Select Delivery Type --</option>
                   <option value="NORMAL">NORMAL</option>
-                  <option value="LSCS">LSCS</option>
+                  <option value="EM LSCS">EM LSCS</option>
+                  <option value="EL LSCS">EL LSCS</option>
                   <option value="VACUUM">VACUUM</option>
                   <option value="FORCEPS">FORCEPS</option>
                 </select>
@@ -738,10 +821,26 @@ export default function MrdStatutoryScreen() {
                 <input value={birthForm.municipalRegNo} onChange={e => setBirthForm({ ...birthForm, municipalRegNo: e.target.value })} />
               </div>
               <div className="field">
-                <label>Flags</label>
-                <div style={{ display: 'flex', gap: 14, alignItems: 'center', minHeight: 40, flexWrap: 'wrap' }}>
+                <label>Flags &amp; Govt. Cert</label>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center', minHeight: 40, flexWrap: 'wrap' }}>
                   <label className="check-pill"><input type="checkbox" checked={birthForm.liveBirth} onChange={e => setBirthForm({ ...birthForm, liveBirth: e.target.checked })} /> Live Birth</label>
-                  <label className="check-pill"><input type="checkbox" checked={birthForm.certificateIssued} onChange={e => setBirthForm({ ...birthForm, certificateIssued: e.target.checked })} /> Cert Issued</label>
+                  <a
+                    href="https://birthmonitoringsystem.telangana.gov.in/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="id-choice-btn"
+                    title="Open Telangana Birth Monitoring System Portal"
+                    style={{
+                      textDecoration: 'none',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      borderColor: '#0d9488',
+                      color: '#0d9488'
+                    }}
+                  >
+                    Create Govt. Cert <ExternalLink size={12} />
+                  </a>
                 </div>
               </div>
               <div className="field wide form-actions">
@@ -789,6 +888,8 @@ export default function MrdStatutoryScreen() {
                             setEditingBirthId(b.id);
                             setBirthForm({
                               motherPmrn: b.motherPmrn,
+                              motherName: b.motherName || '',
+                              motherGender: 'Female',
                               motherIpid: b.motherIpid || '',
                               fatherName: b.fatherName || '',
                               babyName: b.babyName || '',
