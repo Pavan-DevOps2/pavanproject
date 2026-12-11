@@ -12,6 +12,7 @@ import com.hospital.management.entity.IpDischargeSummary;
 import com.hospital.management.entity.IpFinalBill;
 import com.hospital.management.entity.IpServiceOrder;
 import com.hospital.management.entity.MedicationOrder;
+import com.hospital.management.entity.OtSurgeryCase;
 import com.hospital.management.repository.IpAdmissionRepository;
 import com.hospital.management.repository.IpChargeRepository;
 import com.hospital.management.repository.IpDailyRoundNoteRepository;
@@ -20,6 +21,7 @@ import com.hospital.management.repository.IpDischargeSummaryRepository;
 import com.hospital.management.repository.IpFinalBillRepository;
 import com.hospital.management.repository.IpServiceOrderRepository;
 import com.hospital.management.repository.MedicationOrderRepository;
+import com.hospital.management.repository.OtSurgeryCaseRepository;
 import com.hospital.management.security.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -65,6 +67,7 @@ public class IpDischargeSummaryService {
     private IpServiceOrderRepository serviceOrderRepository;
     private MedicationOrderRepository medicationOrderRepository;
     private IpDietOrderRepository dietOrderRepository;
+    private OtSurgeryCaseRepository otSurgeryCaseRepository;
 
     public IpDischargeSummaryService(
         IpDischargeSummaryRepository summaryRepository,
@@ -84,6 +87,7 @@ public class IpDischargeSummaryService {
     @Autowired(required = false) public void setServiceOrderRepository(IpServiceOrderRepository r) { this.serviceOrderRepository = r; }
     @Autowired(required = false) public void setMedicationOrderRepository(MedicationOrderRepository r) { this.medicationOrderRepository = r; }
     @Autowired(required = false) public void setDietOrderRepository(IpDietOrderRepository r) { this.dietOrderRepository = r; }
+    @Autowired(required = false) public void setOtSurgeryCaseRepository(OtSurgeryCaseRepository r) { this.otSurgeryCaseRepository = r; }
 
     @Transactional(readOnly = true)
     public List<IpDischargeSummaryResponse> search(String query, String status) {
@@ -191,6 +195,17 @@ public class IpDischargeSummaryService {
             procedures = serviceOrderRepository.search(resolvedIpid, null, "COMPLETED").stream()
                 .map(s -> s.getServiceName() + (s.getQuantity() > 1 ? " (x" + s.getQuantity() + ")" : ""))
                 .collect(java.util.stream.Collectors.joining(", "));
+        }
+        if (otSurgeryCaseRepository != null) {
+            String otProcedures = otSurgeryCaseRepository.findByIpidDetailed(resolvedIpid).stream()
+                .filter(c -> "SURGERY_COMPLETED".equals(c.getStatus())
+                    || "RECOVERY_PACU".equals(c.getStatus())
+                    || "TRANSFERRED_TO_WARD".equals(c.getStatus()))
+                .map(OtSurgeryCase::getProcedureName)
+                .collect(java.util.stream.Collectors.joining(", "));
+            if (!otProcedures.isBlank()) {
+                procedures = procedures.isBlank() ? otProcedures : procedures + ", " + otProcedures;
+            }
         }
 
         String meds = "";

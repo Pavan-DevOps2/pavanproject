@@ -621,6 +621,44 @@ export const getMrdReleaseRequests = (params = {}) => api.get('/mrd/release-requ
 export const createMrdReleaseRequest = data => api.post('/mrd/release-requests', data);
 export const updateMrdReleaseRequestStatus = (id, data) => api.patch(`/mrd/release-requests/${id}/status`, data);
 
+// Operation Theater (OT) Management
+export const getOtDashboard = (params = {}) => api.get('/ot/dashboard', { params });
+export const getOtReports = (params = {}) => api.get('/ot/reports', { params });
+
+export const getOtRooms = (params = {}) => api.get('/ot/masters/rooms', { params });
+export const createOtRoom = data => api.post('/ot/masters/rooms', data);
+export const updateOtRoom = (id, data) => api.put(`/ot/masters/rooms/${id}`, data);
+export const updateOtRoomStatus = (id, status) => api.patch(`/ot/masters/rooms/${id}/status`, { status });
+export const toggleOtRoomActive = id => api.post(`/ot/masters/rooms/${id}/toggle-active`);
+
+export const getOtProcedures = (params = {}) => api.get('/ot/masters/procedures', { params });
+export const createOtProcedure = data => api.post('/ot/masters/procedures', data);
+export const updateOtProcedure = (id, data) => api.put(`/ot/masters/procedures/${id}`, data);
+export const toggleOtProcedureActive = id => api.post(`/ot/masters/procedures/${id}/toggle-active`);
+export const syncOtProceduresToServices = () => api.post('/ot/masters/procedures/sync-services');
+
+export const getOtEquipment = (params = {}) => api.get('/ot/masters/equipment', { params });
+export const createOtEquipment = data => api.post('/ot/masters/equipment', data);
+export const updateOtEquipment = (id, data) => api.put(`/ot/masters/equipment/${id}`, data);
+export const toggleOtEquipmentActive = id => api.post(`/ot/masters/equipment/${id}/toggle-active`);
+
+export const getOtCases = (params = {}) => api.get('/ot/cases', { params });
+export const getOtCasesByIpid = ipid => api.get(`/ot/cases/by-ipid/${encodeURIComponent(ipid)}`);
+export const getOtCaseDetail = id => api.get(`/ot/cases/${id}`);
+export const createOtCase = data => api.post('/ot/cases', data);
+export const scheduleOtCase = (id, data) => api.patch(`/ot/cases/${id}/schedule`, data);
+export const cancelOrPostponeOtCase = (id, data) => api.post(`/ot/cases/${id}/cancel`, data);
+export const updateOtCaseStatus = (id, data) => api.patch(`/ot/cases/${id}/status`, data);
+
+export const saveOtPacAssessment = (id, data) => api.put(`/ot/cases/${id}/pac`, data);
+export const saveOtPreopClearance = (id, data) => api.put(`/ot/cases/${id}/preop-clearance`, data);
+export const saveOtWhoChecklist = (id, data) => api.put(`/ot/cases/${id}/who-checklist`, data);
+export const saveOtAnesthesiaRecord = (id, data) => api.put(`/ot/cases/${id}/anesthesia`, data);
+export const saveOtOperativeNote = (id, data) => api.put(`/ot/cases/${id}/operative-note`, data);
+export const saveOtPacuRecovery = (id, data) => api.put(`/ot/cases/${id}/pacu`, data);
+export const addOtConsumable = (id, data) => api.post(`/ot/cases/${id}/consumables`, data);
+export const postOtBilling = (id, data = {}) => api.post(`/ot/cases/${id}/post-billing`, data);
+
 
 
 

@@ -26,6 +26,7 @@ import com.hospital.management.entity.LabOrder;
 import com.hospital.management.entity.MedicationAdministration;
 import com.hospital.management.entity.NursingCareTask;
 import com.hospital.management.entity.NursingVitalsRecord;
+import com.hospital.management.entity.OtSurgeryCase;
 import com.hospital.management.entity.RadiologyOrder;
 import com.hospital.management.repository.BbBloodIssueRepository;
 import com.hospital.management.repository.BbBloodRequestRepository;
@@ -45,6 +46,7 @@ import com.hospital.management.repository.NursingCareTaskRepository;
 import com.hospital.management.repository.NursingLineTrackerRepository;
 import com.hospital.management.repository.NursingProgressNoteRepository;
 import com.hospital.management.repository.NursingVitalsRecordRepository;
+import com.hospital.management.repository.OtSurgeryCaseRepository;
 import com.hospital.management.repository.RadiologyOrderRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -86,6 +88,7 @@ public class IpCaseSheetDossierService {
     private NursingProgressNoteRepository progressNoteRepository;
     private NursingLineTrackerRepository lineTrackerRepository;
     private IpSpecialistReferralRepository specialistReferralRepository;
+    private OtSurgeryCaseRepository otSurgeryCaseRepository;
 
     public IpCaseSheetDossierService(
         IpAdmissionRepository admissionRepository,
@@ -154,6 +157,11 @@ public class IpCaseSheetDossierService {
     @Autowired(required = false)
     public void setSpecialistReferralRepository(IpSpecialistReferralRepository specialistReferralRepository) {
         this.specialistReferralRepository = specialistReferralRepository;
+    }
+
+    @Autowired(required = false)
+    public void setOtSurgeryCaseRepository(OtSurgeryCaseRepository otSurgeryCaseRepository) {
+        this.otSurgeryCaseRepository = otSurgeryCaseRepository;
     }
 
     @Transactional(readOnly = true)
@@ -298,8 +306,12 @@ public class IpCaseSheetDossierService {
                 .toList()
             : List.of();
 
+        List<OtSurgeryCase> otCases = otSurgeryCaseRepository != null
+            ? otSurgeryCaseRepository.findByIpidDetailed(resolvedIpid)
+            : List.of();
+
         List<InvestigationOrderItem> investigationsOrdered = buildOrderedInvestigations(
-            labReports, radReports, bbRequests, serviceOrders
+            labReports, radReports, bbRequests, serviceOrders, otCases
         );
 
         // 4. Discharge Summary & Phase 4 Nursing Progress Notes / Invasive Lines / Specialist Referrals
@@ -348,7 +360,8 @@ public class IpCaseSheetDossierService {
         List<LabOrderResponse> labReports,
         List<RadiologyDtos.OrderResponse> radReports,
         List<BloodBankDtos.BloodRequestResponse> bbRequests,
-        List<IpServiceOrderResponse> serviceOrders
+        List<IpServiceOrderResponse> serviceOrders,
+        List<OtSurgeryCase> otCases
     ) {
         List<InvestigationOrderItem> items = new ArrayList<>();
         for (LabOrderResponse lo : labReports) {
@@ -405,6 +418,17 @@ public class IpCaseSheetDossierService {
                 so.priority(),
                 so.status(),
                 so.notes()
+            ));
+        }
+        for (OtSurgeryCase ot : otCases) {
+            items.add(new InvestigationOrderItem(
+                ot.getScheduledStart() != null ? ot.getScheduledStart() : ot.getCreatedAt(),
+                "SURGERY",
+                ot.getOtCaseNo(),
+                ot.getProcedureName() + (ot.getPrimarySurgeon() != null ? " (" + ot.getPrimarySurgeon() + ")" : ""),
+                ot.getPriority(),
+                ot.getStatus(),
+                ot.getPreOpDiagnosis()
             ));
         }
         items.sort(Comparator.comparing(

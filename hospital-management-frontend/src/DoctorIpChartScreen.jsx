@@ -6,14 +6,18 @@ import {
   FileHeart,
   PlusCircle,
   RefreshCw,
+  Scissors,
   Stethoscope
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import {
   createIpSpecialistReferral,
+  createOtCase,
   getDoctorIpChart,
   getIpSpecialistReferrals,
   getOpDepartments,
+  getOtCasesByIpid,
+  getOtProcedures,
   replyIpSpecialistReferral,
   searchIpAdmissions,
   updateDoctorSafetyProfile
@@ -45,6 +49,17 @@ export default function DoctorIpChartScreen({ preselectedIpid = '' }) {
 
   const [departments, setDepartments] = useState([]);
   const [referrals, setReferrals] = useState([]);
+  const [otCases, setOtCases] = useState([]);
+  const [otProcedures, setOtProcedures] = useState([]);
+  const [otForm, setOtForm] = useState({
+    procedureId: '',
+    procedureName: '',
+    specialty: '',
+    laterality: 'NA',
+    priority: 'ELECTIVE',
+    preOpDiagnosis: '',
+    remarks: ''
+  });
 
   const [refForm, setRefForm] = useState({ targetSpecialty: '', targetDoctor: '', urgency: 'ROUTINE', reason: '' });
   const [replyingRef, setReplyingRef] = useState(null);
@@ -57,6 +72,7 @@ export default function DoctorIpChartScreen({ preselectedIpid = '' }) {
       .catch(() => setAdmitted([]));
     if (canOrder) {
       getOpDepartments(false).then(r => setDepartments(unwrapArray(r.data))).catch(() => {});
+      getOtProcedures({ activeOnly: true }).then(r => setOtProcedures(unwrapArray(r.data))).catch(() => {});
     }
   }, [canOrder]);
 
@@ -70,18 +86,21 @@ export default function DoctorIpChartScreen({ preselectedIpid = '' }) {
     if (!ipid) {
       setChart(null);
       setReferrals([]);
+      setOtCases([]);
       return;
     }
     setLoading(true);
     setNotice('');
     setIsError(false);
     try {
-      const [chartRes, refRes] = await Promise.all([
+      const [chartRes, refRes, otRes] = await Promise.all([
         getDoctorIpChart(ipid),
-        getIpSpecialistReferrals(ipid).catch(() => ({ data: [] }))
+        getIpSpecialistReferrals(ipid).catch(() => ({ data: [] })),
+        getOtCasesByIpid(ipid).catch(() => ({ data: [] }))
       ]);
       setChart(chartRes.data);
       setReferrals(unwrapArray(refRes.data));
+      setOtCases(unwrapArray(otRes.data));
     } catch (err) {
       setIsError(true);
       setNotice(extractErrorMessage(err, 'Failed to load IP Patient Chart.'));
@@ -142,6 +161,37 @@ export default function DoctorIpChartScreen({ preselectedIpid = '' }) {
     } catch (err) {
       setIsError(true);
       setNotice(extractErrorMessage(err, 'Failed to record referral reply.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRequestOtSurgery = async e => {
+    e.preventDefault();
+    if (!selectedIpid || !chart?.admission) return;
+    setBusy(true);
+    setNotice('');
+    setIsError(false);
+    try {
+      const admData = chart.admission;
+      const { data } = await createOtCase({
+        encounterType: 'IP',
+        ipid: selectedIpid,
+        procedureId: otForm.procedureId ? Number(otForm.procedureId) : null,
+        procedureName: otForm.procedureName,
+        specialty: otForm.specialty || admData.specialization || 'General Surgery',
+        laterality: otForm.laterality,
+        priority: otForm.priority,
+        primarySurgeon: admData.doctor,
+        preOpDiagnosis: otForm.preOpDiagnosis || admData.provisionalDiagnosis || '',
+        remarks: otForm.remarks
+      });
+      setNotice(`OT Surgery Requisition created: ${data?.summary?.otCaseNo}`);
+      setOtForm({ procedureId: '', procedureName: '', specialty: '', laterality: 'NA', priority: 'ELECTIVE', preOpDiagnosis: '', remarks: '' });
+      await loadChart(selectedIpid);
+    } catch (err) {
+      setIsError(true);
+      setNotice(extractErrorMessage(err, 'Failed to request OT surgery.'));
     } finally {
       setBusy(false);
     }
@@ -245,6 +295,9 @@ export default function DoctorIpChartScreen({ preselectedIpid = '' }) {
             </button>
             <button type="button" className={chartTab === 'referrals' ? 'selected' : ''} onClick={() => setChartTab('referrals')}>
               <Stethoscope size={15} /> Specialist Referrals ({referrals.length})
+            </button>
+            <button type="button" className={chartTab === 'ot' ? 'selected' : ''} onClick={() => setChartTab('ot')}>
+              <Scissors size={15} /> OT Surgeries ({otCases.length})
             </button>
           </div>
 
@@ -462,6 +515,99 @@ export default function DoctorIpChartScreen({ preselectedIpid = '' }) {
                                 </button>
                               )}
                             </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {chartTab === 'ot' && (
+            <div className="old-reg-stack">
+              {canOrder && (
+                <form className="card form-card" onSubmit={handleRequestOtSurgery}>
+                  <h2 style={{ marginTop: 0, marginBottom: 12 }}>Request Operation Theater (OT) Surgery</h2>
+                  <div className="four-col-grid" style={{ marginBottom: 12 }}>
+                    <div className="field">
+                      <label>Catalog Procedure</label>
+                      <select
+                        value={otForm.procedureId}
+                        onChange={e => {
+                          const p = otProcedures.find(x => String(x.id) === String(e.target.value));
+                          setOtForm(f => ({
+                            ...f,
+                            procedureId: e.target.value,
+                            procedureName: p ? p.name : f.procedureName,
+                            specialty: p ? p.specialty : f.specialty
+                          }));
+                        }}
+                      >
+                        <option value="">-- Select or enter custom --</option>
+                        {otProcedures.map(p => (
+                          <option key={p.id} value={p.id}>{p.procedureCode} — {p.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label>Procedure Name *</label>
+                      <input required value={otForm.procedureName} onChange={e => setOtForm(f => ({ ...f, procedureName: e.target.value }))} placeholder="Surgery name" />
+                    </div>
+                    <div className="field">
+                      <label>Laterality / Priority</label>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <select value={otForm.laterality} onChange={e => setOtForm(f => ({ ...f, laterality: e.target.value }))}>
+                          <option value="NA">NA</option>
+                          <option value="LEFT">LEFT</option>
+                          <option value="RIGHT">RIGHT</option>
+                          <option value="BILATERAL">BILATERAL</option>
+                        </select>
+                        <select value={otForm.priority} onChange={e => setOtForm(f => ({ ...f, priority: e.target.value }))}>
+                          <option value="ELECTIVE">ELECTIVE</option>
+                          <option value="URGENT">URGENT</option>
+                          <option value="EMERGENCY">EMERGENCY</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="field">
+                      <label>Pre-Op Diagnosis</label>
+                      <input value={otForm.preOpDiagnosis} onChange={e => setOtForm(f => ({ ...f, preOpDiagnosis: e.target.value }))} placeholder={adm?.provisionalDiagnosis || 'Diagnosis'} />
+                    </div>
+                  </div>
+                  <button type="submit" className="btn primary btn-sm" disabled={busy}>
+                    <Scissors size={14} /> Send OT Surgery Requisition
+                  </button>
+                </form>
+              )}
+
+              <div className="card search-card">
+                <h2 style={{ marginTop: 0 }}>IP OT Surgery History ({otCases.length})</h2>
+                <div className="table-wrap">
+                  <table className="data-table fit-page-table">
+                    <thead>
+                      <tr>
+                        <th>OT Case #</th>
+                        <th>Procedure &amp; Suite</th>
+                        <th>Scheduled</th>
+                        <th>Surgeon / PAC</th>
+                        <th>WHO / Note</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {otCases.length === 0 ? (
+                        <tr><td colSpan={6} className="empty">No OT surgeries requested for this admission.</td></tr>
+                      ) : (
+                        otCases.map(c => (
+                          <tr key={c.id}>
+                            <td><b>{c.otCaseNo}</b><small>{c.priority}</small></td>
+                            <td><b>{c.procedureName}</b><small>{c.otRoomCode || 'Slot Pending'} · Side: {c.laterality}</small></td>
+                            <td>{c.scheduledStart ? String(c.scheduledStart).replace('T', ' ').slice(0, 16) : (c.scheduledDate || '-')}</td>
+                            <td><b>{c.primarySurgeon}</b><small>PAC: {c.pacFitnessStatus}</small></td>
+                            <td><small>WHO: {c.whoSignInDone ? 'Y' : 'N'}/{c.whoTimeOutDone ? 'Y' : 'N'}/{c.whoSignOutDone ? 'Y' : 'N'} · Note: {c.operativeNoteSigned ? 'Signed' : 'Pending'}</small></td>
+                            <td><span className="pill">{c.status}</span></td>
                           </tr>
                         ))
                       )}

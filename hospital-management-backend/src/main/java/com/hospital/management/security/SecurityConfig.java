@@ -108,7 +108,8 @@ public class SecurityConfig {
                     "BILLING_OP", "BILLING_IP", "LAB_WORKBENCH", "LAB_VERIFY",
                     "OP_REPORTS", "IP_REPORTS", "BILLING_REPORTS", "LAB_REPORTS", "BULK_OPERATIONS",
                     "BB_VIEW", "BB_DONOR_COLLECTION", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE",
-                    "MRD_VIEW", "MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_REPORTS"
+                    "MRD_VIEW", "MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_REPORTS",
+                    "OT_VIEW", "OT_SCHEDULE", "OT_PREOP_PAC", "OT_INTRAOP_NURSE", "OT_SURGEON_NOTES", "OT_ANESTHESIA"
                 )
                 .requestMatchers("/api/patients/**").hasAuthority("OP_REG")
 
@@ -146,7 +147,8 @@ public class SecurityConfig {
                     "BILLING_IP", "BILLING_REPORTS",
                     "LAB_WORKBENCH", "LAB_VERIFY", "LAB_REPORTS", "BULK_OPERATIONS",
                     "BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE",
-                    "MRD_VIEW", "MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_REPORTS"
+                    "MRD_VIEW", "MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_REPORTS",
+                    "OT_VIEW", "OT_SCHEDULE", "OT_PREOP_PAC", "OT_INTRAOP_NURSE", "OT_SURGEON_NOTES", "OT_ANESTHESIA"
                 )
                 .requestMatchers("/api/ip/**").hasAnyAuthority("IP_ADMIT", "DOCTOR_WORKBENCH", "DOCTOR_ORDERS")
 
@@ -183,7 +185,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/lab/**").hasAuthority("LAB_MASTERS")
                 .requestMatchers(HttpMethod.GET, "/api/pharmacy/**").hasAnyAuthority(
                     "PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS",
-                    "DOCTOR_WORKBENCH", "OP_CONSULTATION", "DOCTOR_ORDERS"
+                    "DOCTOR_WORKBENCH", "OP_CONSULTATION", "DOCTOR_ORDERS",
+                    "OT_VIEW", "OT_INTRAOP_NURSE", "OT_ANESTHESIA"
                 )
                 .requestMatchers("/api/pharmacy/**").hasAnyAuthority("PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE")
 
@@ -208,6 +211,16 @@ public class SecurityConfig {
                 .requestMatchers("/api/mrd/mlc/**", "/api/mrd/births/**", "/api/mrd/deaths/**", "/api/mrd/release-requests/**")
                     .hasAuthority("MRD_STATUTORY")
                 .requestMatchers("/api/mrd/**").hasAnyAuthority("MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_MASTERS")
+
+                // Operation Theater Management
+                .requestMatchers(HttpMethod.GET, "/api/ot/**").hasAnyAuthority(
+                    "OT_VIEW", "OT_SCHEDULE", "OT_PREOP_PAC", "OT_INTRAOP_NURSE", "OT_SURGEON_NOTES",
+                    "OT_ANESTHESIA", "OT_MASTERS", "OT_REPORTS", "DOCTOR_WORKBENCH", "NURSING_VIEW", "NURSING_CARE", "IP_VIEW", "BILLING_TARIFF"
+                )
+                .requestMatchers("/api/ot/**").hasAnyAuthority(
+                    "OT_SCHEDULE", "OT_PREOP_PAC", "OT_INTRAOP_NURSE", "OT_SURGEON_NOTES",
+                    "OT_ANESTHESIA", "OT_MASTERS", "DOCTOR_WORKBENCH", "DOCTOR_ORDERS", "OP_CONSULTATION", "NURSING_CARE", "BILLING_IP", "BILLING_OP"
+                )
 
                 .anyRequest().authenticated()
             )

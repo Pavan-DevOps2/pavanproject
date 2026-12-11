@@ -21,6 +21,7 @@ import {
   RotateCcw,
   Save,
   Scan,
+  Scissors,
   Search,
   Settings,
   Stethoscope,
@@ -47,6 +48,7 @@ import DoctorModule from './DoctorModule';
 import IpModule from './IpModule';
 import LabModule from './LabModule';
 import NursingModule from './NursingModule';
+import OtModule from './OtModule';
 import PharmacyModule from './PharmacyModule';
 import RadiologyModule from './RadiologyModule';
 import MrdModule from './MrdModule';
@@ -220,6 +222,11 @@ const pageMeta = {
     crumb: 'Medical Records (MRD)',
     title: 'Medical Records Department (MRD)',
     subtitle: 'Manage post-discharge chart receipt, rack archival, NABH deficiency audits, file check-out/return, ICD-10 coding, MLC/Birth/Death/ROI registers, and NABH analytics.'
+  },
+  ot: {
+    crumb: 'Operation Theater',
+    title: 'Operation Theater & Surgical Safety',
+    subtitle: 'Manage OT suites, surgery booking, PAC fitness, consents, WHO Surgical Safety Checklist, anesthesia records, PACU recovery, implants, and billing.'
   }
 };
 
@@ -291,6 +298,16 @@ function AppShell() {
     'MRD_STATUTORY',
     'MRD_MASTERS',
     'MRD_REPORTS'
+  );
+  const canOt = hasAnyPermission(
+    'OT_VIEW',
+    'OT_SCHEDULE',
+    'OT_PREOP_PAC',
+    'OT_INTRAOP_NURSE',
+    'OT_SURGEON_NOTES',
+    'OT_ANESTHESIA',
+    'OT_MASTERS',
+    'OT_REPORTS'
   );
 
   const [showPwdModal, setShowPwdModal] = useState(false);
@@ -558,7 +575,8 @@ function AppShell() {
       pharmacy: canPharmacy,
       bloodbank: canBloodBank,
       radiology: canRadiology,
-      mrd: canMrd
+      mrd: canMrd,
+      ot: canOt
     };
     if (!allowedTabs[tab]) {
       const next =
@@ -573,13 +591,14 @@ function AppShell() {
         (canBloodBank && 'bloodbank') ||
         (canRadiology && 'radiology') ||
         (canMrd && 'mrd') ||
+        (canOt && 'ot') ||
         (canLab && 'lab') ||
         (canBulk && 'bulk') ||
         (canAdmin && 'admin') ||
         'register';
       setTab(next);
     }
-  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canDoctor, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canBloodBank, canRadiology, canMrd]);
+  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canDoctor, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canBloodBank, canRadiology, canMrd, canOt]);
 
   const todayDay = getTodayDayOfWeek();
   const doctorsMap = buildDoctorsMap(opDepartments);
@@ -1342,6 +1361,14 @@ function AppShell() {
             <Archive size={18} /> Medical Records (MRD)
           </button>
         )}
+        {canOt && (
+          <button
+            className={`nav-item ${tab === 'ot' ? 'active' : ''}`}
+            onClick={() => setTab('ot')}
+          >
+            <Scissors size={18} /> Operation Theater
+          </button>
+        )}
         <div className="sidebar-bottom" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div className="avatar">{(user?.fullName || user?.username || 'U').slice(0, 1).toUpperCase()}</div>
@@ -1415,6 +1442,8 @@ function AppShell() {
                                     ? 'RADIOLOGY & IMAGING'
                                     : tab === 'mrd'
                                       ? 'MEDICAL RECORDS DEPARTMENT'
+                                      : tab === 'ot'
+                                        ? 'OPERATION THEATER'
                                       : 'OUTPATIENT DEPARTMENT'}
               </div>
               <h1>{meta.title}</h1>
@@ -1452,6 +1481,8 @@ function AppShell() {
                   <Scan size={25} />
                 ) : tab === 'mrd' ? (
                   <Archive size={25} />
+                ) : tab === 'ot' ? (
+                  <Scissors size={25} />
                 ) : (
                   <UserPlus size={25} />
                 )}
@@ -2125,6 +2156,8 @@ function AppShell() {
           {tab === 'radiology' && <RadiologyModule />}
 
           {tab === 'mrd' && <MrdModule />}
+
+          {tab === 'ot' && <OtModule />}
 
           {tab === 'search' && (
             <div className="card search-card">
