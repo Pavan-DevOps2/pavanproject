@@ -2340,3 +2340,209 @@ export function exportCompleteCaseSheetPdf({ dossier, action = 'print', onPopupB
   }
   printPdfDoc(doc, onPopupBlocked);
 }
+
+// ---- MRD Statutory Certificates & Extracts ----
+
+function drawMrdSection(doc, cfg, label, value, startY) {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = cfg.paperSize === 'A5' ? 10 : 12;
+  const font = getFont(cfg);
+  let y = startY;
+  if (y > pageHeight - 28) {
+    doc.addPage();
+    y = 18;
+  }
+  doc.setFont(font, 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(15, 23, 42);
+  doc.text(String(label || ''), marginX, y);
+  y += 4.2;
+  doc.setFont(font, 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(30, 41, 59);
+  const lines = doc.splitTextToSize(String(value || '-'), pageWidth - marginX * 2);
+  doc.text(lines, marginX, y);
+  return y + lines.length * 4.2 + 3;
+}
+
+export function exportMrdWoundCertificatePdf({ record, action = 'print', onPopupBlocked = null }) {
+  if (!record) return;
+  const cfg = getPrintConfig();
+  const { doc } = createTemplatedDoc(cfg, 'portrait');
+  let y = drawTemplatedHeader(doc, cfg, {
+    title: 'MEDICO-LEGAL WOUND / INTIMATION EXTRACT',
+    departmentLabel: 'MEDICAL RECORDS DEPARTMENT (MRD)'
+  });
+  y = drawTwoColumnMetadata(
+    doc,
+    cfg,
+    [
+      ['MLC Reg No', record.mlcRegisterNo || '-', true],
+      ['Patient Name', String(record.patientName || '-').toUpperCase(), true],
+      ['UHID / PMRN', record.pmrn || '-', false],
+      ['IPID / OPID', record.ipid || record.opid || '-', false],
+      ['Brought By', `${record.broughtBy || '-'} (${record.broughtByRelation || '-'})`, false]
+    ],
+    [
+      ['MLC Number', record.mlcNumber || '-', true],
+      ['Category', record.caseCategory || '-', false],
+      ['Incident Time', record.incidentDateTime ? new Date(record.incidentDateTime).toLocaleString('en-IN') : '-', false],
+      ['Police Station', record.policeStation || '-', false],
+      ['FIR / DD No', record.firNumber || '-', false]
+    ],
+    y - 1
+  );
+  y = drawMrdSection(doc, cfg, 'Incident Place & Police Intimation', `Place: ${record.incidentPlace || '-'} | Intimation Sent: ${record.intimationSent ? 'YES' : 'NO'} | Constable: ${record.constableName || '-'} (${record.constableBadge || '-'}) | Ack By: ${record.intimationAckBy || '-'}`, y + 2);
+  y = drawMrdSection(doc, cfg, 'Clinical Injury Summary', record.injurySummary || 'Not recorded.', y);
+  y = drawMrdSection(doc, cfg, 'Medical Officer Opinion (Simple / Grievous / Reserved)', record.opinionGiven || 'Pending final opinion.', y);
+  if (record.remarks) {
+    y = drawMrdSection(doc, cfg, 'Remarks', record.remarks, y);
+  }
+  drawSignatureBlock(
+    doc,
+    { ...cfg, leftSignatureLabel: 'MRD Custodian', rightSignatureLabel: `Examining Doctor: ${record.examiningDoctor || 'CMO'}` },
+    y + 12
+  );
+  applyPageFooters(doc, cfg, `MLC Extract - ${record.mlcRegisterNo || ''}`, { alwaysShowPageNumber: true });
+  if (action === 'download') {
+    doc.save(`${record.mlcRegisterNo || 'mlc'}_extract.pdf`);
+    return;
+  }
+  printPdfDoc(doc, onPopupBlocked);
+}
+
+export function exportMrdBirthCertificatePdf({ record, action = 'print', onPopupBlocked = null }) {
+  if (!record) return;
+  const cfg = getPrintConfig();
+  const { doc } = createTemplatedDoc(cfg, 'portrait');
+  let y = drawTemplatedHeader(doc, cfg, {
+    title: 'HOSPITAL BIRTH RECORD CERTIFICATE',
+    departmentLabel: 'MEDICAL RECORDS DEPARTMENT (MRD)'
+  });
+  y = drawTwoColumnMetadata(
+    doc,
+    cfg,
+    [
+      ['Birth Reg No', record.birthRegNo || '-', true],
+      ['Baby Name', record.babyName || 'Baby of ' + (record.motherName || ''), true],
+      ['Baby Gender', record.babyGender || '-', true],
+      ['Date & Time of Birth', record.birthDateTime ? new Date(record.birthDateTime).toLocaleString('en-IN') : '-', false],
+      ['Birth Weight', record.birthWeightKg != null ? `${record.birthWeightKg} kg` : '-', false]
+    ],
+    [
+      ['Mother Name', String(record.motherName || '-').toUpperCase(), true],
+      ['Mother UHID / IPID', `${record.motherPmrn || '-'} / ${record.motherIpid || '-'}`, false],
+      ['Father Name', record.fatherName || '-', false],
+      ['Delivery Type', record.deliveryType || '-', false],
+      ['Municipal Reg No', record.municipalRegNo || 'Pending Municipal Filing', false]
+    ],
+    y - 1
+  );
+  y = drawMrdSection(doc, cfg, 'Perinatal Details', `Live Birth: ${record.liveBirth ? 'YES' : 'STILLBIRTH'}   |   APGAR (1m / 5m): ${record.apgar1Min ?? '-'} / ${record.apgar5Min ?? '-'}   |   Attending Obstetrician: ${record.attendingDoctor || '-'}   |   Pediatrician: ${record.pediatrician || '-'}`, y + 2);
+  if (record.remarks) {
+    y = drawMrdSection(doc, cfg, 'Remarks', record.remarks, y);
+  }
+  drawSignatureBlock(
+    doc,
+    { ...cfg, leftSignatureLabel: 'Medical Records Officer', rightSignatureLabel: 'Authorized Medical Superintendent' },
+    y + 14
+  );
+  applyPageFooters(doc, cfg, `Birth Record - ${record.birthRegNo || ''}`, { alwaysShowPageNumber: true });
+  if (action === 'download') {
+    doc.save(`${record.birthRegNo || 'birth'}_certificate.pdf`);
+    return;
+  }
+  printPdfDoc(doc, onPopupBlocked);
+}
+
+export function exportMrdDeathMccdPdf({ record, action = 'print', onPopupBlocked = null }) {
+  if (!record) return;
+  const cfg = getPrintConfig();
+  const { doc } = createTemplatedDoc(cfg, 'portrait');
+  let y = drawTemplatedHeader(doc, cfg, {
+    title: 'MEDICAL CERTIFICATE OF CAUSE OF DEATH (FORM 4 / MCCD)',
+    departmentLabel: 'MEDICAL RECORDS DEPARTMENT (MRD)'
+  });
+  y = drawTwoColumnMetadata(
+    doc,
+    cfg,
+    [
+      ['Death Reg No', record.deathRegNo || '-', true],
+      ['Deceased Name', String(record.patientName || '-').toUpperCase(), true],
+      ['Age / Gender', `${record.ageDisplay || '-'} / ${record.gender || '-'}`, false],
+      ['UHID / IPID', `${record.pmrn || '-'} / ${record.ipid || '-'}`, false],
+      ['Place / Ward', `${record.placeOfDeath || '-'} (${record.wardName || '-'})`, false]
+    ],
+    [
+      ['Date & Time of Death', record.deathDateTime ? new Date(record.deathDateTime).toLocaleString('en-IN') : '-', true],
+      ['Manner of Death', record.mannerOfDeath || '-', true],
+      ['ICD-10 Cause Code', record.icdCauseCode || '-', false],
+      ['MLC / Autopsy', `MLC: ${record.mlcCase ? 'YES' : 'NO'} | Autopsy: ${record.autopsyRequired ? (record.autopsyDone ? 'Done' : 'Pending') : 'No'}`, false],
+      ['Municipal Reg No', record.municipalRegNo || 'Pending Filing', false]
+    ],
+    y - 1
+  );
+  y = drawMrdSection(doc, cfg, 'Part I — (a) Immediate Cause of Death', record.immediateCause || '-', y + 2);
+  y = drawMrdSection(doc, cfg, 'Part I — (b) Antecedent Cause (Due to / as a consequence of)', record.antecedentCause || '-', y);
+  y = drawMrdSection(doc, cfg, 'Part I — (c) Underlying Cause of Death', record.underlyingCause || '-', y);
+  y = drawMrdSection(doc, cfg, 'Part II — Other Significant Conditions Contributing to Death', record.otherSignificantConditions || '-', y);
+  y = drawMrdSection(doc, cfg, 'Body Handover Particulars', `Handed Over To: ${record.bodyHandedOverTo || '-'} (${record.bodyHandedOverRelation || '-'})   |   Handover Time: ${record.bodyHandedOverAt ? new Date(record.bodyHandedOverAt).toLocaleString('en-IN') : '-'}`, y);
+  drawSignatureBlock(
+    doc,
+    { ...cfg, leftSignatureLabel: 'Medical Records Officer', rightSignatureLabel: `Certifying Doctor: ${record.certifyingDoctor || '-'}` },
+    y + 12
+  );
+  applyPageFooters(doc, cfg, `MCCD Form 4 - ${record.deathRegNo || ''}`, { alwaysShowPageNumber: true });
+  if (action === 'download') {
+    doc.save(`${record.deathRegNo || 'death'}_MCCD.pdf`);
+    return;
+  }
+  printPdfDoc(doc, onPopupBlocked);
+}
+
+export function exportMrdReleaseCertificatePdf({ record, action = 'print', onPopupBlocked = null }) {
+  if (!record) return;
+  const cfg = getPrintConfig();
+  const { doc } = createTemplatedDoc(cfg, 'portrait');
+  let y = drawTemplatedHeader(doc, cfg, {
+    title: 'MEDICAL RECORD RELEASE / CERTIFICATE DISPATCH SLIP',
+    departmentLabel: 'MEDICAL RECORDS DEPARTMENT (MRD)'
+  });
+  y = drawTwoColumnMetadata(
+    doc,
+    cfg,
+    [
+      ['Request No', record.requestNo || '-', true],
+      ['Patient Name', String(record.patientName || '-').toUpperCase(), true],
+      ['UHID / IPID / OPID', `${record.pmrn || '-'} / ${record.ipid || record.opid || '-'}`, false],
+      ['MRD File No', record.mrdFileNumber || '-', false],
+      ['Request Type', record.requestType || '-', true]
+    ],
+    [
+      ['Requester', `${record.requesterName || '-'} (${record.requesterType || '-'})`, false],
+      ['Mobile No', record.requesterContact || '-', false],
+      ['ID Proof', `${record.idProofType || '-'} : ${record.idProofNumber || '-'}`, true],
+      ['Fee / Receipt', `Rs. ${Number(record.feeAmount || 0).toFixed(2)} (${record.receiptRef || '-'})`, false],
+      ['Status', record.status || '-', true]
+    ],
+    y - 1
+  );
+  y = drawMrdSection(doc, cfg, 'Purpose / Clinical Certification Notes', record.purpose || '-', y + 2);
+  y = drawMrdSection(doc, cfg, 'Approval & Dispatch Trail', `Approved By: ${record.approvedBy || '-'} (${record.approvedAt ? new Date(record.approvedAt).toLocaleString('en-IN') : '-'})   |   Dispatched By: ${record.dispatchedBy || '-'} (${record.dispatchedAt ? new Date(record.dispatchedAt).toLocaleString('en-IN') : '-'})`, y);
+  if (record.remarks) {
+    y = drawMrdSection(doc, cfg, 'Remarks', record.remarks, y);
+  }
+  drawSignatureBlock(
+    doc,
+    { ...cfg, leftSignatureLabel: 'Recipient Signature', rightSignatureLabel: 'MRD Officer / Authorized Signatory' },
+    y + 14
+  );
+  applyPageFooters(doc, cfg, `ROI Slip - ${record.requestNo || ''}`, { alwaysShowPageNumber: true });
+  if (action === 'download') {
+    doc.save(`${record.requestNo || 'roi'}_slip.pdf`);
+    return;
+  }
+  printPdfDoc(doc, onPopupBlocked);
+}
+

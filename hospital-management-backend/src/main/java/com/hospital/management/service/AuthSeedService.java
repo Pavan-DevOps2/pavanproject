@@ -92,6 +92,12 @@ public class AuthSeedService {
             new PermSeed("RAD_VERIFY", "RADIOLOGY", "Radiology Reporting & Verification", "Draft, authorize, and verify final radiology reports and critical finding alerts"),
             new PermSeed("RAD_MASTERS", "RADIOLOGY", "Radiology Masters Setup", "Configure radiology modalities, imaging studies/tariffs, and report templates"),
             new PermSeed("RAD_REPORTS", "REPORTS", "Radiology Analytics & Registers", "View and export OP/IP radiology registers, modality analytics, and verified reports"),
+            new PermSeed("MRD_VIEW", "MRD", "MRD Dashboard & File View", "View MRD dashboard, case file index, rack locations, and digital dossiers"),
+            new PermSeed("MRD_FILES", "MRD", "MRD File Receipt, Deficiency & Movement", "Receive discharged charts, audit NABH deficiencies, assign racks, and log file check-out/return"),
+            new PermSeed("MRD_CODING", "MRD", "MRD ICD-10 Clinical Coding", "Assign and verify ICD-10 diagnoses and procedure codes"),
+            new PermSeed("MRD_STATUTORY", "MRD", "MRD Statutory Registers & ROI", "Manage MLC register, Birth & Death/MCCD registers, and record release certificates"),
+            new PermSeed("MRD_MASTERS", "MRD", "MRD Masters Setup", "Manage storage racks, deficiency checklist templates, and ICD-10 master"),
+            new PermSeed("MRD_REPORTS", "REPORTS", "MRD Statutory & NABH Analytics", "View and export ALOS, BOR, morbidity, mortality, and deficiency TAT reports"),
             new PermSeed("REPORT_PATIENT_SOURCE", "REPORTS", "Patient List Source", "Filter Actual vs System patient source across all reports"),
             new PermSeed("ADMIN_MASTER", "ADMIN", "Hospital Setup Masters", "Manage OP specializations, IP wards/beds, address masters"),
             new PermSeed("ADMIN_USERS", "ADMIN", "User & Role Security Management", "Create staff users, manage roles/permissions, view login audits")
@@ -194,6 +200,12 @@ public class AuthSeedService {
                 "Consultant Radiologist",
                 "Full radiology access including reporting, verification, critical alerts, masters, and analytics",
                 Set.of("RAD_VIEW", "RAD_WORKBENCH", "RAD_VERIFY", "RAD_MASTERS", "RAD_REPORTS", "OP_VIEW", "IP_VIEW")
+            ),
+            new RoleSeed(
+                "MRD_OFFICER",
+                "Medical Records Officer",
+                "Full Medical Records Department access: file receipt, rack archival, deficiency audit, file movement, ICD-10 coding, MLC/Birth/Death registers, ROI certificates, and NABH reports",
+                Set.of("MRD_VIEW", "MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_MASTERS", "MRD_REPORTS", "OP_VIEW", "IP_VIEW")
             )
         );
 
@@ -223,12 +235,14 @@ public class AuthSeedService {
             "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
             "PHARMACY_MASTER", "PHARMACY_STOCK", "PHARMACY_DISPENSE", "PHARMACY_REPORTS",
             "BB_VIEW", "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS",
-            "RAD_VIEW", "RAD_WORKBENCH", "RAD_VERIFY", "RAD_MASTERS", "RAD_REPORTS"
+            "RAD_VIEW", "RAD_WORKBENCH", "RAD_VERIFY", "RAD_MASTERS", "RAD_REPORTS",
+            "MRD_VIEW", "MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_MASTERS", "MRD_REPORTS"
         ));
         syncRolePermissions(map.get("PATHOLOGIST"), perms, List.of("BB_VIEW", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_REPORTS"));
         syncRolePermissions(map.get("DOCTOR"), perms, List.of(
             "DOCTOR_WORKBENCH", "OP_CONSULTATION", "DOCTOR_ORDERS",
-            "BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS", "RAD_VIEW", "RAD_REPORTS"
+            "BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "BB_REPORTS", "RAD_VIEW", "RAD_REPORTS",
+            "MRD_VIEW", "MRD_REPORTS"
         ));
         syncRolePermissions(map.get("NURSE"), perms, List.of("BB_VIEW", "BB_TRANSFUSION_NURSE", "BB_CROSSMATCH_ISSUE", "RAD_VIEW"));
         return map;
@@ -264,7 +278,8 @@ public class AuthSeedService {
             new UserSeed("EMP-007", "doctor", "Doctor@123", "Dr. Arjun Consultant", "Consultant Physician", "General Medicine", "DOCTOR"),
             new UserSeed("EMP-008", "nurse", "Nurse@123", "Priya Staff Nurse", "Senior Nursing Officer", "Nursing Station", "NURSE"),
             new UserSeed("EMP-009", "pharmacist", "Pharmacist@123", "Kavya Pharmacist", "Chief Pharmacist", "Central Pharmacy", "PHARMACIST"),
-            new UserSeed("EMP-010", "bloodbank", "Blood@123", "Karthik Blood Centre Officer", "Blood Centre Officer", "Blood Centre", "BLOOD_BANK_TECH")
+            new UserSeed("EMP-010", "bloodbank", "Blood@123", "Karthik Blood Centre Officer", "Blood Centre Officer", "Blood Centre", "BLOOD_BANK_TECH"),
+            new UserSeed("EMP-011", "mrd", "Mrd@123", "Ananya MRD Officer", "Medical Records Officer", "Medical Records (MRD)", "MRD_OFFICER")
         );
 
         for (UserSeed seed : seeds) {

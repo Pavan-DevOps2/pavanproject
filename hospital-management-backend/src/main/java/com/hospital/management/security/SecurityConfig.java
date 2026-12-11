@@ -107,7 +107,8 @@ public class SecurityConfig {
                     "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
                     "BILLING_OP", "BILLING_IP", "LAB_WORKBENCH", "LAB_VERIFY",
                     "OP_REPORTS", "IP_REPORTS", "BILLING_REPORTS", "LAB_REPORTS", "BULK_OPERATIONS",
-                    "BB_VIEW", "BB_DONOR_COLLECTION", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE"
+                    "BB_VIEW", "BB_DONOR_COLLECTION", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE",
+                    "MRD_VIEW", "MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_REPORTS"
                 )
                 .requestMatchers("/api/patients/**").hasAuthority("OP_REG")
 
@@ -121,7 +122,8 @@ public class SecurityConfig {
 
                 // IP Clinical, Discharge Summary, Rounds, Diet/Services & Beds
                 .requestMatchers(HttpMethod.GET, "/api/ip/discharge-summary/**").hasAnyAuthority(
-                    "IP_DISCHARGE_SUMMARY", "IP_ADMIT", "IP_VIEW", "IP_REPORTS", "DOCTOR_WORKBENCH", "NURSING_VIEW", "NURSING_CARE"
+                    "IP_DISCHARGE_SUMMARY", "IP_ADMIT", "IP_VIEW", "IP_REPORTS", "DOCTOR_WORKBENCH", "NURSING_VIEW", "NURSING_CARE",
+                    "MRD_VIEW", "MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_REPORTS"
                 )
                 .requestMatchers("/api/ip/discharge-summary/**").hasAnyAuthority("IP_DISCHARGE_SUMMARY", "DOCTOR_WORKBENCH")
                 .requestMatchers(HttpMethod.GET, "/api/ip/rounds/**").hasAnyAuthority(
@@ -143,7 +145,8 @@ public class SecurityConfig {
                     "NURSING_VIEW", "NURSING_CARE", "NURSING_MAR", "NURSING_REPORTS",
                     "BILLING_IP", "BILLING_REPORTS",
                     "LAB_WORKBENCH", "LAB_VERIFY", "LAB_REPORTS", "BULK_OPERATIONS",
-                    "BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE"
+                    "BB_VIEW", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE",
+                    "MRD_VIEW", "MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_REPORTS"
                 )
                 .requestMatchers("/api/ip/**").hasAnyAuthority("IP_ADMIT", "DOCTOR_WORKBENCH", "DOCTOR_ORDERS")
 
@@ -192,6 +195,19 @@ public class SecurityConfig {
                 .requestMatchers("/api/blood-bank/**").hasAnyAuthority(
                     "BB_DONOR_COLLECTION", "BB_LAB_COMPONENT", "BB_CROSSMATCH_ISSUE", "BB_TRANSFUSION_NURSE", "NURSING_CARE"
                 )
+
+                // Medical Records Department (MRD)
+                .requestMatchers(HttpMethod.GET, "/api/mrd/**").hasAnyAuthority(
+                    "MRD_VIEW", "MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_MASTERS", "MRD_REPORTS",
+                    "DOCTOR_WORKBENCH", "OP_CONSULTATION"
+                )
+                .requestMatchers("/api/mrd/racks/**", "/api/mrd/deficiency-templates/**").hasAuthority("MRD_MASTERS")
+                .requestMatchers("/api/mrd/icd-codes/**").hasAnyAuthority("MRD_MASTERS", "MRD_CODING")
+                .requestMatchers("/api/mrd/diagnoses/**", "/api/mrd/files/*/diagnoses/**", "/api/mrd/files/*/mark-coded")
+                    .hasAuthority("MRD_CODING")
+                .requestMatchers("/api/mrd/mlc/**", "/api/mrd/births/**", "/api/mrd/deaths/**", "/api/mrd/release-requests/**")
+                    .hasAuthority("MRD_STATUTORY")
+                .requestMatchers("/api/mrd/**").hasAnyAuthority("MRD_FILES", "MRD_CODING", "MRD_STATUTORY", "MRD_MASTERS")
 
                 .anyRequest().authenticated()
             )

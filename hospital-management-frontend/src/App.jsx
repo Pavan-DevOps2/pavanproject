@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Activity,
+  Archive,
   BarChart3,
   CalendarDays,
   ChevronDown,
@@ -48,6 +49,7 @@ import LabModule from './LabModule';
 import NursingModule from './NursingModule';
 import PharmacyModule from './PharmacyModule';
 import RadiologyModule from './RadiologyModule';
+import MrdModule from './MrdModule';
 import LoginScreen from './LoginScreen';
 import OldRegistration from './OldRegistration';
 import OpDashboardScreen from './OpDashboardScreen';
@@ -213,6 +215,11 @@ const pageMeta = {
     crumb: 'Radiology & Imaging',
     title: 'Radiology & Imaging Management',
     subtitle: 'Manage live imaging dashboard, investigation queues, contrast/safety screening, scan acquisition, reporting, and radiology masters.'
+  },
+  mrd: {
+    crumb: 'Medical Records (MRD)',
+    title: 'Medical Records Department (MRD)',
+    subtitle: 'Manage post-discharge chart receipt, rack archival, NABH deficiency audits, file check-out/return, ICD-10 coding, MLC/Birth/Death/ROI registers, and NABH analytics.'
   }
 };
 
@@ -276,6 +283,14 @@ function AppShell() {
     'RAD_VERIFY',
     'RAD_MASTERS',
     'RAD_REPORTS'
+  );
+  const canMrd = hasAnyPermission(
+    'MRD_VIEW',
+    'MRD_FILES',
+    'MRD_CODING',
+    'MRD_STATUTORY',
+    'MRD_MASTERS',
+    'MRD_REPORTS'
   );
 
   const [showPwdModal, setShowPwdModal] = useState(false);
@@ -542,7 +557,8 @@ function AppShell() {
       nursing: canNursing,
       pharmacy: canPharmacy,
       bloodbank: canBloodBank,
-      radiology: canRadiology
+      radiology: canRadiology,
+      mrd: canMrd
     };
     if (!allowedTabs[tab]) {
       const next =
@@ -556,13 +572,14 @@ function AppShell() {
         (canPharmacy && 'pharmacy') ||
         (canBloodBank && 'bloodbank') ||
         (canRadiology && 'radiology') ||
+        (canMrd && 'mrd') ||
         (canLab && 'lab') ||
         (canBulk && 'bulk') ||
         (canAdmin && 'admin') ||
         'register';
       setTab(next);
     }
-  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canDoctor, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canBloodBank, canRadiology]);
+  }, [user, canOpReg, canOpSearch, canOpReports, canIp, canDoctor, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canBloodBank, canRadiology, canMrd]);
 
   const todayDay = getTodayDayOfWeek();
   const doctorsMap = buildDoctorsMap(opDepartments);
@@ -1317,6 +1334,14 @@ function AppShell() {
             <Scan size={18} /> Radiology
           </button>
         )}
+        {canMrd && (
+          <button
+            className={`nav-item ${tab === 'mrd' ? 'active' : ''}`}
+            onClick={() => setTab('mrd')}
+          >
+            <Archive size={18} /> Medical Records (MRD)
+          </button>
+        )}
         <div className="sidebar-bottom" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div className="avatar">{(user?.fullName || user?.username || 'U').slice(0, 1).toUpperCase()}</div>
@@ -1388,7 +1413,9 @@ function AppShell() {
                                   ? 'BLOOD CENTRE SERVICES'
                                   : tab === 'radiology'
                                     ? 'RADIOLOGY & IMAGING'
-                                    : 'OUTPATIENT DEPARTMENT'}
+                                    : tab === 'mrd'
+                                      ? 'MEDICAL RECORDS DEPARTMENT'
+                                      : 'OUTPATIENT DEPARTMENT'}
               </div>
               <h1>{meta.title}</h1>
               <p>{meta.subtitle}</p>
@@ -1423,6 +1450,8 @@ function AppShell() {
                   <Droplets size={25} />
                 ) : tab === 'radiology' ? (
                   <Scan size={25} />
+                ) : tab === 'mrd' ? (
+                  <Archive size={25} />
                 ) : (
                   <UserPlus size={25} />
                 )}
@@ -2094,6 +2123,8 @@ function AppShell() {
           {tab === 'bloodbank' && <BloodBankModule />}
 
           {tab === 'radiology' && <RadiologyModule />}
+
+          {tab === 'mrd' && <MrdModule />}
 
           {tab === 'search' && (
             <div className="card search-card">

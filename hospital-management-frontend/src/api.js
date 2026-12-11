@@ -566,5 +566,61 @@ export const getPendingIpDoctorOrders = admissionId =>
 export const setIpBillingDischargeClearance = (admissionId, cleared = true) =>
   api.post(`/billing/ip/admissions/${admissionId}/discharge-clearance`, null, { params: { cleared } });
 
+// Medical Records Department (MRD)
+export const getMrdDashboard = (params = {}) => api.get('/mrd/dashboard', { params });
+export const getMrdAnalytics = (params = {}) => api.get('/mrd/reports/analytics', { params });
+
+export const getMrdRacks = (params = {}) => api.get('/mrd/racks', { params });
+export const createMrdRack = data => api.post('/mrd/racks', data);
+export const updateMrdRack = (id, data) => api.put(`/mrd/racks/${id}`, data);
+export const toggleMrdRackStatus = id => api.post(`/mrd/racks/${id}/toggle-status`);
+
+export const getMrdDeficiencyTemplates = (params = {}) => api.get('/mrd/deficiency-templates', { params });
+export const createMrdDeficiencyTemplate = data => api.post('/mrd/deficiency-templates', data);
+export const updateMrdDeficiencyTemplate = (id, data) => api.put(`/mrd/deficiency-templates/${id}`, data);
+export const toggleMrdDeficiencyTemplateStatus = id => api.post(`/mrd/deficiency-templates/${id}/toggle-status`);
+
+export const searchMrdIcdCodes = (params = {}) => api.get('/mrd/icd-codes', { params });
+export const createMrdIcdCode = data => api.post('/mrd/icd-codes', data);
+export const updateMrdIcdCode = (id, data) => api.put(`/mrd/icd-codes/${id}`, data);
+export const toggleMrdIcdCodeStatus = id => api.post(`/mrd/icd-codes/${id}/toggle-status`);
+
+export const getMrdPendingIpQueue = (params = {}) => api.get('/mrd/files/pending-ip', { params });
+export const getMrdFiles = (params = {}) => api.get('/mrd/files', { params });
+export const getMrdFileDetail = id => api.get(`/mrd/files/${id}`);
+export const receiveMrdFile = data => api.post('/mrd/files/receive', data);
+export const updateMrdFileLocation = (id, data) => api.put(`/mrd/files/${id}/location`, data);
+export const archiveMrdFile = id => api.post(`/mrd/files/${id}/archive`);
+
+export const seedMrdFileChecklist = fileId => api.post(`/mrd/files/${fileId}/deficiencies/seed-checklist`);
+export const addMrdFileDeficiency = (fileId, data) => api.post(`/mrd/files/${fileId}/deficiencies`, data);
+export const resolveMrdDeficiency = (deficiencyId, data) => api.post(`/mrd/deficiencies/${deficiencyId}/resolve`, data);
+
+export const getMrdMovements = (params = {}) => api.get('/mrd/movements', { params });
+export const checkoutMrdFile = (fileId, data) => api.post(`/mrd/files/${fileId}/checkout`, data);
+export const returnMrdFile = (fileId, data = {}) => api.post(`/mrd/files/${fileId}/return`, data);
+
+export const addMrdEncounterDiagnosis = (fileId, data) => api.post(`/mrd/files/${fileId}/diagnoses`, data);
+export const verifyMrdEncounterDiagnosis = diagnosisId => api.post(`/mrd/diagnoses/${diagnosisId}/verify`);
+export const deleteMrdEncounterDiagnosis = diagnosisId => api.delete(`/mrd/diagnoses/${diagnosisId}`);
+export const markMrdFileCoded = fileId => api.post(`/mrd/files/${fileId}/mark-coded`);
+
+export const getMrdMlcList = (params = {}) => api.get('/mrd/mlc', { params });
+export const createMrdMlc = data => api.post('/mrd/mlc', data);
+export const updateMrdMlc = (id, data) => api.put(`/mrd/mlc/${id}`, data);
+
+export const getMrdBirthList = (params = {}) => api.get('/mrd/births', { params });
+export const createMrdBirth = data => api.post('/mrd/births', data);
+export const updateMrdBirth = (id, data) => api.put(`/mrd/births/${id}`, data);
+
+export const getMrdDeathList = (params = {}) => api.get('/mrd/deaths', { params });
+export const createMrdDeath = data => api.post('/mrd/deaths', data);
+export const updateMrdDeath = (id, data) => api.put(`/mrd/deaths/${id}`, data);
+
+export const getMrdReleaseRequests = (params = {}) => api.get('/mrd/release-requests', { params });
+export const createMrdReleaseRequest = data => api.post('/mrd/release-requests', data);
+export const updateMrdReleaseRequestStatus = (id, data) => api.patch(`/mrd/release-requests/${id}/status`, data);
+
+
 
 

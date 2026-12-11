@@ -1,0 +1,37 @@
+package com.hospital.management.repository;
+
+import com.hospital.management.entity.MrdBirthRecord;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface MrdBirthRecordRepository extends JpaRepository<MrdBirthRecord, Long> {
+    @Query(
+        value = """
+            select b from MrdBirthRecord b
+            where (:patientSource = 'ALL' or coalesce(b.dataSource, 'ACTUAL') = :patientSource)
+              and (:q = '' or lower(b.birthRegNo) like lower(concat('%', :q, '%'))
+                   or lower(b.motherPmrn) like lower(concat('%', :q, '%'))
+                   or lower(coalesce(b.motherIpid, '')) like lower(concat('%', :q, '%'))
+                   or lower(b.motherName) like lower(concat('%', :q, '%'))
+                   or lower(coalesce(b.babyName, '')) like lower(concat('%', :q, '%')))
+            order by b.birthDateTime desc, b.id desc
+            """,
+        countQuery = """
+            select count(b.id) from MrdBirthRecord b
+            where (:patientSource = 'ALL' or coalesce(b.dataSource, 'ACTUAL') = :patientSource)
+              and (:q = '' or lower(b.birthRegNo) like lower(concat('%', :q, '%'))
+                   or lower(b.motherPmrn) like lower(concat('%', :q, '%'))
+                   or lower(coalesce(b.motherIpid, '')) like lower(concat('%', :q, '%'))
+                   or lower(b.motherName) like lower(concat('%', :q, '%'))
+                   or lower(coalesce(b.babyName, '')) like lower(concat('%', :q, '%')))
+            """
+    )
+    Page<MrdBirthRecord> search(
+        @Param("q") String q,
+        @Param("patientSource") String patientSource,
+        Pageable pageable
+    );
+}
