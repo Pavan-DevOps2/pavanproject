@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BarChart3, Download, RefreshCw } from 'lucide-react';
 import { getOtReports, getOtRooms } from './api';
 import { useAuth } from './AuthContext';
 import DateInput from './DateInput';
-import { extractErrorMessage, formatMoney, getTodayIso } from './opUtils';
+import { extractErrorMessage, formatMoney, getTodayIso, scrollElementIntoView } from './opUtils';
 
 function monthAgoIso() {
   const d = new Date();
@@ -24,6 +24,7 @@ export default function OtReportsScreen({ onOpenCase }) {
   const [viewMode, setViewMode] = useState('register');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const tableRef = useRef(null);
 
   const loadReport = async () => {
     setLoading(true);
@@ -62,11 +63,11 @@ export default function OtReportsScreen({ onOpenCase }) {
           ])
         ]
       : [
-          ['OT Case #', 'Date', 'UHID', 'Patient', 'IPID/OPID', 'Procedure', 'Specialty', 'Suite', 'Surgeon', 'Anesthetist', 'Priority', 'Status', 'Billed Amount'],
+          ['OT Case #', 'Date', 'UHID', 'Patient', 'IPID/OPID', 'Procedure', 'Specialty', 'Suite', 'Surgeon', 'Anesthetist', 'Priority', 'Status', 'Billed Amount', 'Remarks'],
           ...(report.cases || []).map(c => [
             c.otCaseNo, c.scheduledDate || '', c.pmrn, c.patientName, c.ipid || c.opid || '',
             c.procedureName, c.specialty, c.otRoomCode || '', c.primarySurgeon, c.anesthetist || '',
-            c.priority, c.status, c.billedAmount || 0
+            c.priority, c.status, c.billedAmount || 0, c.remarks || ''
           ])
         ];
     const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -161,16 +162,16 @@ export default function OtReportsScreen({ onOpenCase }) {
       </div>
 
       <div className="tabs">
-        <button type="button" className={viewMode === 'register' ? 'selected' : ''} onClick={() => setViewMode('register')}>
+        <button type="button" className={viewMode === 'register' ? 'selected' : ''} onClick={() => { setViewMode('register'); setTimeout(() => scrollElementIntoView(tableRef.current, 'start'), 40); }}>
           OT Surgery Register ({report?.cases?.length || 0})
         </button>
-        <button type="button" className={viewMode === 'implants' ? 'selected' : ''} onClick={() => setViewMode('implants')}>
+        <button type="button" className={viewMode === 'implants' ? 'selected' : ''} onClick={() => { setViewMode('implants'); setTimeout(() => scrollElementIntoView(tableRef.current, 'start'), 40); }}>
           Implant Traceability Register ({report?.implants?.length || 0})
         </button>
       </div>
 
       {report && viewMode === 'register' && (
-        <div className="card search-card">
+        <div ref={tableRef} className="card search-card">
           <div className="table-wrap">
             <table className="data-table fit-page-table">
               <thead>
@@ -180,12 +181,13 @@ export default function OtReportsScreen({ onOpenCase }) {
                   <th>Procedure &amp; Suite</th>
                   <th>Surgeon / Anesthetist</th>
                   <th>WHO / Note</th>
+                  <th>Remarks</th>
                   <th>Status / Billing</th>
                 </tr>
               </thead>
               <tbody>
                 {(report.cases || []).length === 0 ? (
-                  <tr><td colSpan={6} className="empty">No OT cases in selected range.</td></tr>
+                  <tr><td colSpan={7} className="empty">No OT cases in selected range.</td></tr>
                 ) : (
                   report.cases.map(c => (
                     <tr key={c.id}>
@@ -209,6 +211,7 @@ export default function OtReportsScreen({ onOpenCase }) {
                         <small>WHO: {c.whoSignInDone ? 'Y' : 'N'}/{c.whoTimeOutDone ? 'Y' : 'N'}/{c.whoSignOutDone ? 'Y' : 'N'}</small>
                         <small>Note Signed: {c.operativeNoteSigned ? 'Yes' : 'No'}</small>
                       </td>
+                      <td><small>{c.remarks || '-'}</small></td>
                       <td>
                         <span className="pill">{c.status}</span>
                         <small>{c.billingStatus} · {formatMoney(c.billedAmount)}</small>
@@ -228,7 +231,7 @@ export default function OtReportsScreen({ onOpenCase }) {
       )}
 
       {report && viewMode === 'implants' && (
-        <div className="card search-card">
+        <div ref={tableRef} className="card search-card">
           <div className="table-wrap">
             <table className="data-table fit-page-table">
               <thead>

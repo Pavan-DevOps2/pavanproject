@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, PlusCircle, RefreshCw, Scissors, XCircle } from 'lucide-react';
 import {
   cancelOrPostponeOtCase,
   createOtCase,
+  getOpDepartments,
   getOtCases,
   getOtEquipment,
   getOtProcedures,
@@ -16,7 +17,8 @@ import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import DateInput from './DateInput';
 import IpPatientPicker from './IpPatientPicker';
 import PaginationBar, { usePagination } from './PaginationBar';
-import { extractErrorMessage, getTodayIso } from './opUtils';
+import SuggestionSelectInput from './SuggestionSelectInput';
+import { extractErrorMessage, getTodayIso, scrollElementIntoView } from './opUtils';
 
 export default function OtBookingScreen({ onOpenCase }) {
   const { hasPermission } = useAuth();
@@ -26,9 +28,35 @@ export default function OtBookingScreen({ onOpenCase }) {
   const [rooms, setRooms] = useState([]);
   const [procedures, setProcedures] = useState([]);
   const [equipment, setEquipment] = useState([]);
+  const [departments, setDepartments] = useState([]);
   const [cases, setCases] = useState([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+
+  const noticeRef = useRef(null);
+  const reschedRef = useRef(null);
+  const cancelRef = useRef(null);
+
+  useEffect(() => {
+    if (notice) scrollElementIntoView(noticeRef.current, 'center');
+  }, [notice]);
+
+  const doctorOptions = useMemo(() => {
+    const map = new Map();
+    (departments || []).forEach(dept => {
+      (dept.doctors || []).forEach(doc => {
+        const name = String(doc || '').trim();
+        if (!name) return;
+        const key = name.toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, { name, department: dept.name || '' });
+        } else if (dept.name && !map.get(key).department.includes(dept.name)) {
+          map.get(key).department += `, ${dept.name}`;
+        }
+      });
+    });
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [departments]);
 
   const [encounterType, setEncounterType] = useState('IP');
   const [selectedIpid, setSelectedIpid] = useState('');
@@ -84,11 +112,12 @@ export default function OtBookingScreen({ onOpenCase }) {
 
   const loadAll = async () => {
     try {
-      const [admRes, rRes, pRes, eRes, cRes] = await Promise.all([
+      const [admRes, rRes, pRes, eRes, deptRes, cRes] = await Promise.all([
         searchIpAdmissions('', 'ADMITTED').catch(() => ({ data: [] })),
         getOtRooms({ activeOnly: true }),
         getOtProcedures({ activeOnly: true }),
         getOtEquipment({ activeOnly: true }),
+        getOpDepartments(false).catch(() => ({ data: [] })),
         getOtCases({
           q: filterQ || undefined,
           status: filterStatus || undefined,
@@ -102,6 +131,7 @@ export default function OtBookingScreen({ onOpenCase }) {
       setRooms(rRes.data || []);
       setProcedures(pRes.data || []);
       setEquipment(eRes.data || []);
+      setDepartments(Array.isArray(deptRes.data) ? deptRes.data : []);
       setCases(cRes.data?.content || []);
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load OT booking data.') });
@@ -152,6 +182,15 @@ export default function OtBookingScreen({ onOpenCase }) {
     }
     if (encounterType === 'OP' && !selectedOpPatient) {
       setNotice({ type: 'error', text: 'Please search and select an OP patient.' });
+      return;
+    }
+    const today = getTodayIso();
+    if (form.scheduledDate && form.scheduledDate < today) {
+      setNotice({ type: 'error', text: 'Backdates are not allowed for OT Scheduled Date.' });
+      return;
+    }
+    if (!String(form.primarySurgeon || '').trim()) {
+      setNotice({ type: 'error', text: 'Primary Surgeon is required.' });
       return;
     }
     setBusy(true);
@@ -205,6 +244,10 @@ export default function OtBookingScreen({ onOpenCase }) {
   const handleRescheduleSubmit = async e => {
     e.preventDefault();
     if (!reschedTarget) return;
+    if (reschedForm.scheduledDate && reschedForm.scheduledDate < getTodayIso()) {
+      setNotice({ type: 'error', text: 'Backdates are not allowed when scheduling an OT slot.' });
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -260,154 +303,214 @@ export default function OtBookingScreen({ onOpenCase }) {
           </div>
 
           {notice && (
-            <div className={`notice ${notice.type === 'error' ? 'error' : 'success'}`} style={{ marginBottom: 14 }}>
+            <div ref={noticeRef} className={`notice ${notice.type === 'error' ? 'error' : 'success'}`} style={{ marginBottom: 14 }}>
               <span>{notice.text}</span>
               <button type="button" className="notice-close" onClick={() => setNotice(null)}>×</button>
             </div>
           )}
 
-          <div className="view-mode-row" style={{ marginBottom: 14 }}>
-            <label className="radio-pill">
-              <input type="radio" checked={encounterType === 'IP'} onChange={() => setEncounterType('IP')} />
-              IP Admitted Patient
-            </label>
-            <label className="radio-pill">
-              <input type="radio" checked={encounterType === 'OP'} onChange={() => setEncounterType('OP')} />
-              OP Day-Care / Minor OT
-            </label>
-          </div>
+          <div className="form-section">
+            <div className="view-mode-row" style={{ marginBottom: 14 }}>
+              <label className="radio-pill">
+                <input type="radio" checked={encounterType === 'IP'} onChange={() => setEncounterType('IP')} />
+                IP Admitted Patient
+              </label>
+              <label className="radio-pill">
+                <input type="radio" checked={encounterType === 'OP'} onChange={() => setEncounterType('OP')} />
+                OP Day-Care / Minor OT
+              </label>
+            </div>
 
-          <div className="four-col-grid" style={{ marginBottom: 14 }}>
-            <div className="field span-2">
-              <label>{encounterType === 'IP' ? 'Select Admitted IP Patient *' : 'Search OP Patient (Name / UHID / Mobile) *'}</label>
-              {encounterType === 'IP' ? (
-                <IpPatientPicker patients={admitted} selectedIpid={selectedIpid} onSelect={handleIpSelect} />
-              ) : (
-                <AsyncPatientSearchInput
-                  value={opQuery}
-                  onChange={v => { setOpQuery(v); if (!v) setSelectedOpPatient(null); }}
-                  onSelect={p => {
-                    setSelectedOpPatient(p);
-                    setOpQuery(`${p.firstName || ''} ${p.lastName || ''} (${p.pmrn})`.trim());
-                    setForm(f => ({ ...f, primarySurgeon: f.primarySurgeon || p.doctor || '' }));
-                  }}
-                  fetchResults={async q => (await searchPatients(q)).data || []}
-                  renderPrimary={p => `${p.firstName || ''} ${p.lastName || ''} · ${p.pmrn}`}
-                  renderSecondary={p => `${p.opid || '-'} · ${p.mobileNumber || '-'}`}
+            <div className="four-col-grid">
+              <div className="field span-2">
+                <label>{encounterType === 'IP' ? 'Select Admitted IP Patient *' : 'Search OP Patient (Name / UHID / Mobile) *'}</label>
+                {encounterType === 'IP' ? (
+                  <IpPatientPicker patients={admitted} selectedIpid={selectedIpid} onSelect={handleIpSelect} />
+                ) : (
+                  <AsyncPatientSearchInput
+                    value={opQuery}
+                    onChange={v => { setOpQuery(v); if (!v) setSelectedOpPatient(null); }}
+                    onSelect={p => {
+                      setSelectedOpPatient(p);
+                      setOpQuery(`${p.firstName || ''} ${p.lastName || ''} (${p.pmrn})`.trim());
+                      setForm(f => ({ ...f, primarySurgeon: f.primarySurgeon || p.doctor || '' }));
+                    }}
+                    fetchResults={async q => (await searchPatients(q)).data || []}
+                    renderPrimary={p => `${p.firstName || ''} ${p.lastName || ''} · ${p.pmrn}`}
+                    renderSecondary={p => `${p.opid || '-'} · ${p.mobileNumber || '-'}`}
+                  />
+                )}
+              </div>
+              <div className="field">
+                <label>Surgery Catalog Procedure</label>
+                <select value={form.procedureId} onChange={e => handleProcedureChange(e.target.value)}>
+                  <option value="">-- Select or type custom --</option>
+                  {procedures.map(p => (
+                    <option key={p.id} value={p.id}>{p.procedureCode} — {p.name} ({p.defaultDurationMinutes}m)</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label>Procedure Name *</label>
+                <input required value={form.procedureName} onChange={e => setForm(f => ({ ...f, procedureName: e.target.value }))} placeholder="Surgery / procedure name" />
+              </div>
+            </div>
+
+            <div className="four-col-grid">
+              <div className="field">
+                <label>Specialty *</label>
+                <input required value={form.specialty} onChange={e => setForm(f => ({ ...f, specialty: e.target.value }))} />
+              </div>
+              <div className="field">
+                <label>Laterality / Side</label>
+                <input
+                  list="ot-laterality-list"
+                  value={form.laterality}
+                  onChange={e => setForm(f => ({ ...f, laterality: e.target.value }))}
+                  placeholder="Select or type side/site..."
                 />
-              )}
-            </div>
-            <div className="field">
-              <label>Surgery Catalog Procedure</label>
-              <select value={form.procedureId} onChange={e => handleProcedureChange(e.target.value)}>
-                <option value="">-- Select or type custom --</option>
-                {procedures.map(p => (
-                  <option key={p.id} value={p.id}>{p.procedureCode} — {p.name} ({p.defaultDurationMinutes}m)</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Procedure Name *</label>
-              <input required value={form.procedureName} onChange={e => setForm(f => ({ ...f, procedureName: e.target.value }))} placeholder="Surgery / procedure name" />
-            </div>
-          </div>
-
-          <div className="four-col-grid" style={{ marginBottom: 14 }}>
-            <div className="field">
-              <label>Specialty *</label>
-              <input required value={form.specialty} onChange={e => setForm(f => ({ ...f, specialty: e.target.value }))} />
-            </div>
-            <div className="field">
-              <label>Laterality / Side</label>
-              <select value={form.laterality} onChange={e => setForm(f => ({ ...f, laterality: e.target.value }))}>
-                <option value="NA">Not Applicable</option>
-                <option value="LEFT">Left</option>
-                <option value="RIGHT">Right</option>
-                <option value="BILATERAL">Bilateral</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>Priority</label>
-              <select value={form.priority} onChange={e => setForm(f => ({ ...f, priority: e.target.value }))}>
-                <option value="ELECTIVE">ELECTIVE</option>
-                <option value="URGENT">URGENT</option>
-                <option value="EMERGENCY">EMERGENCY (STAT)</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>Billing Mode</label>
-              <select value={form.billingMode} onChange={e => setForm(f => ({ ...f, billingMode: e.target.value }))}>
-                <option value="PACKAGE">PACKAGE</option>
-                <option value="ITEMIZED">ITEMIZED</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="four-col-grid" style={{ marginBottom: 14 }}>
-            <div className="field">
-              <label>OT Suite / Room</label>
-              <select value={form.otRoomId} onChange={e => setForm(f => ({ ...f, otRoomId: e.target.value }))}>
-                <option value="">-- Request without slot --</option>
-                {rooms.map(r => (
-                  <option key={r.id} value={r.id}>{r.roomCode} — {r.roomName}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Scheduled Date</label>
-              <DateInput value={form.scheduledDate} onChange={v => setForm(f => ({ ...f, scheduledDate: v }))} />
-            </div>
-            <div className="field">
-              <label>Start Time (24h)</label>
-              <input type="time" value={form.scheduledTime} onChange={e => setForm(f => ({ ...f, scheduledTime: e.target.value }))} />
-            </div>
-            <div className="field">
-              <label>Est. Duration (minutes)</label>
-              <input type="number" min="10" required value={form.estimatedDurationMinutes} onChange={e => setForm(f => ({ ...f, estimatedDurationMinutes: e.target.value }))} />
-            </div>
-          </div>
-
-          <div className="four-col-grid" style={{ marginBottom: 14 }}>
-            <div className="field">
-              <label>Primary Surgeon *</label>
-              <input required value={form.primarySurgeon} onChange={e => setForm(f => ({ ...f, primarySurgeon: e.target.value }))} placeholder="Dr. ..." />
-            </div>
-            <div className="field">
-              <label>Assistant Surgeon</label>
-              <input value={form.assistantSurgeon} onChange={e => setForm(f => ({ ...f, assistantSurgeon: e.target.value }))} />
-            </div>
-            <div className="field">
-              <label>Consultant Anesthetist</label>
-              <input value={form.anesthetist} onChange={e => setForm(f => ({ ...f, anesthetist: e.target.value }))} placeholder="Dr. ..." />
-            </div>
-            <div className="field">
-              <label>Scrub / Circulating Nurse</label>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <input value={form.scrubNurse} onChange={e => setForm(f => ({ ...f, scrubNurse: e.target.value }))} placeholder="Scrub" />
-                <input value={form.circulatingNurse} onChange={e => setForm(f => ({ ...f, circulatingNurse: e.target.value }))} placeholder="Circulating" />
+                <datalist id="ot-laterality-list">
+                  <option value="NA">Not Applicable</option>
+                  <option value="LEFT">Left</option>
+                  <option value="RIGHT">Right</option>
+                  <option value="BILATERAL">Bilateral</option>
+                </datalist>
+              </div>
+              <div className="field">
+                <label>Priority</label>
+                <select value={form.priority} onChange={e => setForm(f => ({ ...f, priority: e.target.value }))}>
+                  <option value="ELECTIVE">ELECTIVE</option>
+                  <option value="URGENT">URGENT</option>
+                  <option value="EMERGENCY">EMERGENCY (STAT)</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Billing Mode</label>
+                <select value={form.billingMode} onChange={e => setForm(f => ({ ...f, billingMode: e.target.value }))}>
+                  <option value="PACKAGE">PACKAGE</option>
+                  <option value="ITEMIZED">ITEMIZED</option>
+                  <option value="AAROGYASRI">Aarogyasri</option>
+                  <option value="EHS">EHS</option>
+                  <option value="INSURANCE">Insurance</option>
+                </select>
               </div>
             </div>
           </div>
 
-          <div className="four-col-grid" style={{ marginBottom: 14 }}>
-            <div className="field">
-              <label>Pre-Op Diagnosis</label>
-              <input value={form.preOpDiagnosis} onChange={e => setForm(f => ({ ...f, preOpDiagnosis: e.target.value }))} />
+          <div className="form-section">
+            <div className="four-col-grid">
+              <div className="field">
+                <label>OT Suite / Room</label>
+                <select value={form.otRoomId} onChange={e => setForm(f => ({ ...f, otRoomId: e.target.value }))}>
+                  <option value="">-- Request without slot --</option>
+                  {rooms.map(r => (
+                    <option key={r.id} value={r.id}>{r.roomCode} — {r.roomName}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label>Scheduled Date</label>
+                <DateInput value={form.scheduledDate} min={getTodayIso()} onChange={v => setForm(f => ({ ...f, scheduledDate: v }))} />
+              </div>
+              <div className="field">
+                <label>Start Time (24h)</label>
+                <input type="time" value={form.scheduledTime} onChange={e => setForm(f => ({ ...f, scheduledTime: e.target.value }))} />
+              </div>
+              <div className="field">
+                <label>Est. Duration (minutes)</label>
+                <input type="number" min="10" required value={form.estimatedDurationMinutes} onChange={e => setForm(f => ({ ...f, estimatedDurationMinutes: e.target.value }))} />
+              </div>
             </div>
-            <div className="field">
-              <label>Required Equipment / CSSD Tray</label>
-              <input list="ot-equip-list" value={form.requiredEquipment} onChange={e => setForm(f => ({ ...f, requiredEquipment: e.target.value }))} placeholder="C-Arm, Laparoscopy Tray..." />
-              <datalist id="ot-equip-list">
-                {equipment.map(eq => <option key={eq.id} value={`${eq.equipmentCode}: ${eq.name}`} />)}
-              </datalist>
+
+            <div className="four-col-grid">
+              <div className="field">
+                <label>Primary Surgeon *</label>
+                <SuggestionSelectInput
+                  options={doctorOptions}
+                  value={form.primarySurgeon}
+                  minChars={0}
+                  clearOnSelect={false}
+                  getOptionKey={d => d.name}
+                  getSearchText={d => `${d.name} ${d.department}`}
+                  renderPrimary={d => d.name}
+                  renderSecondary={d => d.department || 'Doctor'}
+                  placeholder="Select or type surgeon..."
+                  emptyText="No matching doctor — continue typing name"
+                  onChange={val => setForm(f => ({ ...f, primarySurgeon: val }))}
+                  onSelect={d => setForm(f => ({ ...f, primarySurgeon: d.name }))}
+                />
+              </div>
+              <div className="field">
+                <label>Assistant Surgeon</label>
+                <SuggestionSelectInput
+                  options={doctorOptions}
+                  value={form.assistantSurgeon}
+                  minChars={0}
+                  clearOnSelect={false}
+                  getOptionKey={d => d.name}
+                  getSearchText={d => `${d.name} ${d.department}`}
+                  renderPrimary={d => d.name}
+                  renderSecondary={d => d.department || 'Doctor'}
+                  placeholder="Select or type assistant..."
+                  emptyText="No matching doctor — continue typing name"
+                  onChange={val => setForm(f => ({ ...f, assistantSurgeon: val }))}
+                  onSelect={d => setForm(f => ({ ...f, assistantSurgeon: d.name }))}
+                />
+              </div>
+              <div className="field">
+                <label>Consultant Anesthetist</label>
+                <SuggestionSelectInput
+                  options={doctorOptions}
+                  value={form.anesthetist}
+                  minChars={0}
+                  clearOnSelect={false}
+                  getOptionKey={d => d.name}
+                  getSearchText={d => `${d.name} ${d.department}`}
+                  renderPrimary={d => d.name}
+                  renderSecondary={d => d.department || 'Doctor'}
+                  placeholder="Select or type anesthetist..."
+                  emptyText="No matching doctor — continue typing name"
+                  onChange={val => setForm(f => ({ ...f, anesthetist: val }))}
+                  onSelect={d => setForm(f => ({ ...f, anesthetist: d.name }))}
+                />
+              </div>
+              <div className="field">
+                <label>Scrub Nurse</label>
+                <input value={form.scrubNurse} onChange={e => setForm(f => ({ ...f, scrubNurse: e.target.value }))} placeholder="Scrub nurse name" />
+              </div>
             </div>
-            <div className="field">
-              <label>Blood / PRBC Requirement</label>
-              <input value={form.bloodRequirementNotes} onChange={e => setForm(f => ({ ...f, bloodRequirementNotes: e.target.value }))} placeholder="e.g., 2 PRBC crossmatched" />
+
+            <div className="four-col-grid">
+              <div className="field">
+                <label>Circulating Nurse</label>
+                <input value={form.circulatingNurse} onChange={e => setForm(f => ({ ...f, circulatingNurse: e.target.value }))} placeholder="Circulating nurse name" />
+              </div>
+              <div className="field">
+                <label>Pre-Op Diagnosis</label>
+                <input value={form.preOpDiagnosis} onChange={e => setForm(f => ({ ...f, preOpDiagnosis: e.target.value }))} />
+              </div>
+              <div className="field">
+                <label>Required Equipment / CSSD Tray</label>
+                <input list="ot-equip-list" value={form.requiredEquipment} onChange={e => setForm(f => ({ ...f, requiredEquipment: e.target.value }))} placeholder="C-Arm, Laparoscopy Tray..." />
+                <datalist id="ot-equip-list">
+                  {equipment.map(eq => <option key={eq.id} value={`${eq.equipmentCode}: ${eq.name}`} />)}
+                </datalist>
+              </div>
+              <div className="field">
+                <label>Blood / PRBC Requirement</label>
+                <input value={form.bloodRequirementNotes} onChange={e => setForm(f => ({ ...f, bloodRequirementNotes: e.target.value }))} placeholder="e.g., 2 PRBC crossmatched" />
+              </div>
             </div>
-            <div className="field">
-              <label>NPO / Prep Instructions</label>
-              <input value={form.npoInstruction} onChange={e => setForm(f => ({ ...f, npoInstruction: e.target.value }))} />
+
+            <div className="four-col-grid">
+              <div className="field span-2">
+                <label>NPO / Prep Instructions</label>
+                <input value={form.npoInstruction} onChange={e => setForm(f => ({ ...f, npoInstruction: e.target.value }))} />
+              </div>
+              <div className="field span-2">
+                <label>Booking Remarks</label>
+                <input value={form.remarks} onChange={e => setForm(f => ({ ...f, remarks: e.target.value }))} placeholder="Special notes, implants needed, high-risk info..." />
+              </div>
             </div>
           </div>
 
@@ -420,7 +523,7 @@ export default function OtBookingScreen({ onOpenCase }) {
       )}
 
       {reschedTarget && (
-        <form className="card form-card" onSubmit={handleRescheduleSubmit} style={{ border: '2px solid #0d9488' }}>
+        <form ref={reschedRef} className="card form-card" onSubmit={handleRescheduleSubmit} style={{ border: '2px solid #0d9488' }}>
           <h3 style={{ marginTop: 0 }}>Assign / Reschedule Slot — {reschedTarget.otCaseNo} ({reschedTarget.procedureName})</h3>
           <div className="four-col-grid">
             <div className="field">
@@ -432,7 +535,7 @@ export default function OtBookingScreen({ onOpenCase }) {
             </div>
             <div className="field">
               <label>Date *</label>
-              <DateInput value={reschedForm.scheduledDate} onChange={v => setReschedForm(f => ({ ...f, scheduledDate: v }))} />
+              <DateInput value={reschedForm.scheduledDate} min={getTodayIso()} onChange={v => setReschedForm(f => ({ ...f, scheduledDate: v }))} />
             </div>
             <div className="field">
               <label>Time *</label>
@@ -444,11 +547,35 @@ export default function OtBookingScreen({ onOpenCase }) {
             </div>
             <div className="field">
               <label>Primary Surgeon</label>
-              <input value={reschedForm.primarySurgeon} onChange={e => setReschedForm(f => ({ ...f, primarySurgeon: e.target.value }))} />
+              <SuggestionSelectInput
+                options={doctorOptions}
+                value={reschedForm.primarySurgeon}
+                minChars={0}
+                clearOnSelect={false}
+                getOptionKey={d => d.name}
+                getSearchText={d => `${d.name} ${d.department}`}
+                renderPrimary={d => d.name}
+                renderSecondary={d => d.department || 'Doctor'}
+                placeholder="Select or type surgeon..."
+                onChange={val => setReschedForm(f => ({ ...f, primarySurgeon: val }))}
+                onSelect={d => setReschedForm(f => ({ ...f, primarySurgeon: d.name }))}
+              />
             </div>
             <div className="field">
               <label>Anesthetist</label>
-              <input value={reschedForm.anesthetist} onChange={e => setReschedForm(f => ({ ...f, anesthetist: e.target.value }))} />
+              <SuggestionSelectInput
+                options={doctorOptions}
+                value={reschedForm.anesthetist}
+                minChars={0}
+                clearOnSelect={false}
+                getOptionKey={d => d.name}
+                getSearchText={d => `${d.name} ${d.department}`}
+                renderPrimary={d => d.name}
+                renderSecondary={d => d.department || 'Doctor'}
+                placeholder="Select or type anesthetist..."
+                onChange={val => setReschedForm(f => ({ ...f, anesthetist: val }))}
+                onSelect={d => setReschedForm(f => ({ ...f, anesthetist: d.name }))}
+              />
             </div>
             <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -465,7 +592,7 @@ export default function OtBookingScreen({ onOpenCase }) {
       )}
 
       {cancelTarget && (
-        <form className="card form-card" onSubmit={handleCancelSubmit} style={{ border: '2px solid #dc2626' }}>
+        <form ref={cancelRef} className="card form-card" onSubmit={handleCancelSubmit} style={{ border: '2px solid #dc2626' }}>
           <h3 style={{ marginTop: 0 }}>Postpone / Cancel Surgery — {cancelTarget.otCaseNo}</h3>
           <div className="four-col-grid">
             <div className="field">
@@ -538,23 +665,29 @@ export default function OtBookingScreen({ onOpenCase }) {
                 <th>Procedure &amp; Side</th>
                 <th>Suite &amp; Slot</th>
                 <th>Surgeon / Anesth</th>
+                <th>Remarks</th>
                 <th>Status &amp; Actions</th>
               </tr>
             </thead>
             <tbody>
               {casesPag.pagedItems.length === 0 ? (
-                <tr><td colSpan={6} className="empty">No OT bookings found.</td></tr>
+                <tr><td colSpan={7} className="empty">No OT bookings found.</td></tr>
               ) : (
                 casesPag.pagedItems.map(c => (
                   <tr key={c.id}>
-                    <td><b>{c.otCaseNo}</b><small>{c.priority} · {c.encounterType}</small></td>
+                    <td><b>{c.otCaseNo}</b><small>{c.priority} · {c.encounterType} · {c.billingMode}</small></td>
                     <td><b>{c.patientName}</b><small>{c.pmrn} · {c.ipid || c.opid || '-'}</small></td>
                     <td><b>{c.procedureName}</b><small>{c.specialty} · {c.laterality}</small></td>
                     <td>
                       {c.otRoomCode ? <b>{c.otRoomCode}</b> : <span className="muted">Unassigned</span>}
                       <small>{c.scheduledStart ? String(c.scheduledStart).replace('T', ' ').slice(0, 16) : (c.scheduledDate || '-')}</small>
                     </td>
-                    <td><b>{c.primarySurgeon}</b><small>Anesth: {c.anesthetist || '-'}</small></td>
+                    <td>
+                      <b>{c.primarySurgeon}</b>
+                      {c.assistantSurgeon && <small>Asst: {c.assistantSurgeon}</small>}
+                      <small>Anesth: {c.anesthetist || '-'}</small>
+                    </td>
+                    <td><small>{c.remarks || '-'}</small></td>
                     <td>
                       <span className="pill" style={{ marginBottom: 4, display: 'inline-block' }}>{c.status}</span>
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -572,13 +705,14 @@ export default function OtBookingScreen({ onOpenCase }) {
                                 setReschedTarget(c);
                                 setReschedForm({
                                   otRoomId: c.otRoomId ? String(c.otRoomId) : '',
-                                  scheduledDate: c.scheduledDate || getTodayIso(),
+                                  scheduledDate: c.scheduledDate && c.scheduledDate >= getTodayIso() ? c.scheduledDate : getTodayIso(),
                                   scheduledTime: c.scheduledStart ? String(c.scheduledStart).slice(11, 16) : '09:00',
                                   estimatedDurationMinutes: String(c.estimatedDurationMinutes || 90),
                                   primarySurgeon: c.primarySurgeon || '',
                                   anesthetist: c.anesthetist || '',
                                   emergencyOverride: false
                                 });
+                                setTimeout(() => scrollElementIntoView(reschedRef.current, 'start'), 50);
                               }}
                             >
                               <CalendarDays size={12} /> Slot
@@ -586,7 +720,12 @@ export default function OtBookingScreen({ onOpenCase }) {
                             <button
                               type="button"
                               className="btn light btn-sm"
-                              onClick={() => { setCancelTarget(c); setCancelAction('POSTPONED'); setCancelReason(''); }}
+                              onClick={() => {
+                                setCancelTarget(c);
+                                setCancelAction('POSTPONED');
+                                setCancelReason('');
+                                setTimeout(() => scrollElementIntoView(cancelRef.current, 'start'), 50);
+                              }}
                             >
                               <XCircle size={12} />
                             </button>

@@ -27,7 +27,7 @@ public class OtMasterService {
     private static final Set<String> VALID_ROOM_TYPES = Set.of("MAJOR", "MINOR", "EMERGENCY", "SEPTIC", "DAYCARE");
     private static final Set<String> VALID_ROOM_STATUSES = Set.of("AVAILABLE", "IN_USE", "CLEANING", "FUMIGATION", "MAINTENANCE");
     private static final Set<String> VALID_COMPLEXITY = Set.of("MINOR", "INTERMEDIATE", "MAJOR", "SUPER_SPECIALTY");
-    private static final Set<String> VALID_BILLING_MODES = Set.of("PACKAGE", "ITEMIZED");
+    private static final Set<String> VALID_BILLING_MODES = Set.of("PACKAGE", "ITEMIZED", "AAROGYASRI", "EHS", "INSURANCE");
     private static final Set<String> VALID_EQUIP_CATS = Set.of("EQUIPMENT", "CSSD_TRAY");
     private static final Set<String> VALID_EQUIP_STATUSES = Set.of("AVAILABLE", "IN_USE", "STERILIZING", "MAINTENANCE");
 
@@ -312,6 +312,7 @@ public class OtMasterService {
         e.setCategory(cat);
         e.setTotalQuantity(req.totalQuantity());
         e.setSterilizationBatch(trimToNull(req.sterilizationBatch()));
+        e.setLoadNumber(trimToNull(req.loadNumber()));
         e.setSterilizationDate(req.sterilizationDate());
         e.setSterilizationExpiry(req.sterilizationExpiry());
         e.setStatus(status);

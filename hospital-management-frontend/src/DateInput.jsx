@@ -43,6 +43,12 @@ export default function DateInput({
     if (masked.length === 10) {
       const iso = parseDdMmYyyyToIso(masked);
       if (iso) {
+        if (min && iso < min) {
+          return;
+        }
+        if (max && iso > max) {
+          return;
+        }
         emitChange(iso);
       }
     }
@@ -54,7 +60,7 @@ export default function DateInput({
       return;
     }
     const iso = parseDdMmYyyyToIso(text);
-    if (!iso) {
+    if (!iso || (min && iso < min) || (max && iso > max)) {
       setText(formatIsoToDdMmYyyy(value));
     }
   };

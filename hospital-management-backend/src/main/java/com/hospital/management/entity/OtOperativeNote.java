@@ -80,9 +80,15 @@ public class OtOperativeNote extends LabAuditEntity {
     private String pacuBed;
 
     private Integer pacuActivityScore = 2;
+    @Column(length = 200)
+    private String pacuActivityOther;
     private Integer pacuRespirationScore = 2;
+    @Column(length = 200)
+    private String pacuRespirationOther;
     private Integer pacuCirculationScore = 2;
     private Integer pacuConsciousnessScore = 2;
+    @Column(length = 200)
+    private String pacuConsciousnessOther;
     private Integer pacuSpo2Score = 2;
     private Integer pacuAldreteTotal = 10;
     private Integer pacuPainVas = 0;
@@ -173,14 +179,23 @@ public class OtOperativeNote extends LabAuditEntity {
     public Integer getPacuActivityScore() { return pacuActivityScore; }
     public void setPacuActivityScore(Integer pacuActivityScore) { this.pacuActivityScore = pacuActivityScore; }
 
+    public String getPacuActivityOther() { return pacuActivityOther; }
+    public void setPacuActivityOther(String pacuActivityOther) { this.pacuActivityOther = pacuActivityOther; }
+
     public Integer getPacuRespirationScore() { return pacuRespirationScore; }
     public void setPacuRespirationScore(Integer pacuRespirationScore) { this.pacuRespirationScore = pacuRespirationScore; }
+
+    public String getPacuRespirationOther() { return pacuRespirationOther; }
+    public void setPacuRespirationOther(String pacuRespirationOther) { this.pacuRespirationOther = pacuRespirationOther; }
 
     public Integer getPacuCirculationScore() { return pacuCirculationScore; }
     public void setPacuCirculationScore(Integer pacuCirculationScore) { this.pacuCirculationScore = pacuCirculationScore; }
 
     public Integer getPacuConsciousnessScore() { return pacuConsciousnessScore; }
     public void setPacuConsciousnessScore(Integer pacuConsciousnessScore) { this.pacuConsciousnessScore = pacuConsciousnessScore; }
+
+    public String getPacuConsciousnessOther() { return pacuConsciousnessOther; }
+    public void setPacuConsciousnessOther(String pacuConsciousnessOther) { this.pacuConsciousnessOther = pacuConsciousnessOther; }
 
     public Integer getPacuSpo2Score() { return pacuSpo2Score; }
     public void setPacuSpo2Score(Integer pacuSpo2Score) { this.pacuSpo2Score = pacuSpo2Score; }

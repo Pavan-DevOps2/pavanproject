@@ -153,6 +153,16 @@ public class OtSeedService {
             jdbcTemplate.update("UPDATE ot_procedure_master SET surgeon_fee_percent = 45.00 WHERE surgeon_fee_percent IS NULL OR surgeon_fee_percent <= 0");
             jdbcTemplate.update("UPDATE ot_procedure_master SET anesthetist_fee_percent = 20.00 WHERE anesthetist_fee_percent IS NULL OR anesthetist_fee_percent <= 0");
             jdbcTemplate.update("UPDATE ot_procedure_master SET ot_room_fee_percent = 35.00 WHERE ot_room_fee_percent IS NULL OR ot_room_fee_percent <= 0");
+            if (procCols.contains("billing_mode")) {
+                jdbcTemplate.execute("ALTER TABLE ot_procedure_master MODIFY COLUMN billing_mode VARCHAR(24) NOT NULL DEFAULT 'PACKAGE'");
+            }
+            Set<String> caseCols = fetchColumns("ot_surgery_case");
+            if (caseCols.contains("laterality")) {
+                jdbcTemplate.execute("ALTER TABLE ot_surgery_case MODIFY COLUMN laterality VARCHAR(80) NOT NULL DEFAULT 'NA'");
+            }
+            if (caseCols.contains("billing_mode")) {
+                jdbcTemplate.execute("ALTER TABLE ot_surgery_case MODIFY COLUMN billing_mode VARCHAR(24) NOT NULL DEFAULT 'PACKAGE'");
+            }
         } catch (Exception ignored) {
             // Safe fallback on non-MySQL test databases (e.g. H2)
         }

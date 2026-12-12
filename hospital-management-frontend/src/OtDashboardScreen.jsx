@@ -207,18 +207,19 @@ export default function OtDashboardScreen({ onOpenCase, onGoBooking }) {
             <table className="data-table fit-page-table">
               <thead>
                 <tr>
-                  <th style={{ width: '13%' }}>Case / Time</th>
-                  <th style={{ width: '19%' }}>Patient</th>
-                  <th style={{ width: '21%' }}>Procedure &amp; Suite</th>
-                  <th style={{ width: '16%' }}>Surgical Team</th>
-                  <th style={{ width: '17%' }}>Safety Gates</th>
-                  <th style={{ width: '14%' }}>Status / Action</th>
+                  <th style={{ width: '12%' }}>Case / Time</th>
+                  <th style={{ width: '17%' }}>Patient</th>
+                  <th style={{ width: '19%' }}>Procedure &amp; Suite</th>
+                  <th style={{ width: '15%' }}>Surgical Team</th>
+                  <th style={{ width: '15%' }}>Safety Gates</th>
+                  <th style={{ width: '10%' }}>Remarks</th>
+                  <th style={{ width: '12%' }}>Status / Action</th>
                 </tr>
               </thead>
               <tbody>
                 {(dashboard.todayCases || []).length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="empty">No surgeries scheduled for {date}.</td>
+                    <td colSpan={7} className="empty">No surgeries scheduled for {date}.</td>
                   </tr>
                 ) : (
                   dashboard.todayCases.map(c => (
@@ -253,7 +254,13 @@ export default function OtDashboardScreen({ onOpenCase, onGoBooking }) {
                       </td>
                       <td>
                         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                          <span className={`pill ${c.pacFitnessStatus === 'FIT' || c.pacFitnessStatus === 'FIT_WITH_HIGH_RISK' ? 'green' : 'amber'}`}>
+                          <span className={`pill ${
+                            c.pacFitnessStatus === 'FIT' || c.pacFitnessStatus === 'NORMAL'
+                              ? 'green'
+                              : c.pacFitnessStatus === 'UNFIT'
+                                ? 'red'
+                                : 'amber'
+                          }`}>
                             PAC: {c.pacFitnessStatus}
                           </span>
                           <span className={`pill ${c.preOpConsentsSigned ? 'green' : 'amber'}`}>
@@ -264,6 +271,7 @@ export default function OtDashboardScreen({ onOpenCase, onGoBooking }) {
                           </span>
                         </div>
                       </td>
+                      <td><small>{c.remarks || '-'}</small></td>
                       <td>
                         <span className={statusPillClass(c.status)} style={{ marginBottom: 6, display: 'inline-block' }}>
                           {c.status}

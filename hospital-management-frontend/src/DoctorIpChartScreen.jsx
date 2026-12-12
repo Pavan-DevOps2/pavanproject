@@ -558,12 +558,18 @@ export default function DoctorIpChartScreen({ preselectedIpid = '' }) {
                     <div className="field">
                       <label>Laterality / Priority</label>
                       <div style={{ display: 'flex', gap: 6 }}>
-                        <select value={otForm.laterality} onChange={e => setOtForm(f => ({ ...f, laterality: e.target.value }))}>
-                          <option value="NA">NA</option>
-                          <option value="LEFT">LEFT</option>
-                          <option value="RIGHT">RIGHT</option>
-                          <option value="BILATERAL">BILATERAL</option>
-                        </select>
+                        <input
+                          list="ip-ot-laterality-list"
+                          value={otForm.laterality}
+                          onChange={e => setOtForm(f => ({ ...f, laterality: e.target.value }))}
+                          placeholder="Side / Laterality"
+                        />
+                        <datalist id="ip-ot-laterality-list">
+                          <option value="NA" />
+                          <option value="LEFT" />
+                          <option value="RIGHT" />
+                          <option value="BILATERAL" />
+                        </datalist>
                         <select value={otForm.priority} onChange={e => setOtForm(f => ({ ...f, priority: e.target.value }))}>
                           <option value="ELECTIVE">ELECTIVE</option>
                           <option value="URGENT">URGENT</option>

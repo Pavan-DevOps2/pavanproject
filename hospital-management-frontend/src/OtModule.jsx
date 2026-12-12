@@ -110,6 +110,7 @@ export default function OtModule() {
   const openCaseWorkbench = caseId => {
     setJumpCaseId(caseId);
     setTab('workbench');
+    scrollElementIntoView(moduleTopRef.current, 'start');
   };
 
   return (
@@ -151,7 +152,7 @@ export default function OtModule() {
         {canDashboard && tab === 'dashboard' && (
           <OtDashboardScreen
             onOpenCase={canWorkbench ? openCaseWorkbench : null}
-            onGoBooking={canBooking ? () => setTab('booking') : null}
+            onGoBooking={canBooking ? () => selectTab('booking') : null}
           />
         )}
         {canBooking && tab === 'booking' && (

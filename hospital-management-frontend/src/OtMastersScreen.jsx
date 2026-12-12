@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Edit3, PlusCircle, RefreshCw, RotateCcw, Scissors, Settings, Wrench } from 'lucide-react';
 import {
   createOtEquipment,
@@ -15,7 +15,7 @@ import {
   updateOtProcedure,
   updateOtRoom
 } from './api';
-import { extractErrorMessage, formatMoney } from './opUtils';
+import { extractErrorMessage, formatMoney, getTodayIso, scrollElementIntoView } from './opUtils';
 import PaginationBar, { usePagination } from './PaginationBar';
 
 const ROOM_TYPES = ['MAJOR', 'MINOR', 'EMERGENCY', 'SEPTIC', 'DAYCARE'];
@@ -26,6 +26,21 @@ export default function OtMastersScreen() {
   const [subTab, setSubTab] = useState('procedures');
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  const topRef = useRef(null);
+  const noticeRef = useRef(null);
+  const procFormRef = useRef(null);
+  const roomFormRef = useRef(null);
+  const eqFormRef = useRef(null);
+
+  const selectSubTab = next => {
+    setSubTab(next);
+    setTimeout(() => scrollElementIntoView(topRef.current, 'start'), 30);
+  };
+
+  useEffect(() => {
+    if (notice) scrollElementIntoView(noticeRef.current, 'center');
+  }, [notice]);
 
   const [rooms, setRooms] = useState([]);
   const [procedures, setProcedures] = useState([]);
@@ -77,6 +92,7 @@ export default function OtMastersScreen() {
     category: 'EQUIPMENT',
     totalQuantity: '1',
     sterilizationBatch: '',
+    loadNumber: '',
     sterilizationDate: '',
     sterilizationExpiry: '',
     status: 'AVAILABLE',
@@ -174,6 +190,15 @@ export default function OtMastersScreen() {
 
   const submitEquipment = async e => {
     e.preventDefault();
+    const today = getTodayIso();
+    if (!editEqId && eqForm.sterilizationDate && eqForm.sterilizationDate < today) {
+      setNotice({ type: 'error', text: 'Sterilized Date cannot be a backdate.' });
+      return;
+    }
+    if (eqForm.sterilizationExpiry && eqForm.sterilizationExpiry < today) {
+      setNotice({ type: 'error', text: 'Sterility Expiry cannot be a backdate.' });
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -193,7 +218,7 @@ export default function OtMastersScreen() {
       setEditEqId(null);
       setEqForm({
         equipmentCode: '', name: '', category: 'EQUIPMENT', totalQuantity: '1',
-        sterilizationBatch: '', sterilizationDate: '', sterilizationExpiry: '', status: 'AVAILABLE', notes: ''
+        sterilizationBatch: '', loadNumber: '', sterilizationDate: '', sterilizationExpiry: '', status: 'AVAILABLE', notes: ''
       });
       await loadAll();
     } catch (err) {
@@ -216,21 +241,21 @@ export default function OtMastersScreen() {
   };
 
   return (
-    <div className="old-reg-stack">
+    <div ref={topRef} className="old-reg-stack">
       <div className="tabs">
-        <button type="button" className={subTab === 'procedures' ? 'selected' : ''} onClick={() => setSubTab('procedures')}>
+        <button type="button" className={subTab === 'procedures' ? 'selected' : ''} onClick={() => selectSubTab('procedures')}>
           <Scissors size={15} /> Surgery &amp; Package Master ({procedures.length})
         </button>
-        <button type="button" className={subTab === 'rooms' ? 'selected' : ''} onClick={() => setSubTab('rooms')}>
+        <button type="button" className={subTab === 'rooms' ? 'selected' : ''} onClick={() => selectSubTab('rooms')}>
           <Settings size={15} /> OT Suites / Rooms ({rooms.length})
         </button>
-        <button type="button" className={subTab === 'equipment' ? 'selected' : ''} onClick={() => setSubTab('equipment')}>
+        <button type="button" className={subTab === 'equipment' ? 'selected' : ''} onClick={() => selectSubTab('equipment')}>
           <Wrench size={15} /> Equipment &amp; CSSD Trays ({equipment.length})
         </button>
       </div>
 
       {notice && (
-        <div className={`notice ${notice.type === 'error' ? 'error' : 'success'}`}>
+        <div ref={noticeRef} className={`notice ${notice.type === 'error' ? 'error' : 'success'}`}>
           <span>{notice.text}</span>
           <button type="button" className="notice-close" onClick={() => setNotice(null)}>×</button>
         </div>
@@ -238,7 +263,7 @@ export default function OtMastersScreen() {
 
       {subTab === 'procedures' && (
         <>
-          <form className="card form-card" onSubmit={submitProcedure}>
+          <form ref={procFormRef} className="card form-card" onSubmit={submitProcedure}>
             <div className="section-title" style={{ marginTop: 0 }}>
               <div className="section-icon"><Scissors size={18} /></div>
               <div className="section-heading-row" style={{ flex: 1 }}>
@@ -290,6 +315,9 @@ export default function OtMastersScreen() {
                 <select value={procForm.billingMode} onChange={e => setProcForm(f => ({ ...f, billingMode: e.target.value }))}>
                   <option value="PACKAGE">PACKAGE (Bundled)</option>
                   <option value="ITEMIZED">ITEMIZED (Fee Split + Room)</option>
+                  <option value="AAROGYASRI">Aarogyasri</option>
+                  <option value="EHS">EHS</option>
+                  <option value="INSURANCE">Insurance</option>
                 </select>
               </div>
               <div className="field">
@@ -371,7 +399,7 @@ export default function OtMastersScreen() {
                       <td><span className="pill blue">{p.billingMode}</span></td>
                       <td>{formatMoney(p.opRate)} / {formatMoney(p.ipGeneralRate)} / {formatMoney(p.ipSpecialRate)}</td>
                       <td>
-                        <button type="button" className="btn outline btn-sm" onClick={() => { setEditProcId(p.id); setProcForm({ ...p, icdPcsCode: p.icdPcsCode || '', prepInstructions: p.prepInstructions || '', defaultDurationMinutes: String(p.defaultDurationMinutes), opRate: String(p.opRate), ipGeneralRate: String(p.ipGeneralRate), ipSpecialRate: String(p.ipSpecialRate), ipIcuRate: String(p.ipIcuRate), surgeonFeePercent: String(p.surgeonFeePercent), anesthetistFeePercent: String(p.anesthetistFeePercent), otRoomFeePercent: String(p.otRoomFeePercent), defaultBloodUnits: String(p.defaultBloodUnits) }); }}>
+                        <button type="button" className="btn outline btn-sm" onClick={() => { setEditProcId(p.id); setProcForm({ ...p, icdPcsCode: p.icdPcsCode || '', prepInstructions: p.prepInstructions || '', defaultDurationMinutes: String(p.defaultDurationMinutes), opRate: String(p.opRate), ipGeneralRate: String(p.ipGeneralRate), ipSpecialRate: String(p.ipSpecialRate), ipIcuRate: String(p.ipIcuRate), surgeonFeePercent: String(p.surgeonFeePercent), anesthetistFeePercent: String(p.anesthetistFeePercent), otRoomFeePercent: String(p.otRoomFeePercent), defaultBloodUnits: String(p.defaultBloodUnits) }); scrollElementIntoView(procFormRef.current, 'start'); }}>
                           <Edit3 size={12} />
                         </button>{' '}
                         <button type="button" className="btn light btn-sm" onClick={async () => { await toggleOtProcedureActive(p.id); loadAll(); }}>
@@ -390,7 +418,7 @@ export default function OtMastersScreen() {
 
       {subTab === 'rooms' && (
         <>
-          <form className="card form-card" onSubmit={submitRoom}>
+          <form ref={roomFormRef} className="card form-card" onSubmit={submitRoom}>
             <h2 style={{ marginTop: 0 }}>{editRoomId ? 'Edit OT Suite' : 'Add OT Suite / Room'}</h2>
             <div className="four-col-grid">
               <div className="field">
@@ -466,7 +494,7 @@ export default function OtMastersScreen() {
                       <td>{r.turnoverMinutes} min</td>
                       <td><span className="pill">{r.status}</span></td>
                       <td>
-                        <button type="button" className="btn outline btn-sm" onClick={() => { setEditRoomId(r.id); setRoomForm({ ...r, floor: r.floor || '', specialty: r.specialty || '', hourlyRate: String(r.hourlyRate), turnoverMinutes: String(r.turnoverMinutes) }); }}>
+                        <button type="button" className="btn outline btn-sm" onClick={() => { setEditRoomId(r.id); setRoomForm({ ...r, floor: r.floor || '', specialty: r.specialty || '', hourlyRate: String(r.hourlyRate), turnoverMinutes: String(r.turnoverMinutes) }); scrollElementIntoView(roomFormRef.current, 'start'); }}>
                           <Edit3 size={12} />
                         </button>{' '}
                         <button type="button" className="btn light btn-sm" onClick={async () => { await toggleOtRoomActive(r.id); loadAll(); }}>
@@ -485,7 +513,7 @@ export default function OtMastersScreen() {
 
       {subTab === 'equipment' && (
         <>
-          <form className="card form-card" onSubmit={submitEquipment}>
+          <form ref={eqFormRef} className="card form-card" onSubmit={submitEquipment}>
             <h2 style={{ marginTop: 0 }}>{editEqId ? 'Edit Equipment / CSSD Tray' : 'Add OT Equipment or CSSD Sterile Tray'}</h2>
             <div className="four-col-grid">
               <div className="field">
@@ -512,14 +540,18 @@ export default function OtMastersScreen() {
                 <input value={eqForm.sterilizationBatch} onChange={e => setEqForm(f => ({ ...f, sterilizationBatch: e.target.value }))} />
               </div>
               <div className="field">
+                <label>Load Number</label>
+                <input value={eqForm.loadNumber} onChange={e => setEqForm(f => ({ ...f, loadNumber: e.target.value }))} placeholder="e.g. LOAD-04" />
+              </div>
+              <div className="field">
                 <label>Sterilized Date (YYYY-MM-DD)</label>
-                <input type="date" value={eqForm.sterilizationDate} onChange={e => setEqForm(f => ({ ...f, sterilizationDate: e.target.value }))} />
+                <input type="date" min={!editEqId ? getTodayIso() : undefined} value={eqForm.sterilizationDate} onChange={e => setEqForm(f => ({ ...f, sterilizationDate: e.target.value }))} />
               </div>
               <div className="field">
                 <label>Sterility Expiry (YYYY-MM-DD)</label>
-                <input type="date" value={eqForm.sterilizationExpiry} onChange={e => setEqForm(f => ({ ...f, sterilizationExpiry: e.target.value }))} />
+                <input type="date" min={eqForm.sterilizationDate || getTodayIso()} value={eqForm.sterilizationExpiry} onChange={e => setEqForm(f => ({ ...f, sterilizationExpiry: e.target.value }))} />
               </div>
-              <div className="field">
+              <div className="field span-2">
                 <label>Notes</label>
                 <input value={eqForm.notes} onChange={e => setEqForm(f => ({ ...f, notes: e.target.value }))} />
               </div>
@@ -544,6 +576,7 @@ export default function OtMastersScreen() {
                     <th>Name</th>
                     <th>Category</th>
                     <th>Qty</th>
+                    <th>Load #</th>
                     <th>Sterilization Batch / Expiry</th>
                     <th>Status</th>
                     <th>Actions</th>
@@ -556,10 +589,11 @@ export default function OtMastersScreen() {
                       <td>{eq.name}<small>{eq.notes || '-'}</small></td>
                       <td><span className="pill blue">{eq.category}</span></td>
                       <td>{eq.totalQuantity}</td>
+                      <td>{eq.loadNumber || '-'}</td>
                       <td>{eq.sterilizationBatch || '-'}<small>Exp: {eq.sterilizationExpiry || '-'}</small></td>
                       <td><span className="pill">{eq.status}</span></td>
                       <td>
-                        <button type="button" className="btn outline btn-sm" onClick={() => { setEditEqId(eq.id); setEqForm({ ...eq, sterilizationBatch: eq.sterilizationBatch || '', sterilizationDate: eq.sterilizationDate || '', sterilizationExpiry: eq.sterilizationExpiry || '', notes: eq.notes || '', totalQuantity: String(eq.totalQuantity) }); }}>
+                        <button type="button" className="btn outline btn-sm" onClick={() => { setEditEqId(eq.id); setEqForm({ ...eq, sterilizationBatch: eq.sterilizationBatch || '', loadNumber: eq.loadNumber || '', sterilizationDate: eq.sterilizationDate || '', sterilizationExpiry: eq.sterilizationExpiry || '', notes: eq.notes || '', totalQuantity: String(eq.totalQuantity) }); scrollElementIntoView(eqFormRef.current, 'start'); }}>
                           <Edit3 size={12} />
                         </button>{' '}
                         <button type="button" className="btn light btn-sm" onClick={async () => { await toggleOtEquipmentActive(eq.id); loadAll(); }}>

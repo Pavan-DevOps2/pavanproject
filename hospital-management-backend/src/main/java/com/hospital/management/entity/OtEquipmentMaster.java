@@ -35,6 +35,9 @@ public class OtEquipmentMaster extends LabAuditEntity {
     @Column(length = 60)
     private String sterilizationBatch;
 
+    @Column(length = 60)
+    private String loadNumber;
+
     private LocalDate sterilizationDate;
 
     private LocalDate sterilizationExpiry;
@@ -65,6 +68,9 @@ public class OtEquipmentMaster extends LabAuditEntity {
 
     public String getSterilizationBatch() { return sterilizationBatch; }
     public void setSterilizationBatch(String sterilizationBatch) { this.sterilizationBatch = sterilizationBatch; }
+
+    public String getLoadNumber() { return loadNumber; }
+    public void setLoadNumber(String loadNumber) { this.loadNumber = loadNumber; }
 
     public LocalDate getSterilizationDate() { return sterilizationDate; }
     public void setSterilizationDate(LocalDate sterilizationDate) { this.sterilizationDate = sterilizationDate; }

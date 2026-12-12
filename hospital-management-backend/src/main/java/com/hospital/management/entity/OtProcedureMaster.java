@@ -41,8 +41,8 @@ public class OtProcedureMaster extends LabAuditEntity {
     @Column(nullable = false, length = 24)
     private String defaultAnesthesiaType = "GA"; // GA | SPINAL | EPIDURAL | CSE | REGIONAL | SEDATION | LOCAL
 
-    @Column(nullable = false, length = 16)
-    private String billingMode = "PACKAGE"; // PACKAGE | ITEMIZED
+    @Column(nullable = false, length = 24)
+    private String billingMode = "PACKAGE"; // PACKAGE | ITEMIZED | AAROGYASRI | EHS | INSURANCE
 
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal opRate = BigDecimal.ZERO;

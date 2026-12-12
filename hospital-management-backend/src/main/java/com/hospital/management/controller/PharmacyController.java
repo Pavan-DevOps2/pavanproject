@@ -73,7 +73,7 @@ public class PharmacyController {
     // ---- Medicines ----
 
     @GetMapping("/medicines")
-    @PreAuthorize("hasAnyAuthority('PHARMACY_MASTER', 'PHARMACY_STOCK', 'PHARMACY_DISPENSE', 'PHARMACY_REPORTS', 'DOCTOR_WORKBENCH', 'OP_CONSULTATION', 'DOCTOR_ORDERS')")
+    @PreAuthorize("hasAnyAuthority('PHARMACY_MASTER', 'PHARMACY_STOCK', 'PHARMACY_DISPENSE', 'PHARMACY_REPORTS', 'DOCTOR_WORKBENCH', 'OP_CONSULTATION', 'DOCTOR_ORDERS', 'OT_VIEW', 'OT_PREOP_PAC', 'OT_ANESTHESIA', 'OT_INTRAOP_NURSE', 'OT_SURGEON_NOTES')")
     public List<MedicineMasterResponse> listMedicines(
         @RequestParam(required = false) String q,
         @RequestParam(required = false) String category,

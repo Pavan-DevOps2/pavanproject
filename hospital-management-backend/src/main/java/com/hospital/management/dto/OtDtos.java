@@ -73,7 +73,7 @@ public final class OtDtos {
         @NotBlank @Size(max = 24) String complexity,
         @NotNull @Min(10) Integer defaultDurationMinutes,
         @NotBlank @Size(max = 24) String defaultAnesthesiaType,
-        @NotBlank @Size(max = 16) String billingMode,
+        @NotBlank @Size(max = 24) String billingMode,
         @NotNull @DecimalMin("0.00") BigDecimal opRate,
         @NotNull @DecimalMin("0.00") BigDecimal ipGeneralRate,
         @NotNull @DecimalMin("0.00") BigDecimal ipSpecialRate,
@@ -141,6 +141,7 @@ public final class OtDtos {
         @NotBlank @Size(max = 24) String category,
         @NotNull @Min(1) Integer totalQuantity,
         @Size(max = 60) String sterilizationBatch,
+        @Size(max = 60) String loadNumber,
         LocalDate sterilizationDate,
         LocalDate sterilizationExpiry,
         @Size(max = 24) String status,
@@ -155,6 +156,7 @@ public final class OtDtos {
         String category,
         Integer totalQuantity,
         String sterilizationBatch,
+        String loadNumber,
         LocalDate sterilizationDate,
         LocalDate sterilizationExpiry,
         String status,
@@ -169,6 +171,7 @@ public final class OtDtos {
                 e.getCategory(),
                 e.getTotalQuantity(),
                 e.getSterilizationBatch(),
+                e.getLoadNumber(),
                 e.getSterilizationDate(),
                 e.getSterilizationExpiry(),
                 e.getStatus(),
@@ -191,7 +194,7 @@ public final class OtDtos {
         @NotBlank @Size(max = 200) String procedureName,
         @Size(max = 400) String secondaryProcedures,
         @NotBlank @Size(max = 80) String specialty,
-        @Size(max = 16) String laterality,
+        @Size(max = 80) String laterality,
         @Size(max = 16) String priority,
         Long otRoomId,
         LocalDate scheduledDate,
@@ -207,7 +210,7 @@ public final class OtDtos {
         @Size(max = 500) String preOpDiagnosis,
         @Size(max = 300) String npoInstruction,
         @Size(max = 800) String remarks,
-        @Size(max = 16) String billingMode,
+        @Size(max = 24) String billingMode,
         Boolean postToBilling
     ) {}
 
@@ -245,6 +248,7 @@ public final class OtDtos {
         Integer bpDiastolic,
         Integer pulseBpm,
         Integer spo2Pct,
+        @Min(0) @Max(120) Integer respiratoryRate,
         @Size(max = 400) String airwayNotes,
         @Size(max = 500) String comorbidities,
         @Size(max = 500) String currentMedications,
@@ -267,6 +271,7 @@ public final class OtDtos {
         Integer bpDiastolic,
         Integer pulseBpm,
         Integer spo2Pct,
+        Integer respiratoryRate,
         String airwayNotes,
         String comorbidities,
         String currentMedications,
@@ -284,7 +289,7 @@ public final class OtDtos {
             if (p == null) return null;
             return new OtPacResponse(
                 p.getId(), p.getAsaGrade(), p.getMallampatiGrade(), p.getWeightKg(), p.getHeightCm(),
-                p.getBpSystolic(), p.getBpDiastolic(), p.getPulseBpm(), p.getSpo2Pct(),
+                p.getBpSystolic(), p.getBpDiastolic(), p.getPulseBpm(), p.getSpo2Pct(), p.getRespiratoryRate(),
                 p.getAirwayNotes(), p.getComorbidities(), p.getCurrentMedications(),
                 p.isAllergiesVerified(), p.getAllergyDetails(), p.getNpoHours(),
                 p.getPlannedAnesthesia(), p.getPreMedicationOrders(), p.getFitnessStatus(),
@@ -555,9 +560,12 @@ public final class OtDtos {
     public record OtPacuRequest(
         @Size(max = 32) String pacuBed,
         @Min(0) @Max(2) Integer pacuActivityScore,
+        @Size(max = 200) String pacuActivityOther,
         @Min(0) @Max(2) Integer pacuRespirationScore,
+        @Size(max = 200) String pacuRespirationOther,
         @Min(0) @Max(2) Integer pacuCirculationScore,
         @Min(0) @Max(2) Integer pacuConsciousnessScore,
+        @Size(max = 200) String pacuConsciousnessOther,
         @Min(0) @Max(2) Integer pacuSpo2Score,
         @Min(0) @Max(10) Integer pacuPainVas,
         @Size(max = 600) String pacuVitalsNotes,
@@ -597,9 +605,12 @@ public final class OtDtos {
         LocalDateTime pacuArrivedAt,
         String pacuBed,
         Integer pacuActivityScore,
+        String pacuActivityOther,
         Integer pacuRespirationScore,
+        String pacuRespirationOther,
         Integer pacuCirculationScore,
         Integer pacuConsciousnessScore,
+        String pacuConsciousnessOther,
         Integer pacuSpo2Score,
         Integer pacuAldreteTotal,
         Integer pacuPainVas,
@@ -618,8 +629,9 @@ public final class OtDtos {
                 n.getIncisionType(), n.getIntraOpFindings(), n.getOperativeSteps(), n.getClosureDetails(),
                 n.getDrainsPlaced(), n.getSpecimensSent(), n.getHistopathLabOrderNo(),
                 n.getIntraOpComplications(), n.getPostOpInstructions(), n.getSurgeonSignedBy(), n.getSurgeonSignedAt(),
-                n.getPacuArrivedAt(), n.getPacuBed(), n.getPacuActivityScore(), n.getPacuRespirationScore(),
-                n.getPacuCirculationScore(), n.getPacuConsciousnessScore(), n.getPacuSpo2Score(),
+                n.getPacuArrivedAt(), n.getPacuBed(), n.getPacuActivityScore(), n.getPacuActivityOther(),
+                n.getPacuRespirationScore(), n.getPacuRespirationOther(), n.getPacuCirculationScore(),
+                n.getPacuConsciousnessScore(), n.getPacuConsciousnessOther(), n.getPacuSpo2Score(),
                 n.getPacuAldreteTotal(), n.getPacuPainVas(), n.getPacuVitalsNotes(), n.isPacuPonv(),
                 n.getPacuDischargeStatus(), n.getPacuDischargedBy(), n.getPacuDischargedAt(), n.isPostOpOrdersPushed()
             );
@@ -686,7 +698,7 @@ public final class OtDtos {
     }
 
     public record OtBillingPostRequest(
-        @Size(max = 16) String billingMode, // PACKAGE | ITEMIZED
+        @Size(max = 24) String billingMode, // PACKAGE | ITEMIZED | AAROGYASRI | EHS | INSURANCE
         @DecimalMin("0.00") BigDecimal overridePackageAmount,
         @DecimalMin("0.00") BigDecimal surgeonFee,
         @DecimalMin("0.00") BigDecimal assistantFee,
@@ -765,7 +777,8 @@ public final class OtDtos {
         String billingMode,
         String billingStatus,
         String billRefNo,
-        BigDecimal billedAmount
+        BigDecimal billedAmount,
+        String remarks
     ) {
         public static OtSurgeryCaseSummary from(
             OtSurgeryCase c,
@@ -821,7 +834,8 @@ public final class OtDtos {
                 c.getBillingMode(),
                 c.getBillingStatus(),
                 c.getBillRefNo(),
-                c.getBilledAmount()
+                c.getBilledAmount(),
+                c.getRemarks()
             );
         }
     }

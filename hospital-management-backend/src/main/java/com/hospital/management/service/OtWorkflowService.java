@@ -38,7 +38,6 @@ public class OtWorkflowService {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.BASIC_ISO_DATE;
     private static final Set<String> VALID_ENCOUNTERS = Set.of("IP", "OP");
-    private static final Set<String> VALID_LATERALITIES = Set.of("LEFT", "RIGHT", "BILATERAL", "NA");
     private static final Set<String> VALID_PRIORITIES = Set.of("ELECTIVE", "URGENT", "EMERGENCY");
     private static final Set<String> VALID_CASE_STATUSES = Set.of(
         "REQUESTED", "SCHEDULED", "PRE_OP_HOLDING", "IN_OT", "SURGERY_STARTED",
@@ -217,10 +216,7 @@ public class OtWorkflowService {
         if (!VALID_ENCOUNTERS.contains(encounter)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Encounter type must be IP or OP");
         }
-        String laterality = trimToNull(req.laterality()) != null ? req.laterality().trim().toUpperCase(Locale.ROOT) : "NA";
-        if (!VALID_LATERALITIES.contains(laterality)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid laterality: " + req.laterality());
-        }
+        String laterality = trimToNull(req.laterality()) != null ? req.laterality().trim() : "NA";
         String priority = trimToNull(req.priority()) != null ? req.priority().trim().toUpperCase(Locale.ROOT) : "ELECTIVE";
         if (!VALID_PRIORITIES.contains(priority)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid priority: " + req.priority());
@@ -434,7 +430,11 @@ public class OtWorkflowService {
 
         if ("IN_OT".equals(nextStatus) && !override) {
             List<String> missing = new ArrayList<>();
-            if (pac == null || (!"FIT".equals(pac.getFitnessStatus()) && !"FIT_WITH_HIGH_RISK".equals(pac.getFitnessStatus()))) {
+            if (pac == null || (!"FIT".equals(pac.getFitnessStatus())
+                && !"FIT_WITH_HIGH_RISK".equals(pac.getFitnessStatus())
+                && !"NORMAL".equals(pac.getFitnessStatus())
+                && !"MODERATE".equals(pac.getFitnessStatus())
+                && !"HIGH_RISK".equals(pac.getFitnessStatus()))) {
                 missing.add("PAC Fitness");
             }
             if (preop == null || !preop.isSurgicalConsentSigned() || !preop.isAnesthesiaConsentSigned()) {
@@ -545,6 +545,7 @@ public class OtWorkflowService {
         pac.setBpDiastolic(req.bpDiastolic());
         pac.setPulseBpm(req.pulseBpm());
         pac.setSpo2Pct(req.spo2Pct());
+        pac.setRespiratoryRate(req.respiratoryRate());
         pac.setAirwayNotes(trimToNull(req.airwayNotes()));
         pac.setComorbidities(trimToNull(req.comorbidities()));
         pac.setCurrentMedications(trimToNull(req.currentMedications()));
@@ -599,6 +600,16 @@ public class OtWorkflowService {
         if (req.overrideReason() != null) c.setOverrideReason(trimToNull(req.overrideReason()));
         if (req.remarks() != null) c.setRemarks(trimToNull(req.remarks()));
         if (Boolean.TRUE.equals(req.markWardCleared())) {
+            if (!Boolean.TRUE.equals(req.emergencyOverride())
+                && (!c.isSurgicalConsentSigned()
+                    || !c.isAnesthesiaConsentSigned()
+                    || !c.isHighRiskConsentSigned()
+                    || !c.isBloodConsentSigned())) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "All informed consent checkboxes (Surgical, Anesthesia, High-Risk, Blood Transfusion) are mandatory before ward clearance"
+                );
+            }
             c.setWardNurseClearedBy(SecurityUtils.currentUsernameOrSystem());
             c.setWardNurseClearedAt(LocalDateTime.now());
         }
@@ -773,9 +784,12 @@ public class OtWorkflowService {
         if (n.getPacuArrivedAt() == null) n.setPacuArrivedAt(LocalDateTime.now());
         if (req.pacuBed() != null) n.setPacuBed(trimToNull(req.pacuBed()));
         if (req.pacuActivityScore() != null) n.setPacuActivityScore(req.pacuActivityScore());
+        if (req.pacuActivityOther() != null) n.setPacuActivityOther(trimToNull(req.pacuActivityOther()));
         if (req.pacuRespirationScore() != null) n.setPacuRespirationScore(req.pacuRespirationScore());
+        if (req.pacuRespirationOther() != null) n.setPacuRespirationOther(trimToNull(req.pacuRespirationOther()));
         if (req.pacuCirculationScore() != null) n.setPacuCirculationScore(req.pacuCirculationScore());
         if (req.pacuConsciousnessScore() != null) n.setPacuConsciousnessScore(req.pacuConsciousnessScore());
+        if (req.pacuConsciousnessOther() != null) n.setPacuConsciousnessOther(trimToNull(req.pacuConsciousnessOther()));
         if (req.pacuSpo2Score() != null) n.setPacuSpo2Score(req.pacuSpo2Score());
         int total = (n.getPacuActivityScore() != null ? n.getPacuActivityScore() : 0)
             + (n.getPacuRespirationScore() != null ? n.getPacuRespirationScore() : 0)
@@ -975,11 +989,11 @@ public class OtWorkflowService {
                 baseRate = req.overridePackageAmount();
             }
 
-            if ("PACKAGE".equals(mode)) {
+            if (!"ITEMIZED".equals(mode)) {
                 IpBillingLedgerResponse ledger = ipBilling.postCharge(new IpChargeRequest(
                     adm.getId(),
                     linkedSvc != null ? linkedSvc.getId() : null,
-                    "OT Surgery Package: " + sc.getProcedureName() + " (" + sc.getOtCaseNo() + ")",
+                    "OT Surgery (" + mode + "): " + sc.getProcedureName() + " (" + sc.getOtCaseNo() + ")",
                     sc.getProcedureCode() != null ? sc.getProcedureCode() : sc.getOtCaseNo(),
                     "Surgery & Operation Theater",
                     1,

@@ -40,6 +40,8 @@ public class OtPacAssessment extends LabAuditEntity {
 
     private Integer spo2Pct;
 
+    private Integer respiratoryRate;
+
     @Column(length = 400)
     private String airwayNotes;
 
@@ -103,6 +105,9 @@ public class OtPacAssessment extends LabAuditEntity {
 
     public Integer getSpo2Pct() { return spo2Pct; }
     public void setSpo2Pct(Integer spo2Pct) { this.spo2Pct = spo2Pct; }
+
+    public Integer getRespiratoryRate() { return respiratoryRate; }
+    public void setRespiratoryRate(Integer respiratoryRate) { this.respiratoryRate = respiratoryRate; }
 
     public String getAirwayNotes() { return airwayNotes; }
     public void setAirwayNotes(String airwayNotes) { this.airwayNotes = airwayNotes; }

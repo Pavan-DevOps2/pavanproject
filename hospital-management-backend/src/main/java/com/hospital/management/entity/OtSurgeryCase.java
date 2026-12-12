@@ -74,8 +74,8 @@ public class OtSurgeryCase extends LabAuditEntity {
     @Column(nullable = false, length = 80)
     private String specialty;
 
-    @Column(nullable = false, length = 16)
-    private String laterality = "NA"; // LEFT | RIGHT | BILATERAL | NA
+    @Column(nullable = false, length = 80)
+    private String laterality = "NA"; // LEFT | RIGHT | BILATERAL | NA | custom typed
 
     @Column(nullable = false, length = 16)
     private String priority = "ELECTIVE"; // ELECTIVE | URGENT | EMERGENCY
@@ -141,8 +141,8 @@ public class OtSurgeryCase extends LabAuditEntity {
 
     private LocalDateTime cancelledAt;
 
-    @Column(nullable = false, length = 16)
-    private String billingMode = "PACKAGE"; // PACKAGE | ITEMIZED
+    @Column(nullable = false, length = 24)
+    private String billingMode = "PACKAGE"; // PACKAGE | ITEMIZED | AAROGYASRI | EHS | INSURANCE
 
     @Column(nullable = false, length = 16)
     private String billingStatus = "UNBILLED"; // UNBILLED | BILLED | FREE
