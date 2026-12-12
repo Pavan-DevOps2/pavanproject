@@ -9,10 +9,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface IpDischargeSummaryRepository extends JpaRepository<IpDischargeSummary, Long> {
+    List<IpDischargeSummary> findByIpidIn(Collection<String> ipids);
     @Query("select max(d.summaryCode) from IpDischargeSummary d where d.summaryCode like concat(:prefix, '%')")
     Optional<String> findMaxSummaryCodeByPrefix(@Param("prefix") String prefix);
 

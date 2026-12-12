@@ -5,9 +5,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface NursingVitalsRecordRepository extends JpaRepository<NursingVitalsRecord, Long> {
+    List<NursingVitalsRecord> findByIpidInOrderByRecordedAtDescIdDesc(Collection<String> ipids);
     @Query("""
         select v from NursingVitalsRecord v
         join fetch v.ipAdmission a

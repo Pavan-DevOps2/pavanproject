@@ -250,44 +250,28 @@ public class DoctorWorkbenchService {
         String doc = trimToNull(doctorFilter);
         String spec = trimToNull(specializationFilter);
 
-        List<OpConsultation> opList = opConsultationRepository != null
-            ? opConsultationRepository.findByRegistrationDateWithPatient(targetDate, doc, spec)
+        List<OpQueueSummary> opQueue = opConsultationRepository != null
+            ? opConsultationRepository.findDoctorOpQueueRows(targetDate, doc, spec, null).stream()
+                .map(item -> new OpQueueSummary(
+                    item.consultationId(),
+                    item.opid(),
+                    item.pmrn(),
+                    item.patientName(),
+                    item.age(),
+                    item.ageUnit(),
+                    item.gender(),
+                    item.mobileNumber(),
+                    item.doctor(),
+                    item.specialization(),
+                    item.unitName(),
+                    item.registrationDate(),
+                    item.createdAt(),
+                    item.consultationStatus(),
+                    item.provisionalDiagnosis(),
+                    item.admissionAdvised()
+                ))
+                .toList()
             : List.of();
-
-        Map<String, OpClinicalConsultation> clinicalByOpid = new HashMap<>();
-        if (opClinicalConsultationRepository != null && !opList.isEmpty()) {
-            List<String> opids = opList.stream().map(c -> c.getOpid().toUpperCase()).toList();
-            for (OpClinicalConsultation oc : opClinicalConsultationRepository.findByOpidIn(opids)) {
-                clinicalByOpid.put(oc.getOpid().toUpperCase(), oc);
-            }
-        }
-
-        List<OpQueueSummary> opQueue = new ArrayList<>();
-        for (OpConsultation c : opList) {
-            Patient p = c.getPatient();
-            String pName = p != null
-                ? (p.getFirstName() + " " + (p.getLastName() != null ? p.getLastName() : "")).trim()
-                : "";
-            OpClinicalConsultation oc = clinicalByOpid.get(c.getOpid().toUpperCase());
-            opQueue.add(new OpQueueSummary(
-                c.getId(),
-                c.getOpid(),
-                p != null ? p.getPmrn() : null,
-                pName,
-                p != null ? p.getAge() : null,
-                p != null ? p.getAgeUnit() : null,
-                p != null ? p.getGender() : null,
-                p != null ? p.getMobileNumber() : null,
-                c.getDoctor(),
-                c.getSpecialization(),
-                c.getUnitName(),
-                c.getRegistrationDate(),
-                c.getCreatedAt(),
-                oc != null ? oc.getConsultationStatus() : "WAITING",
-                oc != null ? oc.getProvisionalDiagnosis() : null,
-                oc != null && oc.isAdmissionAdvised()
-            ));
-        }
 
         List<IpAdmission> admitted = admissionRepository != null
             ? admissionRepository.search("", "ADMITTED").stream()
@@ -296,30 +280,35 @@ public class DoctorWorkbenchService {
                 .toList()
             : List.of();
 
+        List<String> admittedIpids = admitted.stream()
+            .map(IpAdmission::getIpid)
+            .filter(ip -> ip != null && !ip.isBlank())
+            .toList();
+
         Map<String, IpDietOrder> dietByIpid = new HashMap<>();
-        if (dietOrderRepository != null) {
-            for (IpDietOrder d : dietOrderRepository.search(null, null, "ACTIVE")) {
+        if (dietOrderRepository != null && !admittedIpids.isEmpty()) {
+            for (IpDietOrder d : dietOrderRepository.findByIpidInAndStatusIgnoreCaseOrderByStartDateTimeDescIdDesc(admittedIpids, "ACTIVE")) {
                 dietByIpid.putIfAbsent(d.getIpid(), d);
             }
         }
 
         Map<String, NursingVitalsRecord> latestVitalsByIpid = new HashMap<>();
-        if (vitalsRepository != null) {
-            for (NursingVitalsRecord v : vitalsRepository.search(null, null, "ALL")) {
+        if (vitalsRepository != null && !admittedIpids.isEmpty()) {
+            for (NursingVitalsRecord v : vitalsRepository.findByIpidInOrderByRecordedAtDescIdDesc(admittedIpids)) {
                 latestVitalsByIpid.putIfAbsent(v.getIpid(), v);
             }
         }
 
         Map<String, IpDailyRoundNote> latestRoundByIpid = new HashMap<>();
-        if (roundRepository != null) {
-            for (IpDailyRoundNote r : roundRepository.search(null, null)) {
+        if (roundRepository != null && !admittedIpids.isEmpty()) {
+            for (IpDailyRoundNote r : roundRepository.findByIpidInOrderByRoundDateTimeDescIdDesc(admittedIpids)) {
                 latestRoundByIpid.putIfAbsent(r.getIpid(), r);
             }
         }
 
         Map<String, IpDischargeSummary> dsByIpid = new HashMap<>();
-        if (dischargeSummaryRepository != null) {
-            for (IpDischargeSummary ds : dischargeSummaryRepository.search("", "ALL")) {
+        if (dischargeSummaryRepository != null && !admittedIpids.isEmpty()) {
+            for (IpDischargeSummary ds : dischargeSummaryRepository.findByIpidIn(admittedIpids)) {
                 dsByIpid.putIfAbsent(ds.getIpid(), ds);
             }
         }

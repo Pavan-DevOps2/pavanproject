@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,12 +42,24 @@ public interface RadiologyOrderRepository extends JpaRepository<RadiologyOrder, 
     @Query("""
         select o from RadiologyOrder o
         join fetch o.patient p
+        left join fetch p.addressRecord
         left join fetch o.consultation c
         left join fetch o.ipAdmission a
         where upper(o.opid) = upper(:opid)
         order by o.orderDateTime desc, o.id desc
         """)
     List<RadiologyOrder> findByOpidWithDetails(@Param("opid") String opid);
+
+    @Query("""
+        select o from RadiologyOrder o
+        join fetch o.patient p
+        left join fetch p.addressRecord
+        left join fetch o.consultation c
+        left join fetch o.ipAdmission a
+        where upper(o.opid) in :opids
+        order by o.orderDateTime desc, o.id desc
+        """)
+    List<RadiologyOrder> findByOpidInWithDetails(@Param("opids") Collection<String> opids);
 
     @Query("""
         select o from RadiologyOrder o

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,13 +34,25 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
 
     @Query("""
         select o from LabOrder o
-        join fetch o.patient
+        join fetch o.patient p
+        left join fetch p.addressRecord
         left join fetch o.consultation
         left join fetch o.ipAdmission
         where upper(o.opid) = upper(:opid)
         order by o.orderDateTime desc, o.id desc
         """)
     List<LabOrder> findByOpidWithDetails(@Param("opid") String opid);
+
+    @Query("""
+        select o from LabOrder o
+        join fetch o.patient p
+        left join fetch p.addressRecord
+        left join fetch o.consultation
+        left join fetch o.ipAdmission
+        where upper(o.opid) in :opids
+        order by o.orderDateTime desc, o.id desc
+        """)
+    List<LabOrder> findByOpidInWithDetails(@Param("opids") Collection<String> opids);
 
     @Query("""
         select o from LabOrder o

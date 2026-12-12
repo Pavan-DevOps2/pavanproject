@@ -5,10 +5,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface IpDietOrderRepository extends JpaRepository<IpDietOrder, Long> {
+    List<IpDietOrder> findByIpidInAndStatusIgnoreCaseOrderByStartDateTimeDescIdDesc(Collection<String> ipids, String status);
     @Query("select max(d.dietCode) from IpDietOrder d where d.dietCode like concat(:prefix, '%')")
     Optional<String> findMaxDietCodeByPrefix(@Param("prefix") String prefix);
 

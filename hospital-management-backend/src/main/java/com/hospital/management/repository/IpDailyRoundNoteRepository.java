@@ -5,10 +5,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface IpDailyRoundNoteRepository extends JpaRepository<IpDailyRoundNote, Long> {
+    List<IpDailyRoundNote> findByIpidInOrderByRoundDateTimeDescIdDesc(Collection<String> ipids);
     @Query("select max(r.roundCode) from IpDailyRoundNote r where r.roundCode like concat(:prefix, '%')")
     Optional<String> findMaxRoundCodeByPrefix(@Param("prefix") String prefix);
 

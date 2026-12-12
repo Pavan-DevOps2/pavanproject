@@ -47,22 +47,51 @@ import PaginationBar, { usePagination } from './PaginationBar';
 import { usePersistedTab } from './usePersistedTab';
 import { measureSuggestionListMaxHeight } from './SuggestionSelectInput';
 
-const AdminModule = lazy(() => import('./AdminModule'));
-const BillingModule = lazy(() => import('./BillingModule'));
-const BloodBankModule = lazy(() => import('./BloodBankModule'));
-const BulkModule = lazy(() => import('./BulkModule'));
-const DoctorModule = lazy(() => import('./DoctorModule'));
-const IpModule = lazy(() => import('./IpModule'));
-const LabModule = lazy(() => import('./LabModule'));
-const NursingModule = lazy(() => import('./NursingModule'));
-const OtModule = lazy(() => import('./OtModule'));
-const PharmacyModule = lazy(() => import('./PharmacyModule'));
-const RadiologyModule = lazy(() => import('./RadiologyModule'));
-const MrdModule = lazy(() => import('./MrdModule'));
-const CentralStoreModule = lazy(() => import('./CentralStoreModule'));
-const OldRegistration = lazy(() => import('./OldRegistration'));
-const OpDashboardScreen = lazy(() => import('./OpDashboardScreen'));
-const Reports = lazy(() => import('./Reports'));
+const moduleLoaders = {
+  admin: () => import('./AdminModule'),
+  billing: () => import('./BillingModule'),
+  bloodbank: () => import('./BloodBankModule'),
+  bulk: () => import('./BulkModule'),
+  doctor: () => import('./DoctorModule'),
+  ip: () => import('./IpModule'),
+  lab: () => import('./LabModule'),
+  nursing: () => import('./NursingModule'),
+  ot: () => import('./OtModule'),
+  pharmacy: () => import('./PharmacyModule'),
+  radiology: () => import('./RadiologyModule'),
+  mrd: () => import('./MrdModule'),
+  centralstore: () => import('./CentralStoreModule'),
+  old: () => import('./OldRegistration'),
+  opDashboard: () => import('./OpDashboardScreen'),
+  reports: () => import('./Reports')
+};
+
+const prefetchedModules = new Set();
+function prefetchModule(key) {
+  const loader = moduleLoaders[key];
+  if (!loader || prefetchedModules.has(key)) return;
+  prefetchedModules.add(key);
+  Promise.resolve(loader()).catch(() => {
+    prefetchedModules.delete(key);
+  });
+}
+
+const AdminModule = lazy(moduleLoaders.admin);
+const BillingModule = lazy(moduleLoaders.billing);
+const BloodBankModule = lazy(moduleLoaders.bloodbank);
+const BulkModule = lazy(moduleLoaders.bulk);
+const DoctorModule = lazy(moduleLoaders.doctor);
+const IpModule = lazy(moduleLoaders.ip);
+const LabModule = lazy(moduleLoaders.lab);
+const NursingModule = lazy(moduleLoaders.nursing);
+const OtModule = lazy(moduleLoaders.ot);
+const PharmacyModule = lazy(moduleLoaders.pharmacy);
+const RadiologyModule = lazy(moduleLoaders.radiology);
+const MrdModule = lazy(moduleLoaders.mrd);
+const CentralStoreModule = lazy(moduleLoaders.centralstore);
+const OldRegistration = lazy(moduleLoaders.old);
+const OpDashboardScreen = lazy(moduleLoaders.opDashboard);
+const Reports = lazy(moduleLoaders.reports);
 import {
   buildDoctorsMap,
   calculateAgeFromDob,
@@ -128,6 +157,15 @@ const blank = {
   mlc: false,
   mlcNumber: ''
 };
+
+function LiveClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <strong>{formatLiveDateTime(now)}</strong>;
+}
 
 function Field({ label, required, children, wide = false, span2 = false, error = false }) {
   return (
@@ -536,7 +574,6 @@ function AppShell() {
   const [addressListMaxHeight, setAddressListMaxHeight] = useState('min(530px, 75vh)');
   const addressListRef = useRef(null);
   const [selectedSavedAddress, setSelectedSavedAddress] = useState(null);
-  const [now, setNow] = useState(() => new Date());
 
   const loadSavedAddresses = () => {
     getAddresses(false, true)
@@ -598,9 +635,54 @@ function AppShell() {
   };
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+    if (!user) return undefined;
+    const candidates = [
+      canDoctor && 'doctor',
+      canOpReg && 'old',
+      canOpReports && 'opDashboard',
+      canOpReports && 'reports',
+      canBilling && 'billing',
+      canPharmacy && 'pharmacy',
+      canIp && 'ip',
+      canNursing && 'nursing',
+      canLab && 'lab',
+      canRadiology && 'radiology',
+      canBloodBank && 'bloodbank',
+      canMrd && 'mrd',
+      canOt && 'ot',
+      canCentralStore && 'centralstore',
+      canBulk && 'bulk',
+      canAdmin && 'admin'
+    ].filter(Boolean);
+
+    let cancelled = false;
+    let idx = 0;
+    let timerId = null;
+
+    const scheduleNext = () => {
+      if (cancelled || idx >= candidates.length) return;
+      const runBatch = () => {
+        if (cancelled) return;
+        const batch = candidates.slice(idx, idx + 3);
+        idx += 3;
+        batch.forEach(prefetchModule);
+        if (idx < candidates.length) {
+          timerId = window.setTimeout(scheduleNext, 250);
+        }
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(runBatch, { timeout: 600 });
+      } else {
+        timerId = window.setTimeout(runBatch, 180);
+      }
+    };
+
+    timerId = window.setTimeout(scheduleNext, 200);
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [user, canOpReg, canOpReports, canIp, canDoctor, canNursing, canBulk, canAdmin, canLab, canBilling, canPharmacy, canCentralStore, canBloodBank, canRadiology, canMrd, canOt]);
 
   useEffect(() => {
     if (!user) return;
@@ -1337,6 +1419,8 @@ function AppShell() {
           {!canOpReg && !canOpSearch && canOpReports && (
             <button
               className={`nav-item ${tab === 'opDashboard' || tab === 'reports' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('opDashboard')}
+              onFocus={() => prefetchModule('opDashboard')}
               onClick={() => selectNavTab('opDashboard')}
             >
               <LayoutDashboard size={18} /> OP Dashboard
@@ -1345,6 +1429,8 @@ function AppShell() {
           {canDoctor && (
             <button
               className={`nav-item ${tab === 'doctor' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('doctor')}
+              onFocus={() => prefetchModule('doctor')}
               onClick={() => selectNavTab('doctor')}
             >
               <Stethoscope size={18} /> Doctor Workbench
@@ -1353,6 +1439,8 @@ function AppShell() {
           {canIp && (
             <button
               className={`nav-item ${tab === 'ip' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('ip')}
+              onFocus={() => prefetchModule('ip')}
               onClick={() => selectNavTab('ip')}
             >
               <Users size={18} /> IP Registration
@@ -1361,6 +1449,8 @@ function AppShell() {
           {canNursing && (
             <button
               className={`nav-item ${tab === 'nursing' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('nursing')}
+              onFocus={() => prefetchModule('nursing')}
               onClick={() => selectNavTab('nursing')}
             >
               <Stethoscope size={18} /> Nursing Station
@@ -1369,6 +1459,8 @@ function AppShell() {
           {canBulk && (
             <button
               className={`nav-item ${tab === 'bulk' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('bulk')}
+              onFocus={() => prefetchModule('bulk')}
               onClick={() => selectNavTab('bulk')}
             >
               <Layers size={18} /> Bulk Registration
@@ -1377,6 +1469,8 @@ function AppShell() {
           {canAdmin && (
             <button
               className={`nav-item ${tab === 'admin' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('admin')}
+              onFocus={() => prefetchModule('admin')}
               onClick={() => selectNavTab('admin')}
             >
               <Settings size={18} /> Administration
@@ -1385,6 +1479,8 @@ function AppShell() {
           {canLab && (
             <button
               className={`nav-item ${tab === 'lab' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('lab')}
+              onFocus={() => prefetchModule('lab')}
               onClick={() => selectNavTab('lab')}
             >
               <Activity size={18} /> Laboratory
@@ -1393,6 +1489,8 @@ function AppShell() {
           {canBilling && (
             <button
               className={`nav-item ${tab === 'billing' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('billing')}
+              onFocus={() => prefetchModule('billing')}
               onClick={() => selectNavTab('billing')}
             >
               <Receipt size={18} /> Billing
@@ -1401,6 +1499,8 @@ function AppShell() {
           {canPharmacy && (
             <button
               className={`nav-item ${tab === 'pharmacy' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('pharmacy')}
+              onFocus={() => prefetchModule('pharmacy')}
               onClick={() => selectNavTab('pharmacy')}
             >
               <Pill size={18} /> Pharmacy
@@ -1409,6 +1509,8 @@ function AppShell() {
           {canCentralStore && (
             <button
               className={`nav-item ${tab === 'centralstore' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('centralstore')}
+              onFocus={() => prefetchModule('centralstore')}
               onClick={() => selectNavTab('centralstore')}
             >
               <Warehouse size={18} /> Central Store
@@ -1417,6 +1519,8 @@ function AppShell() {
           {canBloodBank && (
             <button
               className={`nav-item ${tab === 'bloodbank' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('bloodbank')}
+              onFocus={() => prefetchModule('bloodbank')}
               onClick={() => selectNavTab('bloodbank')}
             >
               <Droplets size={18} /> Blood Centre
@@ -1425,6 +1529,8 @@ function AppShell() {
           {canRadiology && (
             <button
               className={`nav-item ${tab === 'radiology' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('radiology')}
+              onFocus={() => prefetchModule('radiology')}
               onClick={() => selectNavTab('radiology')}
             >
               <Scan size={18} /> Radiology
@@ -1433,6 +1539,8 @@ function AppShell() {
           {canMrd && (
             <button
               className={`nav-item ${tab === 'mrd' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('mrd')}
+              onFocus={() => prefetchModule('mrd')}
               onClick={() => selectNavTab('mrd')}
             >
               <Archive size={18} /> Medical Records (MRD)
@@ -1441,6 +1549,8 @@ function AppShell() {
           {canOt && (
             <button
               className={`nav-item ${tab === 'ot' ? 'active' : ''}`}
+              onMouseEnter={() => prefetchModule('ot')}
+              onFocus={() => prefetchModule('ot')}
               onClick={() => selectNavTab('ot')}
             >
               <Scissors size={18} /> Operation Theater
@@ -1646,6 +1756,8 @@ function AppShell() {
                 {canOpReports && (
                   <button
                     className={tab === 'opDashboard' ? 'selected' : ''}
+                    onMouseEnter={() => prefetchModule('opDashboard')}
+                    onFocus={() => prefetchModule('opDashboard')}
                     onClick={() => setTab('opDashboard')}
                   >
                     <LayoutDashboard size={16} /> Dashboard
@@ -1658,6 +1770,8 @@ function AppShell() {
                     </button>
                     <button
                       className={tab === 'old' ? 'selected' : ''}
+                      onMouseEnter={() => prefetchModule('old')}
+                      onFocus={() => prefetchModule('old')}
                       onClick={() => openOldRegistration(null)}
                     >
                       <UserCheck size={16} /> Old Registration
@@ -1670,7 +1784,12 @@ function AppShell() {
                   </button>
                 )}
                 {canOpReports && (
-                  <button className={tab === 'reports' ? 'selected' : ''} onClick={() => setTab('reports')}>
+                  <button
+                    className={tab === 'reports' ? 'selected' : ''}
+                    onMouseEnter={() => prefetchModule('reports')}
+                    onFocus={() => prefetchModule('reports')}
+                    onClick={() => setTab('reports')}
+                  >
                     <BarChart3 size={16} /> Reports
                   </button>
                 )}
@@ -1736,7 +1855,7 @@ function AppShell() {
                   </div>
                   <div>
                     <small>Registration Date &amp; Time</small>
-                    <strong>{formatLiveDateTime(now)}</strong>
+                    <LiveClock />
                   </div>
                 </div>
               </div>

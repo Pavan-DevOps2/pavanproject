@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   ClipboardCheck,
   FileHeart,
@@ -8,11 +8,30 @@ import {
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { usePersistedTab } from './usePersistedTab';
-import DoctorDashboardScreen from './DoctorDashboardScreen';
-import DoctorIpChartScreen from './DoctorIpChartScreen';
-import DoctorOpConsultationScreen from './DoctorOpConsultationScreen';
-import IpCaseSheetPrintScreen from './IpCaseSheetPrintScreen';
-import IpDischargeSummaryScreen from './IpDischargeSummaryScreen';
+
+const doctorTabLoaders = {
+  dashboard: () => import('./DoctorDashboardScreen'),
+  'op-consult': () => import('./DoctorOpConsultationScreen'),
+  'ip-chart': () => import('./DoctorIpChartScreen'),
+  discharge: () => import('./IpDischargeSummaryScreen'),
+  dossier: () => import('./IpCaseSheetPrintScreen')
+};
+
+const prefetchedDoctorTabs = new Set();
+function prefetchDoctorTab(key) {
+  const loader = doctorTabLoaders[key];
+  if (!loader || prefetchedDoctorTabs.has(key)) return;
+  prefetchedDoctorTabs.add(key);
+  Promise.resolve(loader()).catch(() => {
+    prefetchedDoctorTabs.delete(key);
+  });
+}
+
+const DoctorDashboardScreen = lazy(doctorTabLoaders.dashboard);
+const DoctorOpConsultationScreen = lazy(doctorTabLoaders['op-consult']);
+const DoctorIpChartScreen = lazy(doctorTabLoaders['ip-chart']);
+const IpDischargeSummaryScreen = lazy(doctorTabLoaders.discharge);
+const IpCaseSheetPrintScreen = lazy(doctorTabLoaders.dossier);
 
 export default function DoctorModule() {
   const { hasAnyPermission } = useAuth();
@@ -53,6 +72,20 @@ export default function DoctorModule() {
     }
   }, [canDashboard, canOpConsult, canIpChart, canDischarge, canCaseSheet]);
 
+  useEffect(() => {
+    const permitted = [
+      canOpConsult && 'op-consult',
+      canDashboard && 'dashboard',
+      canIpChart && 'ip-chart',
+      canDischarge && 'discharge',
+      canCaseSheet && 'dossier'
+    ].filter(Boolean);
+    const timer = window.setTimeout(() => {
+      permitted.forEach(prefetchDoctorTab);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [canDashboard, canOpConsult, canIpChart, canDischarge, canCaseSheet]);
+
   return (
     <div>
       <div className="tabs">
@@ -60,6 +93,8 @@ export default function DoctorModule() {
           <button
             type="button"
             className={docTab === 'dashboard' ? 'selected' : ''}
+            onMouseEnter={() => prefetchDoctorTab('dashboard')}
+            onFocus={() => prefetchDoctorTab('dashboard')}
             onClick={() => setDocTab('dashboard')}
           >
             <LayoutDashboard size={16} /> Doctor Dashboard
@@ -69,6 +104,8 @@ export default function DoctorModule() {
           <button
             type="button"
             className={docTab === 'op-consult' ? 'selected' : ''}
+            onMouseEnter={() => prefetchDoctorTab('op-consult')}
+            onFocus={() => prefetchDoctorTab('op-consult')}
             onClick={() => setDocTab('op-consult')}
           >
             <Stethoscope size={16} /> OP Consultation
@@ -78,6 +115,8 @@ export default function DoctorModule() {
           <button
             type="button"
             className={docTab === 'ip-chart' ? 'selected' : ''}
+            onMouseEnter={() => prefetchDoctorTab('ip-chart')}
+            onFocus={() => prefetchDoctorTab('ip-chart')}
             onClick={() => setDocTab('ip-chart')}
           >
             <FileHeart size={16} /> IP Patient Chart
@@ -87,6 +126,8 @@ export default function DoctorModule() {
           <button
             type="button"
             className={docTab === 'discharge' ? 'selected' : ''}
+            onMouseEnter={() => prefetchDoctorTab('discharge')}
+            onFocus={() => prefetchDoctorTab('discharge')}
             onClick={() => setDocTab('discharge')}
           >
             <ClipboardCheck size={16} /> Discharge Summary
@@ -96,6 +137,8 @@ export default function DoctorModule() {
           <button
             type="button"
             className={docTab === 'dossier' ? 'selected' : ''}
+            onMouseEnter={() => prefetchDoctorTab('dossier')}
+            onFocus={() => prefetchDoctorTab('dossier')}
             onClick={() => setDocTab('dossier')}
           >
             <FileText size={16} /> Case Sheet
@@ -103,38 +146,40 @@ export default function DoctorModule() {
         )}
       </div>
 
-      {canDashboard && docTab === 'dashboard' && (
-        <DoctorDashboardScreen
-          onOpenOpConsult={opid => {
-            setSelectedOpid(opid);
-            setDocTab('op-consult');
-          }}
-          onOpenIpChart={ipid => {
-            setSelectedIpid(ipid);
-            setDocTab('ip-chart');
-          }}
-          onOpenDischarge={ipid => {
-            setSelectedIpid(ipid);
-            setDocTab('discharge');
-          }}
-        />
-      )}
-      {canOpConsult && docTab === 'op-consult' && (
-        <DoctorOpConsultationScreen preselectedOpid={selectedOpid} />
-      )}
-      {canIpChart && docTab === 'ip-chart' && <DoctorIpChartScreen preselectedIpid={selectedIpid} />}
-      {canDischarge && docTab === 'discharge' && (
-        <IpDischargeSummaryScreen
-          preselectedIpid={selectedIpid}
-          onOpenCaseSheet={ipid => {
-            setPreselectedCaseSheetIpid(ipid);
-            setDocTab('dossier');
-          }}
-        />
-      )}
-      {canCaseSheet && docTab === 'dossier' && (
-        <IpCaseSheetPrintScreen preselectedIpid={preselectedCaseSheetIpid} />
-      )}
+      <Suspense fallback={<div className="card" style={{ padding: 24 }}>Loading view...</div>}>
+        {canDashboard && docTab === 'dashboard' && (
+          <DoctorDashboardScreen
+            onOpenOpConsult={opid => {
+              setSelectedOpid(opid);
+              setDocTab('op-consult');
+            }}
+            onOpenIpChart={ipid => {
+              setSelectedIpid(ipid);
+              setDocTab('ip-chart');
+            }}
+            onOpenDischarge={ipid => {
+              setSelectedIpid(ipid);
+              setDocTab('discharge');
+            }}
+          />
+        )}
+        {canOpConsult && docTab === 'op-consult' && (
+          <DoctorOpConsultationScreen preselectedOpid={selectedOpid} />
+        )}
+        {canIpChart && docTab === 'ip-chart' && <DoctorIpChartScreen preselectedIpid={selectedIpid} />}
+        {canDischarge && docTab === 'discharge' && (
+          <IpDischargeSummaryScreen
+            preselectedIpid={selectedIpid}
+            onOpenCaseSheet={ipid => {
+              setPreselectedCaseSheetIpid(ipid);
+              setDocTab('dossier');
+            }}
+          />
+        )}
+        {canCaseSheet && docTab === 'dossier' && (
+          <IpCaseSheetPrintScreen preselectedIpid={preselectedCaseSheetIpid} />
+        )}
+      </Suspense>
     </div>
   );
 }

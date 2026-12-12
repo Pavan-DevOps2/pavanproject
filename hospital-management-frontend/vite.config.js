@@ -16,6 +16,21 @@ const apiProxy = {
 
 export default defineConfig({
   plugins: [react()],
+  optimizeDeps: {
+    include: ['react', 'react-dom', 'axios', 'lucide-react', 'jspdf', 'jspdf-autotable']
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom'],
+          'vendor-icons': ['lucide-react'],
+          'vendor-pdf': ['jspdf', 'jspdf-autotable'],
+          'vendor-http': ['axios']
+        }
+      }
+    }
+  },
   server: {
     host: true,
     port: 5173,

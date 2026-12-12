@@ -1,5 +1,6 @@
 package com.hospital.management.repository;
 
+import com.hospital.management.dto.OpClinicalDtos;
 import com.hospital.management.dto.OpDashboardRow;
 import com.hospital.management.entity.OpConsultation;
 import org.springframework.data.domain.Pageable;
@@ -17,7 +18,7 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
 
     Optional<OpConsultation> findByOpid(String opid);
 
-    @Query("select c from OpConsultation c join fetch c.patient p where upper(c.opid) = upper(:opid)")
+    @Query("select c from OpConsultation c join fetch c.patient p left join fetch p.addressRecord where upper(c.opid) = upper(:opid)")
     Optional<OpConsultation> findByOpidWithPatient(@Param("opid") String opid);
 
     long countByPatientId(Long patientId);
@@ -44,6 +45,43 @@ public interface OpConsultationRepository extends JpaRepository<OpConsultation, 
 
     @Query("select c from OpConsultation c join fetch c.patient p where c.dataSource = :dataSource order by c.createdAt desc, c.id desc")
     List<OpConsultation> findByDataSourceWithPatient(@Param("dataSource") String dataSource);
+
+    @Query("""
+        select new com.hospital.management.dto.OpClinicalDtos$OpQueueItemResponse(
+            c.id,
+            c.opid,
+            p.id,
+            p.pmrn,
+            trim(concat(coalesce(p.firstName, ''), ' ', coalesce(p.lastName, ''))),
+            p.age,
+            p.ageUnit,
+            p.gender,
+            p.mobileNumber,
+            c.doctor,
+            c.specialization,
+            c.unitName,
+            c.registrationDate,
+            c.createdAt,
+            coalesce(oc.consultationStatus, 'WAITING'),
+            oc.provisionalDiagnosis,
+            case when oc.admissionAdvised = true then true else false end,
+            oc.admissionAdviceNotes
+        )
+        from OpConsultation c
+        join c.patient p
+        left join OpClinicalConsultation oc on oc.opConsultation = c
+        where c.registrationDate = :regDate
+          and (:doctor is null or trim(:doctor) = '' or lower(c.doctor) like lower(concat('%', :doctor, '%')))
+          and (:specialization is null or trim(:specialization) = '' or lower(c.specialization) = lower(:specialization))
+          and (:status is null or trim(:status) = '' or upper(:status) = 'ALL' or upper(coalesce(oc.consultationStatus, 'WAITING')) = upper(:status))
+        order by c.createdAt desc, c.id desc
+        """)
+    List<OpClinicalDtos.OpQueueItemResponse> findDoctorOpQueueRows(
+        @Param("regDate") LocalDate regDate,
+        @Param("doctor") String doctor,
+        @Param("specialization") String specialization,
+        @Param("status") String status
+    );
 
     @Query("""
         select c from OpConsultation c

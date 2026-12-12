@@ -62,44 +62,7 @@ public class DoctorOpService {
         String doc = trimToNull(doctor);
         String spec = trimToNull(specialization);
         String stFilter = trimToNull(status);
-
-        List<OpConsultation> consults = opConsultationRepository.findByRegistrationDateWithPatient(target, doc, spec);
-        List<String> opids = consults.stream().map(c -> c.getOpid().toUpperCase()).toList();
-        Map<String, OpClinicalConsultation> clinicalByOpid = new HashMap<>();
-        if (!opids.isEmpty()) {
-            for (OpClinicalConsultation oc : clinicalRepository.findByOpidIn(opids)) {
-                clinicalByOpid.put(oc.getOpid().toUpperCase(), oc);
-            }
-        }
-
-        return consults.stream()
-            .map(c -> {
-                Patient p = c.getPatient();
-                OpClinicalConsultation oc = clinicalByOpid.get(c.getOpid().toUpperCase());
-                String st = oc != null ? oc.getConsultationStatus() : "WAITING";
-                return new OpQueueItemResponse(
-                    c.getId(),
-                    c.getOpid(),
-                    p != null ? p.getId() : null,
-                    p != null ? p.getPmrn() : null,
-                    formatPatientName(p),
-                    p != null ? p.getAge() : null,
-                    p != null ? p.getAgeUnit() : null,
-                    p != null ? p.getGender() : null,
-                    p != null ? p.getMobileNumber() : null,
-                    c.getDoctor(),
-                    c.getSpecialization(),
-                    c.getUnitName(),
-                    c.getRegistrationDate(),
-                    c.getCreatedAt(),
-                    st,
-                    oc != null ? oc.getProvisionalDiagnosis() : null,
-                    oc != null && oc.isAdmissionAdvised(),
-                    oc != null ? oc.getAdmissionAdviceNotes() : null
-                );
-            })
-            .filter(item -> stFilter == null || "ALL".equalsIgnoreCase(stFilter) || stFilter.equalsIgnoreCase(item.consultationStatus()))
-            .toList();
+        return opConsultationRepository.findDoctorOpQueueRows(target, doc, spec, stFilter);
     }
 
     @Transactional(readOnly = true)
@@ -155,10 +118,44 @@ public class DoctorOpService {
                 clinicalByOpid.putIfAbsent(oc.getOpid().toUpperCase(), oc);
             }
         }
-        return allVisits.stream()
+        List<OpConsultation> pastVisits = allVisits.stream()
             .filter(v -> v.getOpid() != null && !v.getOpid().equalsIgnoreCase(current.getOpid()))
             .limit(25)
-            .map(v -> toResponse(v, clinicalByOpid.get(v.getOpid().toUpperCase())))
+            .toList();
+        if (pastVisits.isEmpty()) {
+            return List.of();
+        }
+        List<String> pastOpids = pastVisits.stream()
+            .map(v -> v.getOpid().toUpperCase(Locale.ROOT))
+            .toList();
+        Map<String, List<LabOrderResponse>> labsByOpid = new HashMap<>();
+        if (labOrderRepository != null && labOrderService != null) {
+            for (LabOrder lo : labOrderRepository.findByOpidInWithDetails(pastOpids)) {
+                if (lo.getOpid() != null) {
+                    labsByOpid.computeIfAbsent(lo.getOpid().toUpperCase(Locale.ROOT), k -> new ArrayList<>())
+                        .add(labOrderService.getOrder(lo.getId()));
+                }
+            }
+        }
+        Map<String, List<RadiologyDtos.OrderResponse>> radsByOpid = new HashMap<>();
+        if (radiologyOrderRepository != null && radiologyOrderService != null) {
+            for (RadiologyOrder ro : radiologyOrderRepository.findByOpidInWithDetails(pastOpids)) {
+                if (ro.getOpid() != null) {
+                    radsByOpid.computeIfAbsent(ro.getOpid().toUpperCase(Locale.ROOT), k -> new ArrayList<>())
+                        .add(radiologyOrderService.getOrder(ro.getId()));
+                }
+            }
+        }
+        return pastVisits.stream()
+            .map(v -> {
+                String key = v.getOpid().toUpperCase(Locale.ROOT);
+                return toResponse(
+                    v,
+                    clinicalByOpid.get(key),
+                    labsByOpid.getOrDefault(key, List.of()),
+                    radsByOpid.getOrDefault(key, List.of())
+                );
+            })
             .toList();
     }
 
@@ -260,16 +257,6 @@ public class DoctorOpService {
     }
 
     private ConsultationResponse toResponse(OpConsultation c, OpClinicalConsultation oc) {
-        Patient p = c.getPatient();
-        List<PrescriptionItemDto> rx = oc == null
-            ? List.of()
-            : oc.getPrescriptions().stream()
-                .map(i -> new PrescriptionItemDto(
-                    i.getId(), i.getMedicineId(), i.getDrugName(), i.getDose(),
-                    i.getRoute(), i.getFrequency(), i.getDurationDays(), i.getQuantity(), i.getInstructions()
-                ))
-                .toList();
-
         List<LabOrderResponse> labs = (labOrderRepository != null && labOrderService != null)
             ? labOrderRepository.findByOpidWithDetails(c.getOpid()).stream()
                 .map(LabOrder::getId)
@@ -283,6 +270,25 @@ public class DoctorOpService {
                 .map(radiologyOrderService::getOrder)
                 .toList()
             : List.of();
+
+        return toResponse(c, oc, labs, rads);
+    }
+
+    private ConsultationResponse toResponse(
+        OpConsultation c,
+        OpClinicalConsultation oc,
+        List<LabOrderResponse> labs,
+        List<RadiologyDtos.OrderResponse> rads
+    ) {
+        Patient p = c.getPatient();
+        List<PrescriptionItemDto> rx = oc == null
+            ? List.of()
+            : oc.getPrescriptions().stream()
+                .map(i -> new PrescriptionItemDto(
+                    i.getId(), i.getMedicineId(), i.getDrugName(), i.getDose(),
+                    i.getRoute(), i.getFrequency(), i.getDurationDays(), i.getQuantity(), i.getInstructions()
+                ))
+                .toList();
 
         return new ConsultationResponse(
             oc != null ? oc.getId() : null,

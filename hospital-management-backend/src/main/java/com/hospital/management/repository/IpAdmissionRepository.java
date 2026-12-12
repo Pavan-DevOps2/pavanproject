@@ -39,6 +39,7 @@ public interface IpAdmissionRepository extends JpaRepository<IpAdmission, Long> 
     @Query("""
         select a from IpAdmission a
         join fetch a.patient p
+        left join fetch p.addressRecord
         where (:status is null or a.status = :status)
           and (:q = ''
                or lower(a.ipid) like lower(concat('%', :q, '%'))

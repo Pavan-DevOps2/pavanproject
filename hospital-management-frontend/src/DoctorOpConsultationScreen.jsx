@@ -26,7 +26,6 @@ import {
   getOpConsultationDetail,
   getOpConsultationHistory,
   getOpDepartments,
-  getPatientById,
   getPharmacyMedicines,
   getRadiologyStudies,
   saveOpConsultationDetail
@@ -40,8 +39,41 @@ import {
   normalizeFrequencyOption,
   normalizeRouteOption
 } from './clinicalOptions';
-import { exportOpConsultationRxPdf } from './pdfReportUtils';
 import { extractErrorMessage, formatMoney, getTodayIso, scrollElementIntoView } from './opUtils';
+
+const MASTER_CACHE_TTL_MS = 60_000;
+let opConsultMasterCache = {
+  ts: 0,
+  promise: null,
+  data: null
+};
+
+function loadOpConsultMasterLists(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && opConsultMasterCache.data && now - opConsultMasterCache.ts < MASTER_CACHE_TTL_MS) {
+    return Promise.resolve(opConsultMasterCache.data);
+  }
+  if (!forceRefresh && opConsultMasterCache.promise) {
+    return opConsultMasterCache.promise;
+  }
+  const req = Promise.all([
+    getOpDepartments(false).then(r => unwrapArray(r.data)).catch(() => []),
+    getPharmacyMedicines({ activeOnly: true }).then(r => unwrapArray(r.data)).catch(() => []),
+    getLabTests({ active: true, size: 200 }).then(r => unwrapArray(r.data)).catch(() => []),
+    getRadiologyStudies({ activeOnly: true }).then(r => unwrapArray(r.data)).catch(() => [])
+  ])
+    .then(([departments, medicines, labTests, radStudies]) => {
+      const data = { departments, medicines, labTests, radStudies };
+      opConsultMasterCache = { ts: Date.now(), promise: null, data };
+      return data;
+    })
+    .catch(err => {
+      opConsultMasterCache = { ...opConsultMasterCache, promise: null };
+      throw err;
+    });
+  opConsultMasterCache = { ...opConsultMasterCache, promise: req };
+  return req;
+}
 
 function unwrapArray(data) {
   if (Array.isArray(data)) return data;
@@ -66,7 +98,8 @@ function isTabletMedicine(rx, medList = []) {
   return String(med?.category || '').trim().toUpperCase() === 'TABLET';
 }
 
-function printOpPrescriptionPdf(consult) {
+async function printOpPrescriptionPdf(consult) {
+  const { exportOpConsultationRxPdf } = await import('./pdfReportUtils');
   exportOpConsultationRxPdf({ consult, action: 'download' });
 }
 
@@ -185,10 +218,19 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
   }, [queueDate, deptFilter]);
 
   useEffect(() => {
-    getOpDepartments(false).then(r => setDepartments(unwrapArray(r.data))).catch(() => {});
-    getPharmacyMedicines({ activeOnly: true }).then(r => setMedicines(unwrapArray(r.data))).catch(() => {});
-    getLabTests({ active: true, size: 200 }).then(r => setLabTests(unwrapArray(r.data))).catch(() => {});
-    getRadiologyStudies({ activeOnly: true }).then(r => setRadStudies(unwrapArray(r.data))).catch(() => {});
+    let active = true;
+    loadOpConsultMasterLists()
+      .then(master => {
+        if (!active || !master) return;
+        setDepartments(master.departments);
+        setMedicines(master.medicines);
+        setLabTests(master.labTests);
+        setRadStudies(master.radStudies);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -218,38 +260,10 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
         getOpConsultationDetail(opid),
         getOpConsultationHistory(opid).catch(() => ({ data: [] }))
       ]);
-      let enrichedDetail = data;
-      let fallbackPatient = null;
-      if (data && data.patientId && (!data.patientAddress || !data.guardianName || !data.patientTitle)) {
-        try {
-          const pRes = await getPatientById(data.patientId);
-          fallbackPatient = pRes?.data || null;
-        } catch {
-          fallbackPatient = null;
-        }
-      }
-      const mergePatientFields = item => {
-        if (!item || !fallbackPatient) return item;
-        const pName = [fallbackPatient.title, fallbackPatient.firstName, fallbackPatient.middleName, fallbackPatient.lastName]
-          .filter(Boolean)
-          .join(' ')
-          .trim();
-        return {
-          ...fallbackPatient,
-          ...item,
-          patientTitle: item.patientTitle || fallbackPatient.title || null,
-          patientFullName: item.patientFullName || pName || item.patientName,
-          guardianName: item.guardianName || fallbackPatient.fatherName || null,
-          patientType: item.patientType || fallbackPatient.patientType || null,
-          aadharNumber: item.aadharNumber || fallbackPatient.aadharNumber || null,
-          visitCreatedAt: item.visitCreatedAt || fallbackPatient.createdAt || null
-        };
-      };
-      enrichedDetail = mergePatientFields(data);
-      setDetail(enrichedDetail);
-      setVisitHistory(unwrapArray(histRes.data).map(mergePatientFields));
+      setDetail(data);
+      setVisitHistory(unwrapArray(histRes.data));
       setHistoryExpanded(true);
-      setForm(buildFormFromDetail(enrichedDetail));
+      setForm(buildFormFromDetail(data));
     } catch (err) {
       setIsError(true);
       setNotice(extractErrorMessage(err, 'Failed to load OP consultation details.'));
