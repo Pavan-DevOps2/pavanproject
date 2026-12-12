@@ -19,7 +19,8 @@ export default function AsyncPatientSearchInput({
   minChars = 3,
   visibleCount = 6,
   debounceMs = 220,
-  clearOnSelect = false
+  clearOnSelect = false,
+  leadingIcon = null
 }) {
   const [matches, setMatches] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -90,6 +91,7 @@ export default function AsyncPatientSearchInput({
       filterLocally={false}
       loading={loading}
       clearOnSelect={clearOnSelect}
+      leadingIcon={leadingIcon}
     />
   );
 }

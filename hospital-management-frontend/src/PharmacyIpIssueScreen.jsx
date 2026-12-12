@@ -1156,20 +1156,24 @@ export default function PharmacyIpIssueScreen() {
                         <span>5. Net Payable (After Discount)</span>
                         <span>₹{formatWholeMoney(totals.net)}</span>
                       </div>
-                      <div className="phm-calc-row">
-                        <span>6. Less: IP Advance Adjusted</span>
-                        <strong>-₹{formatWholeMoney(effectiveAdvPreview)}</strong>
-                      </div>
-                      <div className="phm-calc-row">
-                        <span>7. Less: Paid Now</span>
-                        <strong>-₹{formatWholeMoney(paidPreview)}</strong>
-                      </div>
-                      <div className="phm-calc-row due">
-                        <span>8. Bill Due Balance</span>
-                        <span style={{ color: duePreview > 0 ? '#b91c1c' : '#0f766e' }}>
-                          ₹{formatWholeMoney(duePreview)}
-                        </span>
-                      </div>
+                      {!(settlementMode === 'PAID_NOW' && ['CASH', 'UPI', 'CARD'].includes(paymentMode)) && (
+                        <>
+                          <div className="phm-calc-row">
+                            <span>6. Less: IP Advance Adjusted</span>
+                            <strong>-₹{formatWholeMoney(effectiveAdvPreview)}</strong>
+                          </div>
+                          <div className="phm-calc-row">
+                            <span>7. Less: Paid Now</span>
+                            <strong>-₹{formatWholeMoney(paidPreview)}</strong>
+                          </div>
+                          <div className="phm-calc-row due">
+                            <span>8. Bill Due Balance</span>
+                            <span style={{ color: duePreview > 0 ? '#b91c1c' : '#0f766e' }}>
+                              ₹{formatWholeMoney(duePreview)}
+                            </span>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>

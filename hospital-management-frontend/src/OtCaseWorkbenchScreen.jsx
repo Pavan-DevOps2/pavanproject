@@ -517,7 +517,7 @@ export default function OtCaseWorkbenchScreen({ initialCaseId = null }) {
     doc.title = 'Informed Surgical & Anesthesia Consent';
 
     const style = doc.createElement('style');
-    style.textContent = 'body{font-family:Arial,sans-serif;padding:28px;line-height:1.5;color:#111}h2{margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{border:1px solid #ccc;padding:8px;font-size:13px}.sig{display:flex;justify-content:space-between;margin-top:46px}.sig div{width:30%;border-top:1px solid #333;padding-top:6px;font-size:12px}';
+    style.textContent = '@page{size:A4 portrait;margin:14mm}body{font-family:Arial,sans-serif;padding:28px;line-height:1.5;color:#111}h2{margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{border:1px solid #ccc;padding:8px;font-size:13px}.sig{display:flex;justify-content:space-between;margin-top:46px}.sig div{width:30%;border-top:1px solid #333;padding-top:6px;font-size:12px}';
     doc.head.append(style);
 
     const body = doc.body;

@@ -167,7 +167,7 @@ export function drawTemplatedHeader(doc, cfg, { title, departmentLabel = '' } = 
  * Draws the two-column colon-aligned metadata block matching the reference samples,
  * followed by a crisp full-width divider line.
  */
-export function drawTwoColumnMetadata(doc, cfg, leftPairs = [], rightPairs = [], startY = 24) {
+export function drawTwoColumnMetadata(doc, cfg, leftPairs = [], rightPairs = [], startY = 24, options = {}) {
   const pageWidth = doc.internal.pageSize.getWidth();
   const marginX = cfg.paperSize === 'A5' ? 10 : 12;
   const font = getFont(cfg);
@@ -187,7 +187,7 @@ export function drawTwoColumnMetadata(doc, cfg, leftPairs = [], rightPairs = [],
 
   const leftX = marginX;
   const leftColonX = leftX + Math.max(14, Math.min(28, reasonableLeftMax + 2));
-  const rightX = pageWidth / 2 + 2;
+  const rightX = pageWidth / 2 + (options.rightOffset ?? 2);
   const rightColonX = rightX + Math.max(14, Math.min(28, reasonableRightMax + 2));
 
   const rowHeight = 5.2;
@@ -637,13 +637,13 @@ export function buildOpTicketPdfDoc({ patient, consultation = null, overrides = 
     ['Age-Sex', ageSex, false],
     ['Department', String(visit?.specialization || patient?.specialization || '-').toUpperCase(), false],
     ['Unit', visit?.unitName || patient?.unitName || '-', false],
-    ...(cfg.showProvisionalDiagnosis ? [['Provisional Diagnosis', '', false]] : []),
     ['Mobile No', patient?.mobileNumber || '-', false],
-    ...(cfg.showAadhaar ? [['Aadhaar No', patient?.aadharNumber || '', false]] : [])
+    ...(cfg.showAadhaar ? [['Aadhaar No', patient?.aadharNumber || '', false]] : []),
+    ...(cfg.showProvisionalDiagnosis ? [['Provisional Diagnosis', '', false]] : [])
   ];
 
   let y = drawTemplatedHeader(doc, cfg, { title });
-  y = drawTwoColumnMetadata(doc, cfg, leftPairs, rightPairs, y);
+  y = drawTwoColumnMetadata(doc, cfg, leftPairs, rightPairs, y, { rightOffset: 12 });
 
   if (cfg.showInvestigationsRxPanel !== false) {
     const invColWidth = cfg.paperSize === 'A5' ? 30 : 36;

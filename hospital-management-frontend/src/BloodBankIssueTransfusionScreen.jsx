@@ -14,14 +14,14 @@ import PaginationBar, { usePagination } from './PaginationBar';
 import { applyPageFooters, getPrintConfig } from './pdfReportUtils';
 
 function printIssueTagPdf(issue) {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a5' });
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(185, 28, 28);
   doc.text('BLOOD CENTRE COMPATIBILITY & ISSUE TAG', 10, 14);
 
   doc.setDrawColor(185, 28, 28);
-  doc.line(10, 17, 138, 17);
+  doc.line(10, 17, doc.internal.pageSize.getWidth() - 10, 17);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
@@ -56,7 +56,7 @@ function printIssueTagPdf(issue) {
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
   doc.text('Verify patient ID wristband, bag barcode, and crossmatch tag prior to transfusion.', 12, y + 6);
-  applyPageFooters(doc, getPrintConfig({ paperSize: 'A5' }), 'BLOOD CENTRE COMPATIBILITY & ISSUE TAG', { marginX: 10 });
+  applyPageFooters(doc, getPrintConfig({ paperSize: 'A4' }), 'BLOOD CENTRE COMPATIBILITY & ISSUE TAG', { marginX: 10 });
   doc.save(`${(issue.issueCode || 'blood-issue-tag').toLowerCase()}.pdf`);
 }
 

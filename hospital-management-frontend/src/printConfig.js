@@ -23,7 +23,7 @@ export const HOSPITAL_PRINT_CONFIG = {
   // ---- Paper & Typography ----
   // 'times' = Classic Serif look matching the reference samples; 'helvetica' = Modern Sans-serif
   fontFamily: 'times',
-  paperSize: 'A5', // 'A4' or 'A5'
+  paperSize: 'A4', // 'A4' or 'A5'
   showHospitalHeaderInClassic: false, // Automatically draws hospital name/address/logo once set above
 
   // ---- Sample 1: OP Registration Ticket Options ----

@@ -1,13 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
+  Banknote,
+  CheckCircle2,
+  Download,
   FileText,
   Printer,
   Receipt,
-  RotateCcw,
   Save,
   Search,
   Trash2,
-  Wallet,
+  User,
   XCircle
 } from 'lucide-react';
 import {
@@ -25,37 +28,60 @@ import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import DateInput from './DateInput';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportBillingReceiptPdf } from './pdfReportUtils';
-import { extractErrorMessage, formatMoney, formatWholeMoney, getTodayIso, isFormFieldInteraction, roundRupee } from './opUtils';
+import {
+  extractErrorMessage,
+  formatMoney,
+  formatWholeMoney,
+  getTodayIso,
+  isFormFieldInteraction,
+  roundRupee,
+  scrollElementIntoView
+} from './opUtils';
+
+const formatDoctorLabel = name => {
+  const raw = String(name || '').trim();
+  if (!raw) return '-';
+  return /^dr(?:\.|\s|$)/i.test(raw) ? raw : `Dr. ${raw}`;
+};
 
 export default function OpBillingScreen() {
   const { hasPermission } = useAuth();
   const canCancelBill = hasPermission('BILLING_CANCEL');
+
+  const [notice, setNotice] = useState(null);
   const [lookupQuery, setLookupQuery] = useState('');
-  const [lookupResults, setLookupResults] = useState([]);
   const [selectedVisit, setSelectedVisit] = useState(null);
+  const [pendingOrdersLoading, setPendingOrdersLoading] = useState(false);
 
   const [services, setServices] = useState([]);
   const [serviceSearch, setServiceSearch] = useState('');
   const [items, setItems] = useState([]);
   const [discountAmount, setDiscountAmount] = useState('0');
   const [paymentMode, setPaymentMode] = useState('CASH');
-  const [paidAmount, setPaidAmount] = useState('');
+  const [paidAmount, setPaidAmount] = useState('0');
   const [paidManuallyEdited, setPaidManuallyEdited] = useState(false);
   const [referenceNo, setReferenceNo] = useState('');
   const [remarks, setRemarks] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [lastBill, setLastBill] = useState(null);
+  const saveShortcutRef = useRef(null);
 
   const [bills, setBills] = useState([]);
   const [totalBills, setTotalBills] = useState(0);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(15);
   const [billSearch, setBillSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [fromDate, setFromDate] = useState(() => getTodayIso());
   const [toDate, setToDate] = useState(() => getTodayIso());
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [isSuccess, setIsSuccess] = useState(false);
-  const saveShortcutRef = useRef(null);
+
+  const [collectTarget, setCollectTarget] = useState(null);
+  const [collectAmount, setCollectAmount] = useState('');
+  const [collectMode, setCollectMode] = useState('CASH');
+  const [collectRef, setCollectRef] = useState('');
+  const [collectRemarks, setCollectRemarks] = useState('Due settlement');
+  const [collectBusy, setCollectBusy] = useState(false);
+  const collectFormRef = useRef(null);
 
   const loadServices = async () => {
     try {
@@ -75,7 +101,7 @@ export default function OpBillingScreen() {
     nextTo = toDate
   ) => {
     try {
-      const params = { page: nextPage - 1, size: nextSize };
+      const params = { page: Math.max(0, nextPage - 1), size: nextSize };
       if (nextSearch.trim()) params.search = nextSearch.trim();
       if (nextStatus) params.status = nextStatus;
       if (nextFrom) params.fromDate = nextFrom;
@@ -84,8 +110,7 @@ export default function OpBillingScreen() {
       setBills(data.content || []);
       setTotalBills(data.totalElements || 0);
     } catch (err) {
-      setIsSuccess(false);
-      setNotice(extractErrorMessage(err, 'Failed to load OP bills.'));
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load OP bills.') });
     }
   };
 
@@ -97,38 +122,53 @@ export default function OpBillingScreen() {
     loadBills();
   }, [page, pageSize]);
 
-  const grossTotal = roundRupee(items.reduce((sum, item) => {
-    const lineGross = Number(item.unitPrice || 0) * Number(item.quantity || 1);
-    const lineNet = Math.max(0, lineGross - Number(item.discountAmount || 0));
-    return sum + lineNet;
-  }, 0));
+  useEffect(() => {
+    if (collectTarget && collectFormRef.current) {
+      scrollElementIntoView(collectFormRef.current, 'start');
+    }
+  }, [collectTarget]);
+
+  const totals = useMemo(() => {
+    let rawGross = 0;
+    let itemDiscounts = 0;
+    let lineNetSum = 0;
+    for (const item of items) {
+      const qty = Math.max(0, Number(item.quantity || 0));
+      const rate = Math.max(0, Number(item.unitPrice || 0));
+      const lineGross = Number((qty * rate).toFixed(2));
+      const lineDisc = Math.min(lineGross, Math.max(0, Number(item.discountAmount || 0)));
+      const lineNet = Number(Math.max(0, lineGross - lineDisc).toFixed(2));
+      rawGross = Number((rawGross + lineGross).toFixed(2));
+      itemDiscounts = Number((itemDiscounts + lineDisc).toFixed(2));
+      lineNetSum = Number((lineNetSum + lineNet).toFixed(2));
+    }
+    const subtotal = roundRupee(lineNetSum);
+    const billDisc = Math.max(0, roundRupee(discountAmount || 0));
+    const net = Math.max(0, roundRupee(subtotal - billDisc));
+    return { rawGross, itemDiscounts, subtotal, billDisc, net };
+  }, [items, discountAmount]);
+
   const isCredit = paymentMode === 'CREDIT';
   const isFree = paymentMode === 'FREE';
   const requiresRemarks = isCredit || isFree;
   const showReferenceNo = paymentMode === 'CARD' || paymentMode === 'UPI';
-  const netTotal = Math.max(0, roundRupee(grossTotal - roundRupee(discountAmount || 0)));
-  const displayedNetPayable = isCredit ? 0 : netTotal;
 
   useEffect(() => {
-    if (!paidManuallyEdited) {
-      setPaidAmount(isFree || isCredit ? '0' : String(roundRupee(netTotal)));
+    if (isCredit) {
+      if (!paidManuallyEdited) {
+        setPaidAmount('0');
+      }
+    } else if (isFree) {
+      setPaidAmount('0');
+    } else {
+      setPaidAmount(String(roundRupee(totals.net)));
     }
-  }, [netTotal, isFree, isCredit, paidManuallyEdited]);
-
-  const handleSearchPatient = async e => {
-    e.preventDefault();
-    try {
-      const { data } = await lookupOpForIp(lookupQuery);
-      setLookupResults(data || []);
-    } catch (err) {
-      setIsSuccess(false);
-      setNotice(extractErrorMessage(err, 'Failed to search OP patients.'));
-    }
-  };
+  }, [totals.net, isFree, isCredit, paidManuallyEdited]);
 
   const loadPendingDoctorOrders = async (visit, autoAdd = true) => {
-    if (!visit) {
-      return;
+    if (!visit) return;
+    if (autoAdd) {
+      setPendingOrdersLoading(true);
     }
     try {
       const { data } = await getPendingOpDoctorOrders({
@@ -143,7 +183,12 @@ export default function OpBillingScreen() {
             prev.map(x => `${x.labOrderId || ''}-${x.radiologyOrderId || ''}-${x.itemCode || x.itemName}`)
           );
           const toAdd = list
-            .filter(o => !existingKeys.has(`${o.orderType === 'LAB' ? o.orderId : ''}-${o.orderType === 'RADIOLOGY' ? o.orderId : ''}-${o.itemCode || o.itemName}`))
+            .filter(
+              o =>
+                !existingKeys.has(
+                  `${o.orderType === 'LAB' ? o.orderId : ''}-${o.orderType === 'RADIOLOGY' ? o.orderId : ''}-${o.itemCode || o.itemName}`
+                )
+            )
             .map(o => ({
               serviceId: o.serviceId || null,
               itemCode: o.itemCode,
@@ -160,20 +205,42 @@ export default function OpBillingScreen() {
           return toAdd.length > 0 ? [...prev, ...toAdd] : prev;
         });
         if (addedCount > 0) {
-          setIsSuccess(true);
-          setNotice(`Auto-loaded ${addedCount} pending Doctor Lab/Radiology order item(s) into bill.`);
+          setNotice({
+            type: 'success',
+            text: `Auto-loaded ${addedCount} pending Doctor Lab/Radiology order item(s) into bill.`
+          });
         }
       }
     } catch {
       // ignore pending order fetch failure
+    } finally {
+      if (autoAdd) {
+        setPendingOrdersLoading(false);
+      }
     }
   };
 
-  useEffect(() => {
-    if (selectedVisit) {
-      loadPendingDoctorOrders(selectedVisit, true);
-    }
-  }, [selectedVisit]);
+  const resetBillForm = () => {
+    setSelectedVisit(null);
+    setLookupQuery('');
+    setPendingOrdersLoading(false);
+    setItems([]);
+    setServiceSearch('');
+    setDiscountAmount('0');
+    setPaymentMode('CASH');
+    setPaidAmount('0');
+    setPaidManuallyEdited(false);
+    setReferenceNo('');
+    setRemarks('');
+  };
+
+  const handleChooseVisit = v => {
+    setSelectedVisit(v);
+    const fullName = [v.title, v.firstName, v.middleName, v.lastName].filter(Boolean).join(' ');
+    setLookupQuery(`${fullName} (${v.opid || v.pmrn})`);
+    setItems([]);
+    loadPendingDoctorOrders(v, true);
+  };
 
   const addServiceLine = svc => {
     if (!svc) return;
@@ -192,74 +259,84 @@ export default function OpBillingScreen() {
     ]);
   };
 
+  const updateItem = (idx, patch) => {
+    setItems(prev => prev.map((x, i) => (i === idx ? { ...x, ...patch } : x)));
+  };
+
+  const paidPreview = isCredit
+    ? Math.max(0, roundRupee(paidAmount || 0))
+    : isFree
+      ? 0
+      : roundRupee(totals.net);
+  const duePreview = isCredit ? Math.max(0, roundRupee(totals.net - paidPreview)) : 0;
+
   const saveBill = async (andPrint = false) => {
+    setNotice(null);
     if (!selectedVisit) {
-      setIsSuccess(false);
-      setNotice('Search and select an OP patient first.');
+      setNotice({ type: 'error', text: 'Search and select a registered OP patient first.' });
       return;
     }
     if (items.length === 0) {
-      setIsSuccess(false);
-      setNotice('Add at least one service or lab test to bill.');
+      setNotice({ type: 'error', text: 'Add at least one service or lab test to bill.' });
       return;
     }
     if (requiresRemarks && !remarks.trim()) {
-      setIsSuccess(false);
-      setNotice(`Remarks is mandatory when Payment Mode is ${isCredit ? 'Credit' : 'Free'}.`);
+      setNotice({
+        type: 'error',
+        text: `Remarks is mandatory when Payment Mode is ${isCredit ? 'Credit' : 'Free'}.`
+      });
+      return;
+    }
+    if (isCredit && paidPreview > totals.net) {
+      setNotice({ type: 'error', text: 'Paid amount cannot exceed net bill amount.' });
       return;
     }
     const resolvedPaidAmount = isCredit
-      ? roundRupee(paidAmount || 0)
+      ? (paidAmount === '' ? 0 : roundRupee(paidAmount))
       : isFree
         ? 0
-        : roundRupee(netTotal);
+        : roundRupee(totals.net);
+
     setBusy(true);
-    setNotice('');
     try {
       const { data } = await createOpBill({
         patientId: selectedVisit.patientId,
         opid: selectedVisit.opid,
-        discountAmount: roundRupee(discountAmount || 0),
+        discountAmount: totals.billDisc,
         charityAmount: 0,
         paidAmount: resolvedPaidAmount,
         paymentMode,
         referenceNo: showReferenceNo ? referenceNo.trim() || null : null,
-        remarks: requiresRemarks ? remarks.trim() || null : null,
+        remarks: remarks.trim() || null,
         items: items.map(i => ({
           serviceId: i.serviceId,
           itemCode: i.itemCode,
           itemName: i.itemName,
           categoryName: i.categoryName,
-          quantity: Number(i.quantity || 1),
-          unitPrice: Number(i.unitPrice || 0),
-          discountAmount: Number(i.discountAmount || 0),
+          quantity: Math.max(1, Number(i.quantity || 1)),
+          unitPrice: Math.max(0, Number(i.unitPrice || 0)),
+          discountAmount: Math.max(0, Number(i.discountAmount || 0)),
           labTestId: i.labTestId,
           labOrderId: i.labOrderId || null,
           radiologyOrderId: i.radiologyOrderId || null
         }))
       });
       const hasLabItems = items.some(i => Boolean(i.labTestId));
-      setIsSuccess(true);
-      setNotice(
-        `OP Bill ${data.billNo} created (Net ₹${formatWholeMoney(data.netAmount)}).` +
-        (hasLabItems ? ' Lab investigations queued in OP Laboratory for sample collection.' : '')
-      );
+      setLastBill(data);
+      setNotice({
+        type: 'success',
+        text:
+          `Generated OP Bill ${data.billNo} (Net ₹${formatWholeMoney(data.netAmount)}).` +
+          (hasLabItems ? ' Lab investigations queued in OP Laboratory for sample collection.' : '')
+      });
       if (andPrint) {
         printBill(data, 'print');
       }
-      setItems([]);
-      setDiscountAmount('0');
-      setPaidManuallyEdited(false);
-      setReferenceNo('');
-      setRemarks('');
+      resetBillForm();
       setPage(1);
-      loadBills(1, pageSize, billSearch, statusFilter);
-      if (selectedVisit) {
-        loadPendingDoctorOrders(selectedVisit, false);
-      }
+      await loadBills(1, pageSize, billSearch, statusFilter, fromDate, toDate);
     } catch (err) {
-      setIsSuccess(false);
-      setNotice(extractErrorMessage(err, 'Failed to create OP bill.'));
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to create OP bill.') });
     } finally {
       setBusy(false);
     }
@@ -273,6 +350,7 @@ export default function OpBillingScreen() {
   saveShortcutRef.current = triggerBillSave;
 
   useEffect(() => {
+    if (collectTarget) return;
     const onKeyDown = e => {
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         const key = e.key.toLowerCase();
@@ -290,7 +368,7 @@ export default function OpBillingScreen() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [collectTarget]);
 
   const handleGenerateBill = e => {
     e.preventDefault();
@@ -298,8 +376,8 @@ export default function OpBillingScreen() {
   };
 
   const clearErrorOnInteract = e => {
-    if (notice && !isSuccess && isFormFieldInteraction(e)) {
-      setNotice('');
+    if (notice?.type === 'error' && isFormFieldInteraction(e)) {
+      setNotice(null);
     }
   };
 
@@ -339,161 +417,176 @@ export default function OpBillingScreen() {
         ['Total Paid', `Rs. ${formatMoney(bill.paidAmount)}`],
         ['Due Balance', `Rs. ${formatMoney(bill.dueAmount)}`]
       ],
-      onPopupBlocked: msg => {
-        setIsSuccess(false);
-        setNotice(msg);
-      }
+      onPopupBlocked: msg => setNotice({ type: 'error', text: msg })
     });
   };
 
-  const handleCollectDue = async bill => {
-    const entered = window.prompt(
-      `Enter amount to collect for ${bill.billNo} (Due: ₹${formatWholeMoney(bill.dueAmount)}):`,
-      formatWholeMoney(bill.dueAmount)
-    );
-    if (!entered) return;
-    const amt = roundRupee(entered);
-    if (Number.isNaN(Number(entered)) || amt <= 0) {
-      setIsSuccess(false);
-      setNotice('Enter a valid positive payment amount.');
+  const submitCollectDue = async e => {
+    e.preventDefault();
+    if (!collectTarget) return;
+    const amt = roundRupee(collectAmount);
+    if (Number.isNaN(Number(collectAmount)) || amt <= 0) {
+      setNotice({ type: 'error', text: 'Enter a valid positive payment amount.' });
       return;
     }
+    setNotice(null);
+    setCollectBusy(true);
     try {
-      const { data } = await collectOpBillPayment(bill.id, {
+      const { data } = await collectOpBillPayment(collectTarget.id, {
         amount: amt,
-        paymentMode: 'CASH',
-        remarks: 'Due settlement'
+        paymentMode: collectMode,
+        referenceNo: (collectMode === 'UPI' || collectMode === 'CARD') ? collectRef.trim() || null : null,
+        remarks: collectRemarks.trim() || 'Due settlement'
       });
-      setIsSuccess(true);
-      setNotice(`Collected ₹${formatWholeMoney(amt)} on ${data.billNo}. Remaining due: ₹${formatWholeMoney(data.dueAmount)}.`);
-      loadBills();
+      setNotice({
+        type: 'success',
+        text: `Collected ₹${formatWholeMoney(amt)} on ${data.billNo}. Remaining due: ₹${formatWholeMoney(data.dueAmount)}.`
+      });
+      setCollectTarget(null);
+      await loadBills();
     } catch (err) {
-      setIsSuccess(false);
-      setNotice(extractErrorMessage(err, 'Failed to record due payment.'));
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to record due payment.') });
+    } finally {
+      setCollectBusy(false);
     }
   };
 
+  const handleCancelBill = async bill => {
+    if (!window.confirm(`Cancel OP bill ${bill.billNo}?`)) return;
+    setNotice(null);
+    try {
+      await cancelOpBill(bill.id);
+      setNotice({ type: 'success', text: `Cancelled OP bill ${bill.billNo}.` });
+      await loadBills();
+    } catch (err) {
+      setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to cancel OP bill.') });
+    }
+  };
+
+  const handleMatchPayable = () => {
+    setPaidManuallyEdited(false);
+    setPaidAmount(String(roundRupee(totals.net)));
+  };
+
+  const selectedFullName = selectedVisit
+    ? [selectedVisit.title, selectedVisit.firstName, selectedVisit.middleName, selectedVisit.lastName]
+        .filter(Boolean)
+        .join(' ')
+    : '';
+  const totalCombinedDiscount = roundRupee(totals.itemDiscounts + totals.billDisc);
+
   return (
     <div className="old-reg-stack">
-      <div
+      {notice && (
+        <div className={`notice ${notice.type}`}>
+          <span>{notice.text}</span>
+          <button type="button" className="notice-close" onClick={() => setNotice(null)} aria-label="Dismiss message">
+            ×
+          </button>
+        </div>
+      )}
+
+      <form
         className="card form-card"
+        style={{ padding: '20px 22px' }}
+        onSubmit={handleGenerateBill}
         onMouseDownCapture={clearErrorOnInteract}
         onFocusCapture={clearErrorOnInteract}
         onChangeCapture={clearErrorOnInteract}
       >
-        <div className="section-title">
+        <div className="section-title" style={{ marginTop: 0 }}>
           <div className="section-icon">
             <Receipt size={18} />
           </div>
           <div>
             <h2>OP Billing</h2>
-            <p>Lookup an outpatient visit (`OPID` / `UHID`), bill services or lab tests, and print receipts.</p>
+            <p>Search a registered OP visit (OPID / UHID), bill services or lab tests, and generate receipts.</p>
           </div>
         </div>
 
-        {notice && (
-          <div className={`notice ${isSuccess ? 'success' : ''}`}>
-            <span>{notice}</span>
-            <button type="button" className="notice-close" onClick={() => setNotice('')} aria-label="Dismiss message">
-              ×
-            </button>
+        <div className="four-col-grid" style={{ marginBottom: 14 }}>
+          <div className="field span-2">
+            <label>
+              Search Registered OP Patient (OPID / UHID / Name / Mobile) <b>*</b>
+            </label>
+            <AsyncPatientSearchInput
+              value={lookupQuery}
+              onChange={v => {
+                setLookupQuery(v);
+                if (!v) {
+                  setSelectedVisit(null);
+                  setItems([]);
+                }
+              }}
+              fetchResults={q => lookupOpForIp(q).then(r => r.data || [])}
+              getOptionKey={v => v.opid || v.patientId}
+              renderPrimary={v =>
+                `${[v.title, v.firstName, v.middleName, v.lastName].filter(Boolean).join(' ')} (${v.opid || v.pmrn})`
+              }
+              renderSecondary={v =>
+                `UHID: ${v.pmrn || '-'} · ${v.specialization || '-'} · ${formatDoctorLabel(v.doctor)} · ${v.mobileNumber || '-'}`
+              }
+              onSelect={handleChooseVisit}
+              placeholder="Enter min 3 characters (OPID, UHID, Name, or Mobile)..."
+              emptyText="No matching OP patients found."
+              leadingIcon={<User size={15} />}
+            />
           </div>
-        )}
-
-        <form className="searchbar" onSubmit={handleSearchPatient} style={{ marginTop: 6 }}>
-          <AsyncPatientSearchInput
-            value={lookupQuery}
-            onChange={setLookupQuery}
-            fetchResults={q => lookupOpForIp(q).then(r => r.data || [])}
-            getOptionKey={v => v.opid}
-            renderPrimary={v =>
-              `${[v.title, v.firstName, v.middleName, v.lastName].filter(Boolean).join(' ')} (${v.opid})`
-            }
-            renderSecondary={v =>
-              `UHID: ${v.pmrn || '-'} · ${v.specialization || '-'} · Dr. ${v.doctor || '-'} · ${v.mobileNumber || '-'}`
-            }
-            onSelect={v => {
-              setLookupQuery(v.opid || '');
-              setSelectedVisit(v);
-              setLookupResults([]);
-            }}
-            placeholder="Enter min 3 characters (OPID, UHID, Name, or Mobile)..."
-            emptyText="No matching OP patients found."
-          />
-          <button type="submit" className="btn primary">
-            <Search size={15} /> Find OP Visit
-          </button>
-        </form>
-
-        {lookupResults.length > 0 && !selectedVisit && (
-          <div className="table-wrap" style={{ marginBottom: 16 }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>OPID / UHID</th>
-                  <th>Patient</th>
-                  <th>Department / Doctor</th>
-                  <th>Date</th>
-                  <th>Select</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lookupResults.slice(0, 8).map(v => (
-                  <tr key={v.opid}>
-                    <td>
-                      <b>{v.opid}</b>
-                      <small>{v.pmrn}</small>
-                    </td>
-                    <td>
-                      <b>{[v.title, v.firstName, v.lastName].filter(Boolean).join(' ')}</b>
-                      <small>{v.age} / {v.gender} · {v.mobileNumber}</small>
-                    </td>
-                    <td>
-                      {v.specialization}
-                      <small>{v.doctor}</small>
-                    </td>
-                    <td>{v.registrationDate}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn outline btn-sm"
-                        onClick={() => {
-                          setSelectedVisit(v);
-                          setLookupResults([]);
-                        }}
-                      >
-                        Select
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="field">
+            <label>Consulting Doctor</label>
+            <input
+              value={selectedVisit ? formatDoctorLabel(selectedVisit.doctor) : ''}
+              readOnly
+              placeholder="Auto-filled from OP record"
+            />
           </div>
-        )}
+          <div className="field">
+            <label>Patient Mobile</label>
+            <input
+              value={selectedVisit?.mobileNumber || ''}
+              readOnly
+              placeholder="Auto-filled from OP record"
+            />
+          </div>
+        </div>
 
         {selectedVisit && (
-          <div className="old-reg-header" style={{ background: '#f6fafc', padding: 14, borderRadius: 9 }}>
+          <div className="phm-op-patient-strip">
             <div>
-              <span className="badge">{selectedVisit.opid}</span>{' '}
-              <span className="badge locked-badge">{selectedVisit.pmrn}</span>
-              <h2 className="selected-patient-name">
-                {[selectedVisit.title, selectedVisit.firstName, selectedVisit.lastName].filter(Boolean).join(' ')}
-              </h2>
-              <small>
-                {selectedVisit.specialization} · {selectedVisit.doctor} · Mobile: {selectedVisit.mobileNumber}
-              </small>
+              <div className="phm-ip-patient-line">
+                <span className="phm-pill neutral">UHID: {selectedVisit.pmrn}</span>
+                {selectedVisit.opid && <span className="phm-pill teal">OPID: {selectedVisit.opid}</span>}
+                <strong style={{ fontSize: 15, color: '#0f172a' }}>{selectedFullName}</strong>
+              </div>
+              <p className="phm-ip-submeta">
+                {selectedVisit.age ?? '-'} {selectedVisit.ageUnit || 'Y'} / {selectedVisit.gender || '-'} ·{' '}
+                {selectedVisit.specialization || 'Outpatient'} · {formatDoctorLabel(selectedVisit.doctor)}
+                {selectedVisit.registrationDate ? ` · Visit: ${selectedVisit.registrationDate}` : ''}
+              </p>
             </div>
             <button
               type="button"
-              className="btn light btn-sm"
-              onClick={() => {
-                setSelectedVisit(null);
-                setItems([]);
-              }}
+              className="btn outline btn-sm"
+              onClick={resetBillForm}
             >
-              <RotateCcw size={14} /> Change Patient
+              <ArrowLeftRight size={14} /> Change Patient
             </button>
+          </div>
+        )}
+
+        {selectedVisit && pendingOrdersLoading && (
+          <div
+            style={{
+              border: '1px solid #fde68a',
+              borderRadius: 8,
+              padding: '8px 12px',
+              marginBottom: 14,
+              background: '#fffbeb',
+              fontSize: 12.5,
+              color: '#92400e'
+            }}
+          >
+            Checking pending Doctor Lab / Radiology orders...
           </div>
         )}
 
@@ -508,49 +601,50 @@ export default function OpBillingScreen() {
             renderSecondary={s => `${s.categoryName} · OP Rate: ₹${formatMoney(s.opRate)}`}
             placeholder="Enter min 3 characters to search service or lab investigation (e.g. CBC, LFT, ECG)..."
             emptyText="No matching service or investigation found."
+            leadingIcon={<Search size={16} />}
             clearOnSelect
           />
         </div>
 
-        {items.length > 0 && (
-          <div className="table-wrap" style={{ marginBottom: 18 }}>
-            <table>
+        {items.length === 0 ? (
+          <div className="empty" style={{ marginBottom: 18 }}>
+            Search and select a service or lab investigation above to add items to this OP bill.
+          </div>
+        ) : (
+          <div className="phm-lines-box">
+            <table className="phm-lines-table">
               <thead>
                 <tr>
-                  <th>Code / Item</th>
-                  <th>Category</th>
-                  <th>Qty</th>
-                  <th>Unit Price</th>
-                  <th>Discount</th>
-                  <th>Net</th>
-                  <th>Remove</th>
+                  <th style={{ minWidth: 220 }}>Service / Investigation</th>
+                  <th style={{ minWidth: 140 }}>Category</th>
+                  <th style={{ width: 82 }}>Qty</th>
+                  <th style={{ width: 105 }}>Rate (₹)</th>
+                  <th style={{ width: 105 }}>Discount (₹)</th>
+                  <th style={{ width: 110, textAlign: 'right' }}>Line Net</th>
+                  <th style={{ width: 52 }}></th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((it, idx) => {
-                  const lineNet = Math.max(
-                    0,
-                    Number(it.unitPrice || 0) * Number(it.quantity || 1) - Number(it.discountAmount || 0)
-                  );
+                  const lineGross = Number(it.unitPrice || 0) * Number(it.quantity || 1);
+                  const lineNet = Math.max(0, lineGross - Number(it.discountAmount || 0));
                   return (
-                    <tr key={`${it.serviceId}-${idx}`}>
+                    <tr key={`${it.serviceId || it.labOrderId || it.radiologyOrderId || 'item'}-${idx}`}>
                       <td>
                         <b>{it.itemName}</b>
-                        <small>{it.itemCode}</small>
+                        <small>{it.itemCode || '-'}</small>
                       </td>
-                      <td>{it.categoryName}</td>
+                      <td>
+                        <span className="phm-pill neutral">{it.categoryName || 'General'}</span>
+                      </td>
                       <td>
                         <input
                           type="number"
                           min="1"
-                          className="count-input"
+                          className="count-input phm-line-input"
                           style={{ width: 68 }}
                           value={it.quantity}
-                          onChange={e =>
-                            setItems(prev =>
-                              prev.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value || 1) } : x))
-                            )
-                          }
+                          onChange={e => updateItem(idx, { quantity: Number(e.target.value || 1) })}
                         />
                       </td>
                       <td>
@@ -558,13 +652,10 @@ export default function OpBillingScreen() {
                           type="number"
                           min="0"
                           step="0.01"
-                          className="count-input"
+                          className="count-input phm-line-input"
+                          style={{ width: 90 }}
                           value={it.unitPrice}
-                          onChange={e =>
-                            setItems(prev =>
-                              prev.map((x, i) => (i === idx ? { ...x, unitPrice: e.target.value } : x))
-                            )
-                          }
+                          onChange={e => updateItem(idx, { unitPrice: e.target.value })}
                         />
                       </td>
                       <td>
@@ -572,20 +663,20 @@ export default function OpBillingScreen() {
                           type="number"
                           min="0"
                           step="0.01"
-                          className="count-input"
+                          className="count-input phm-line-input"
+                          style={{ width: 90 }}
                           value={it.discountAmount}
-                          onChange={e =>
-                            setItems(prev =>
-                              prev.map((x, i) => (i === idx ? { ...x, discountAmount: e.target.value } : x))
-                            )
-                          }
+                          onChange={e => updateItem(idx, { discountAmount: e.target.value })}
                         />
                       </td>
-                      <td><b>₹{formatMoney(lineNet)}</b></td>
-                      <td>
+                      <td style={{ textAlign: 'right' }}>
+                        <b>₹{formatMoney(lineNet)}</b>
+                      </td>
+                      <td style={{ textAlign: 'center' }}>
                         <button
                           type="button"
-                          className="icon-btn"
+                          className="phm-line-del"
+                          title="Remove item"
                           onClick={() => setItems(prev => prev.filter((_, i) => i !== idx))}
                         >
                           <Trash2 size={14} />
@@ -599,83 +690,156 @@ export default function OpBillingScreen() {
           </div>
         )}
 
-        <form onSubmit={handleGenerateBill}>
-          <div className="four-col-grid" style={{ marginBottom: 18 }}>
-            <div className="field">
-              <label>Payment Mode</label>
-              <select
-                value={paymentMode}
-                onChange={e => {
-                  setPaymentMode(e.target.value);
-                  setPaidManuallyEdited(false);
-                }}
-              >
-                <option value="CASH">Cash</option>
-                <option value="UPI">UPI</option>
-                <option value="CARD">Card</option>
-                <option value="CREDIT">Credit</option>
-                <option value="FREE">Free</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>Gross Total</label>
-              <input readOnly value={`₹ ${formatWholeMoney(grossTotal)}`} />
-            </div>
-            <div className="field">
-              <label>Bill Discount (₹)</label>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={discountAmount}
-                onChange={e => setDiscountAmount(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label>Net Payable</label>
-              <input readOnly value={`₹ ${formatWholeMoney(displayedNetPayable)}`} style={{ fontWeight: 700 }} />
-            </div>
-            {isCredit && (
+        <div className="phm-bill-split">
+          <div>
+            <h3 className="phm-panel-title">Settlement &amp; Payment</h3>
+            <div className="phm-settle-grid">
               <div className="field">
-                <label>Paid Now (₹)</label>
+                <label>Payment Mode</label>
+                <select
+                  value={paymentMode}
+                  onChange={e => {
+                    setPaymentMode(e.target.value);
+                    setPaidManuallyEdited(false);
+                  }}
+                >
+                  <option value="CASH">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="CARD">Card</option>
+                  <option value="CREDIT">Credit</option>
+                  <option value="FREE">Free</option>
+                </select>
+              </div>
+
+              <div className="field">
+                <div className="phm-field-label-row">
+                  <label>Bill Discount (₹)</label>
+                  <span className="phm-field-hint">-₹{formatWholeMoney(totals.billDisc)}</span>
+                </div>
                 <input
                   type="number"
                   min="0"
                   step="1"
-                  value={paidAmount}
-                  onChange={e => {
-                    setPaidManuallyEdited(true);
-                    setPaidAmount(e.target.value);
-                  }}
+                  value={discountAmount}
+                  onChange={e => setDiscountAmount(e.target.value)}
+                  placeholder="0"
                 />
               </div>
-            )}
-            {showReferenceNo && (
+
+              {isCredit && (
+                <div className="field">
+                  <div className="phm-field-label-row">
+                    <label>Paid Now (₹)</label>
+                    <button type="button" className="phm-match-link" onClick={handleMatchPayable}>
+                      Match payable
+                    </button>
+                  </div>
+                  <input
+                    type="number"
+                    min="0"
+                    max={totals.net}
+                    step="1"
+                    value={paidAmount}
+                    onChange={e => {
+                      setPaidManuallyEdited(true);
+                      setPaidAmount(e.target.value);
+                    }}
+                  />
+                </div>
+              )}
+
+              {showReferenceNo && (
+                <div className="field">
+                  <label>Reference / Transaction No</label>
+                  <input
+                    value={referenceNo}
+                    onChange={e => setReferenceNo(e.target.value)}
+                    placeholder="UPI / Card transaction ref"
+                  />
+                </div>
+              )}
+
               <div className="field">
-                <label>Reference / Transaction No</label>
-                <input value={referenceNo} onChange={e => setReferenceNo(e.target.value)} placeholder="UPI / Card ref" />
-              </div>
-            )}
-            {requiresRemarks && (
-              <div className="field span-2">
                 <label>
-                  Remarks <b> *</b>
+                  Remarks {requiresRemarks && <b>*</b>}
                 </label>
                 <input
                   value={remarks}
                   onChange={e => setRemarks(e.target.value)}
-                  required
+                  required={requiresRemarks}
                   placeholder={
                     isCredit
-                      ? 'Mandatory credit remarks (e.g. corporate/staff/authorized by)...'
-                      : 'Mandatory free bill remarks (e.g. camp/indigent/authorized by)...'
+                      ? 'Mandatory credit remarks (corporate/staff/authorized by)...'
+                      : isFree
+                        ? 'Mandatory free bill remarks (camp/indigent/authorized by)...'
+                        : 'Optional billing note'
                   }
                 />
               </div>
-            )}
+            </div>
           </div>
 
-          <div className="form-actions">
+          <div>
+            <div className="phm-panel-title">
+              <span>Bill Summary</span>
+              <span
+                className={`phm-pill ${
+                  items.length === 0 ? 'neutral' : duePreview <= 0 ? 'success' : 'amber'
+                }`}
+              >
+                {items.length === 0
+                  ? 'No Items'
+                  : isCredit
+                    ? duePreview <= 0
+                      ? 'Settled'
+                      : `Due ₹${formatWholeMoney(duePreview)}`
+                    : isFree
+                      ? 'Free'
+                      : 'Settled'}
+              </span>
+            </div>
+            <div className="phm-calc-box">
+              <div className="phm-calc-row">
+                <span>1. Services Gross Amount</span>
+                <strong>₹{formatMoney(totals.rawGross)}</strong>
+              </div>
+              <div className="phm-calc-row discount">
+                <span>2. Less: Discount</span>
+                <span>-₹{formatWholeMoney(totalCombinedDiscount)}</span>
+              </div>
+              <div className="phm-calc-row net">
+                <span>3. Net Payable</span>
+                <span>₹{formatWholeMoney(totals.net)}</span>
+              </div>
+              {isCredit && (
+                <>
+                  <div className="phm-calc-row">
+                    <span>4. Less: Paid Now</span>
+                    <strong>-₹{formatWholeMoney(paidPreview)}</strong>
+                  </div>
+                  <div className="phm-calc-row due">
+                    <span>5. Bill Due Balance</span>
+                    <span style={{ color: duePreview > 0 ? '#b91c1c' : '#0f766e' }}>
+                      ₹{formatWholeMoney(duePreview)}
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="phm-bill-footer">
+          <div className="phm-bill-footer-summary">
+            <CheckCircle2 size={15} color="#0f766e" />
+            <span>
+              Total ₹{formatWholeMoney(totals.net)} · Discount ₹{formatWholeMoney(totalCombinedDiscount)}
+              {isCredit
+                ? ` · Paid ₹${formatWholeMoney(paidPreview)} · Due ₹${formatWholeMoney(duePreview)}`
+                : ` · ${isFree ? 'Free' : `Paid ₹${formatWholeMoney(paidPreview)}`}`}
+            </span>
+          </div>
+          <div className="actions">
             <button
               type="submit"
               disabled={busy}
@@ -683,7 +847,7 @@ export default function OpBillingScreen() {
               accessKey="s"
               title="Shortcut: Alt + S"
             >
-              <Save size={16} />
+              <Save size={15} />
               <span>
                 {busy ? 'Saving...' : (
                   <>
@@ -700,7 +864,7 @@ export default function OpBillingScreen() {
               title="Shortcut: Alt + P"
               onClick={() => triggerBillSave(true)}
             >
-              <Printer size={16} />
+              <Printer size={15} />
               <span>
                 {busy ? 'Saving...' : (
                   <>
@@ -710,25 +874,119 @@ export default function OpBillingScreen() {
               </span>
             </button>
           </div>
+        </div>
+      </form>
+
+      {lastBill && (
+        <div className="saved-ticket">
+          <div>
+            <b>Latest Bill Generated: {lastBill.billNo}</b>
+            <span>
+              {lastBill.patientName} ({lastBill.pmrn}
+              {lastBill.opid ? ` · ${lastBill.opid}` : ''}) · Net ₹{formatWholeMoney(lastBill.netAmount)} · Status {lastBill.status}
+            </span>
+          </div>
+          <div className="actions">
+            <button
+              type="button"
+              className="btn outline btn-sm"
+              onClick={() => printBill(lastBill, 'print')}
+            >
+              <Printer size={14} /> Print Bill
+            </button>
+            <button
+              type="button"
+              className="btn light btn-sm"
+              onClick={() => printBill(lastBill, 'download')}
+            >
+              <Download size={14} /> Download PDF
+            </button>
+          </div>
+        </div>
+      )}
+
+      {collectTarget && (
+        <form ref={collectFormRef} className="card form-card" onSubmit={submitCollectDue}>
+          <div className="section-heading-row" style={{ marginBottom: 14 }}>
+            <h2 style={{ margin: 0, fontSize: 16 }}>
+              Collect Due for {collectTarget.billNo} (Due: ₹{formatWholeMoney(collectTarget.dueAmount)})
+            </h2>
+            <button type="button" className="btn light btn-sm" onClick={() => setCollectTarget(null)}>
+              Cancel
+            </button>
+          </div>
+          <div className="four-col-grid">
+            <div className="field">
+              <label>
+                Collect Amount <b>*</b>
+              </label>
+              <input
+                type="number"
+                step="1"
+                min="1"
+                max={roundRupee(collectTarget.dueAmount)}
+                value={collectAmount}
+                onChange={e => setCollectAmount(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label>Payment Mode</label>
+              <select value={collectMode} onChange={e => setCollectMode(e.target.value)}>
+                <option value="CASH">Cash</option>
+                <option value="UPI">UPI</option>
+                <option value="CARD">Card</option>
+              </select>
+            </div>
+            {(collectMode === 'UPI' || collectMode === 'CARD') && (
+              <div className="field">
+                <label>Reference No</label>
+                <input
+                  value={collectRef}
+                  onChange={e => setCollectRef(e.target.value)}
+                  placeholder="UPI / Card ref"
+                />
+              </div>
+            )}
+            <div className="field">
+              <label>Remarks</label>
+              <input
+                value={collectRemarks}
+                onChange={e => setCollectRemarks(e.target.value)}
+                placeholder="Due settlement"
+              />
+            </div>
+          </div>
+          <div className="form-actions">
+            <button type="submit" disabled={collectBusy} className="btn primary btn-sm">
+              {collectBusy ? 'Recording...' : 'Confirm Payment'}
+            </button>
+          </div>
         </form>
-      </div>
+      )}
 
       <div className="card search-card">
-        <h2>OP Bills ({totalBills})</h2>
+        <div className="section-title" style={{ marginTop: 0 }}>
+          <div className="section-icon">
+            <FileText size={18} />
+          </div>
+          <div>
+            <h2>OP Bills Register ({totalBills})</h2>
+            <p>Search OP service and diagnostic bills by bill number, OPID, UHID, or patient name.</p>
+          </div>
+        </div>
+
         <form
-          className="searchbar"
+          className="five-col-grid"
+          style={{ marginBottom: 18 }}
           onSubmit={e => {
             e.preventDefault();
             setPage(1);
             loadBills(1, pageSize, billSearch, statusFilter, fromDate, toDate);
           }}
         >
-          <input
-            value={billSearch}
-            onChange={e => setBillSearch(e.target.value)}
-            placeholder="Search by Bill No, OPID, UHID, or patient name..."
-          />
-          <div style={{ minWidth: 145 }}>
+          <div className="field">
+            <label>From Date</label>
             <DateInput
               value={fromDate}
               onChange={val => {
@@ -738,7 +996,8 @@ export default function OpBillingScreen() {
               }}
             />
           </div>
-          <div style={{ minWidth: 145 }}>
+          <div className="field">
+            <label>To Date</label>
             <DateInput
               value={toDate}
               onChange={val => {
@@ -748,118 +1007,160 @@ export default function OpBillingScreen() {
               }}
             />
           </div>
-          <select
-            value={statusFilter}
-            onChange={e => {
-              const next = e.target.value;
-              setStatusFilter(next);
-              setPage(1);
-              loadBills(1, pageSize, billSearch, next, fromDate, toDate);
-            }}
-            style={{ maxWidth: 150 }}
-          >
-            <option value="">All Status</option>
-            <option value="PAID">PAID</option>
-            <option value="PARTIAL">PARTIAL</option>
-            <option value="DUE">DUE</option>
-            <option value="CANCELLED">CANCELLED</option>
-          </select>
-          <button type="submit" className="btn primary">
-            <Search size={15} /> Search
-          </button>
+          <div className="field">
+            <label>Status</label>
+            <select
+              value={statusFilter}
+              onChange={e => {
+                const next = e.target.value;
+                setStatusFilter(next);
+                setPage(1);
+                loadBills(1, pageSize, billSearch, next, fromDate, toDate);
+              }}
+            >
+              <option value="">All Status</option>
+              <option value="PAID">PAID</option>
+              <option value="PARTIAL">PARTIAL</option>
+              <option value="DUE">DUE</option>
+              <option value="CANCELLED">CANCELLED</option>
+            </select>
+          </div>
+          <div className="field">
+            <label>Bill / Patient Search</label>
+            <input
+              value={billSearch}
+              onChange={e => setBillSearch(e.target.value)}
+              placeholder="Bill No / OPID / UHID / Name..."
+            />
+          </div>
+          <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
+            <button type="submit" className="btn primary" style={{ width: '100%' }}>
+              <Search size={14} /> Search Bills
+            </button>
+          </div>
         </form>
 
-        {bills.length > 0 ? (
-          <>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Bill No / Date</th>
-                    <th>Patient / OPID</th>
-                    <th>Items</th>
-                    <th>Net / Paid / Due</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {bills.map(b => (
-                    <tr key={b.id}>
-                      <td>
-                        <b>{b.billNo}</b>
-                        <small>{b.billDate}</small>
-                      </td>
-                      <td>
-                        <b>{b.patientName}</b>
-                        <small>{b.pmrn} · {b.opid || '—'}</small>
-                      </td>
-                      <td>{(b.items || []).map(i => i.itemName).join(', ')}</td>
-                      <td>
-                        <b>₹{formatWholeMoney(b.netAmount)}</b>
-                        <small>
-                          Paid: ₹{formatWholeMoney(b.paidAmount)} · Due: ₹{formatWholeMoney(b.dueAmount)}
-                        </small>
-                      </td>
-                      <td>
-                        <span
-                          className={`badge ${
-                            b.status === 'PAID'
-                              ? 'reg-new'
-                              : b.status === 'CANCELLED'
-                                ? 'locked-badge'
-                                : ''
-                          }`}
+        <div className="phm-lines-box" style={{ marginBottom: 0 }}>
+          <table className="phm-lines-table">
+            <thead>
+              <tr>
+                <th>Bill No / Date</th>
+                <th>Patient / OPID</th>
+                <th>Items</th>
+                <th>Net Amount</th>
+                <th>Paid / Due</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bills.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="empty">
+                    No OP bills found for the selected filters.
+                  </td>
+                </tr>
+              ) : (
+                bills.map(b => (
+                  <tr key={b.id}>
+                    <td>
+                      <b>{b.billNo}</b>
+                      <small>{b.billDate}</small>
+                    </td>
+                    <td>
+                      <b>{b.patientName}</b>
+                      <small>
+                        {b.pmrn} · {b.opid || '—'}
+                      </small>
+                    </td>
+                    <td>
+                      <b>{(b.items || []).length} item(s)</b>
+                      <small style={{ whiteSpace: 'normal', maxWidth: 260 }}>
+                        {(b.items || []).map(i => i.itemName).join(', ') || '—'}
+                      </small>
+                    </td>
+                    <td>
+                      <b>₹{formatWholeMoney(b.netAmount)}</b>
+                    </td>
+                    <td>
+                      ₹{formatWholeMoney(b.paidAmount)} /{' '}
+                      <b style={{ color: roundRupee(b.dueAmount) > 0 ? '#b91c1c' : '#0f766e' }}>
+                        ₹{formatWholeMoney(b.dueAmount)}
+                      </b>
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          b.status === 'PAID'
+                            ? 'source-actual'
+                            : b.status === 'CANCELLED'
+                              ? 'locked-badge'
+                              : 'source-system'
+                        }`}
+                      >
+                        {b.status}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="btn light btn-sm"
+                          onClick={() => printBill(b, 'print')}
                         >
-                          {b.status}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="row-actions">
-                          <button type="button" className="badge-btn" onClick={() => printBill(b, 'print')}>
-                            <Printer size={12} /> Print
+                          <Printer size={13} /> Print
+                        </button>
+                        <button
+                          type="button"
+                          className="btn light btn-sm"
+                          onClick={() => printBill(b, 'download')}
+                        >
+                          <Download size={13} /> PDF
+                        </button>
+                        {Number(b.dueAmount) > 0 && b.status !== 'CANCELLED' && (
+                          <button
+                            type="button"
+                            className="btn outline btn-sm"
+                            onClick={() => {
+                              setCollectTarget(b);
+                              setCollectAmount(String(roundRupee(b.dueAmount)));
+                              setCollectMode('CASH');
+                              setCollectRef('');
+                              setCollectRemarks('Due settlement');
+                            }}
+                          >
+                            <Banknote size={13} /> Pay
                           </button>
-                          <button type="button" className="badge-btn" onClick={() => printBill(b, 'download')}>
-                            <FileText size={12} /> PDF
+                        )}
+                        {canCancelBill && b.status !== 'CANCELLED' && (
+                          <button
+                            type="button"
+                            className="btn light btn-sm"
+                            title="Cancel bill"
+                            onClick={() => handleCancelBill(b)}
+                          >
+                            <XCircle size={13} /> Cancel
                           </button>
-                          {Number(b.dueAmount) > 0 && b.status !== 'CANCELLED' && (
-                            <button type="button" className="badge-btn" onClick={() => handleCollectDue(b)}>
-                              <Wallet size={12} /> Collect Due
-                            </button>
-                          )}
-                          {canCancelBill && b.status !== 'CANCELLED' && (
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              title="Cancel bill"
-                              onClick={async () => {
-                                if (!window.confirm(`Cancel OP bill ${b.billNo}?`)) return;
-                                await cancelOpBill(b.id);
-                                loadBills();
-                              }}
-                            >
-                              <XCircle size={14} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <PaginationBar
-              totalItems={totalBills}
-              currentPage={page}
-              pageSize={pageSize}
-              onPageChange={setPage}
-              onPageSizeChange={setPageSize}
-              pageSizeOptions={[10, 25, 50]}
-            />
-          </>
-        ) : (
-          <div className="empty">No OP bills found.</div>
-        )}
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        <PaginationBar
+          totalItems={totalBills}
+          currentPage={page}
+          pageSize={pageSize}
+          pageSizeOptions={[5, 10, 15, 25, 50]}
+          onPageChange={setPage}
+          onPageSizeChange={sz => {
+            setPageSize(sz);
+            setPage(1);
+          }}
+        />
       </div>
     </div>
   );
