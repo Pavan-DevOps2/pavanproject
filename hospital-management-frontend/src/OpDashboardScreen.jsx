@@ -1,8 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
-  BarChart3,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   CalendarDays,
+  ChevronDown,
+  ChevronRight,
+  Download,
   ExternalLink,
   FileText,
   Filter,
@@ -11,8 +16,9 @@ import {
   Printer,
   RefreshCw,
   RotateCcw,
-  Sparkles,
+  SlidersHorizontal,
   Stethoscope,
+  TrendingDown,
   TrendingUp,
   UserCheck,
   UserCog,
@@ -40,41 +46,90 @@ import {
   patientTypes
 } from './opUtils';
 
-const SOURCE_OPTIONS = [
-  { id: 'ALL', title: 'All Patients', subtitle: 'Actual + System generated', icon: Users },
-  { id: 'ACTUAL', title: 'Actual Patient List', subtitle: 'Manually registered patients', icon: UserCheck },
-  { id: 'SYSTEM', title: 'System Generated List', subtitle: 'Bulk generated from DB pool', icon: Sparkles }
+const DATE_PRESETS = [
+  { id: 'today', label: 'Today', days: 0 },
+  { id: 'yesterday', label: 'Yesterday', days: 1, singleDay: true },
+  { id: '7d', label: 'Last 7 days', days: 6 },
+  { id: 'custom', label: 'Custom' }
 ];
 
-const BREAKDOWN_TABS = [
-  { id: 'specialization', label: 'Specialization Wise', icon: Stethoscope },
-  { id: 'doctor', label: 'Doctor & Unit Wise', icon: UserPlus },
-  { id: 'patientType', label: 'Patient Type Wise', icon: Users },
-  { id: 'caseType', label: 'Case Type Wise', icon: Activity },
-  { id: 'counter', label: 'Counter / User Collection', icon: UserCog },
-  { id: 'roster', label: "Today's Roster Load", icon: CalendarDays },
-  { id: 'geography', label: 'Top Geography', icon: MapPin }
+const CLINICAL_TABS = [
+  { id: 'specialization', label: 'Specialization', icon: Stethoscope },
+  { id: 'doctor', label: 'Doctor & unit', icon: Users },
+  { id: 'patientType', label: 'Patient type', icon: UserPlus },
+  { id: 'caseType', label: 'Case type', icon: Activity }
 ];
+
+const OPERATIONS_TABS = [
+  { id: 'counter', label: 'Counter collection', icon: UserCog },
+  { id: 'roster', label: "Today's roster", icon: CalendarDays },
+  { id: 'geography', label: 'Geography', icon: MapPin }
+];
+
+function shiftIsoDate(isoDate, deltaDays) {
+  const [y, m, d] = String(isoDate).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+
+function formatInr(val) {
+  const num = Number(val ?? 0);
+  if (Number.isNaN(num)) return '0';
+  const hasDecimals = Math.abs(num - Math.round(num)) > 0.004;
+  return new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: hasDecimals ? 2 : 0
+  }).format(num);
+}
+
+function formatCount(val) {
+  const num = Number(val ?? 0);
+  return Number.isNaN(num) ? '0' : new Intl.NumberFormat('en-IN').format(num);
+}
+
+function formatDashZero(val) {
+  const n = Number(val ?? 0);
+  return n === 0 ? '-' : formatCount(n);
+}
 
 function formatPercent(part, whole) {
   if (!whole) return '0%';
-  return `${Math.round((part / whole) * 100)}%`;
+  return `${Math.round((Number(part || 0) / Number(whole)) * 100)}%`;
 }
 
-function formatDeltaBadge(current, previous, isMoney = false) {
+function pctNum(part, whole) {
+  if (!whole) return 0;
+  return Math.max(0, Math.min(100, Math.round((Number(part || 0) / Number(whole)) * 100)));
+}
+
+function computeDelta(current, previous, presetId) {
   if (previous == null) return null;
   const curr = Number(current || 0);
   const prev = Number(previous || 0);
   const diff = curr - prev;
-  if (prev === 0 && curr === 0) return { text: 'No change vs prev', tone: 'neutral' };
+  const compareLabel =
+    presetId === 'today'
+      ? 'vs yesterday'
+      : presetId === 'yesterday'
+        ? 'vs prior day'
+        : presetId === '7d'
+          ? 'vs prev 7 days'
+          : 'vs prev period';
+  if (prev === 0 && curr === 0) {
+    return { pctText: '0%', tone: 'neutral', dir: 'flat', label: compareLabel };
+  }
   const pct = prev > 0 ? Math.round((diff / prev) * 100) : 100;
-  const sign = diff > 0 ? '+' : '';
-  const diffLabel = isMoney ? `₹ ${formatMoney(Math.abs(diff))}` : `${Math.abs(diff)}`;
-  const prefix = diff > 0 ? `+${diffLabel}` : diff < 0 ? `-${diffLabel}` : '0';
   return {
-    text: `${prefix} (${sign}${pct}%) vs prev period`,
-    tone: diff > 0 ? 'up' : diff < 0 ? 'down' : 'neutral'
+    pctText: `${Math.abs(pct)}%`,
+    tone: diff > 0 ? 'up' : diff < 0 ? 'down' : 'neutral',
+    dir: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat',
+    label: compareLabel
   };
+}
+
+function formatTimeShort(date) {
+  return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase();
 }
 
 const createInitialFilters = () => {
@@ -92,6 +147,66 @@ const createInitialFilters = () => {
   };
 };
 
+function GenderSplitBar({ male, female, other = 0, total }) {
+  const mPct = pctNum(male, total);
+  const fPct = pctNum(female, total);
+  const oPct = Math.max(0, 100 - mPct - fPct);
+  return (
+    <div>
+      <div className="op-v2-gender-bar">
+        {mPct > 0 && <div className="op-v2-gender-m" style={{ width: `${mPct}%` }} />}
+        {fPct > 0 && <div className="op-v2-gender-f" style={{ width: `${fPct}%` }} />}
+        {other > 0 && oPct > 0 && <div className="op-v2-gender-o" style={{ width: `${oPct}%` }} />}
+      </div>
+      <div className="op-v2-gender-legend">
+        <span><i className="op-v2-dot m" /> Male {formatCount(male)} ({mPct}%)</span>
+        <span><i className="op-v2-dot f" /> Female {formatCount(female)} ({fPct}%)</span>
+        {other > 0 && <span><i className="op-v2-dot o" /> Other {formatCount(other)}</span>}
+      </div>
+    </div>
+  );
+}
+
+function CollectionSparkline({ dailyTrend = [] }) {
+  const values = (dailyTrend || []).map(d => Number(d.netCollection || 0));
+  const width = 220;
+  const height = 38;
+  const padY = 4;
+
+  let linePoints = '';
+  let areaPath = '';
+
+  if (values.length >= 2) {
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const span = max - min || 1;
+    const coords = values.map((v, i) => {
+      const x = (i / (values.length - 1)) * width;
+      const y = height - padY - ((v - min) / span) * (height - padY * 2);
+      return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+    });
+    linePoints = coords.map(([x, y]) => `${x},${y}`).join(' ');
+    areaPath = `M 0,${height} L ${coords.map(([x, y]) => `${x},${y}`).join(' L ')} L ${width},${height} Z`;
+  } else {
+    const y = values.length === 1 && values[0] > 0 ? 14 : height - 6;
+    linePoints = `0,${y} ${width},${y}`;
+    areaPath = `M 0,${height} L 0,${y} L ${width},${y} L ${width},${height} Z`;
+  }
+
+  return (
+    <svg className="op-v2-spark-svg" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="opV2SparkGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0d9488" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#0d9488" stopOpacity="0.01" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill="url(#opV2SparkGrad)" />
+      <polyline fill="none" stroke="#0d9488" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" points={linePoints} />
+    </svg>
+  );
+}
+
 export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpenReports }) {
   const { hasPermission } = useAuth();
   const canSelectSource = hasPermission('REPORT_PATIENT_SOURCE');
@@ -99,14 +214,19 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
   const [departments, setDepartments] = useState(propDepts);
   const [doctorSchedules, setDoctorSchedules] = useState([]);
   const [sourceFilter, setSourceFilter] = useState('ALL');
+  const [datePreset, setDatePreset] = useState('today');
   const [filters, setFilters] = useState(createInitialFilters);
   const [autoRefresh, setAutoRefresh] = useState(false);
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const exportWrapRef = useRef(null);
 
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState('');
   const [activeTab, setActiveTab] = useState('specialization');
+  const [sortState, setSortState] = useState({ key: 'totalCount', dir: 'desc' });
 
   useEffect(() => {
     if (propDepts.length > 0) {
@@ -123,6 +243,24 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
       .then(({ data }) => setDoctorSchedules(data || []))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return undefined;
+    const onDown = e => {
+      if (exportWrapRef.current && !exportWrapRef.current.contains(e.target)) {
+        setExportMenuOpen(false);
+      }
+    };
+    const onEsc = e => {
+      if (e.key === 'Escape') setExportMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [exportMenuOpen]);
 
   const availableUnits = useMemo(
     () => collectUnitOptions(doctorSchedules, filters.specialization),
@@ -160,7 +298,7 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
 
       const { data } = await fetchOpDashboard(params);
       setDashboard(data);
-      setLastUpdated(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      setLastUpdated(formatTimeShort(new Date()));
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to load OP registration dashboard.'));
     } finally {
@@ -187,6 +325,29 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
     return () => clearInterval(timer);
   }, [autoRefresh, effectiveSource, filters]);
 
+  const handleSelectPreset = preset => {
+    setDatePreset(preset.id);
+    if (preset.id === 'custom') {
+      return;
+    }
+    const today = getTodayIso();
+    const fromDate = preset.days ? shiftIsoDate(today, -preset.days) : today;
+    const toDate = preset.singleDay ? fromDate : today;
+    const nextFilters = { ...filters, fromDate, toDate };
+    setFilters(nextFilters);
+    loadDashboard(effectiveSource, nextFilters);
+  };
+
+  const handlePrimarySelect = e => {
+    const { name, value } = e.target;
+    const updated = { ...filters, [name]: value };
+    if (name === 'specialization') {
+      updated.doctor = '';
+    }
+    setFilters(updated);
+    loadDashboard(effectiveSource, updated);
+  };
+
   const handleFilterChange = e => {
     const { name, value } = e.target;
     setFilters(prev => {
@@ -200,15 +361,20 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
 
   const handleReset = () => {
     const defaults = createInitialFilters();
+    setDatePreset('today');
+    setSourceFilter('ALL');
     setFilters(defaults);
-    loadDashboard(effectiveSource, defaults);
+    loadDashboard('ALL', defaults);
   };
 
-  const handleSourceSelect = nextSource => {
-    if (!canSelectSource) return;
-    setSourceFilter(nextSource);
-    loadDashboard(nextSource, filters);
-  };
+  const extraFilterCount = [
+    filters.regType !== 'ALL' ? filters.regType : '',
+    filters.unitName,
+    filters.patientType,
+    filters.feeType,
+    filters.caseType,
+    canSelectSource && sourceFilter !== 'ALL' ? sourceFilter : ''
+  ].filter(Boolean).length;
 
   const openFilteredReports = (extraOverrides = {}) => {
     if (!onOpenReports) return;
@@ -230,6 +396,7 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
   };
 
   const handleExportSummaryPdf = action => {
+    setExportMenuOpen(false);
     if (!dashboard) return;
     const periodText =
       filters.fromDate || filters.toDate
@@ -274,92 +441,190 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
     });
   };
 
-  const specPag = usePagination(dashboard?.specializationBreakdown || [], 10);
-  const docPag = usePagination(dashboard?.doctorUnitBreakdown || [], 10);
-  const patTypePag = usePagination(dashboard?.patientTypeBreakdown || [], 10);
-  const caseTypePag = usePagination(dashboard?.caseTypeBreakdown || [], 10);
-  const counterPag = usePagination(dashboard?.counterBreakdown || [], 10);
-  const rosterPag = usePagination(dashboard?.todayRosterLoad || [], 10);
-  const geoPag = usePagination(dashboard?.topGeography || [], 12);
+  const handleTabChange = tabId => {
+    setActiveTab(tabId);
+    const defaultKeys = {
+      specialization: 'totalCount',
+      doctor: 'totalCount',
+      patientType: 'totalCount',
+      caseType: 'totalCount',
+      counter: 'netCollection',
+      roster: 'todayTotalCount',
+      geography: 'visitCount'
+    };
+    setSortState({ key: defaultKeys[tabId] || 'totalCount', dir: 'desc' });
+  };
+
+  const toggleSort = key => {
+    setSortState(prev =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' }
+        : { key, dir: typeof key === 'string' && ['groupKey', 'doctor', 'username', 'doctorName', 'district'].includes(key) ? 'asc' : 'desc' }
+    );
+  };
+
+  const renderSortIcon = key => {
+    if (sortState.key !== key) return <ArrowUpDown size={12} style={{ opacity: 0.4 }} />;
+    return sortState.dir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />;
+  };
+
+  const sortRows = (rows = []) => {
+    const list = [...rows];
+    const { key, dir } = sortState;
+    list.sort((a, b) => {
+      const av = a?.[key];
+      const bv = b?.[key];
+      const aNum = Number(av);
+      const bNum = Number(bv);
+      let cmp = 0;
+      if (av != null && bv != null && !Number.isNaN(aNum) && !Number.isNaN(bNum) && typeof av !== 'string') {
+        cmp = aNum - bNum;
+      } else {
+        cmp = String(av ?? '').localeCompare(String(bv ?? ''), undefined, { numeric: true, sensitivity: 'base' });
+      }
+      return dir === 'asc' ? cmp : -cmp;
+    });
+    return list;
+  };
+
+  const sortedSpec = useMemo(() => sortRows(dashboard?.specializationBreakdown), [dashboard?.specializationBreakdown, sortState]);
+  const sortedDoc = useMemo(() => sortRows(dashboard?.doctorUnitBreakdown), [dashboard?.doctorUnitBreakdown, sortState]);
+  const sortedPatType = useMemo(() => sortRows(dashboard?.patientTypeBreakdown), [dashboard?.patientTypeBreakdown, sortState]);
+  const sortedCaseType = useMemo(() => sortRows(dashboard?.caseTypeBreakdown), [dashboard?.caseTypeBreakdown, sortState]);
+  const sortedCounter = useMemo(() => sortRows(dashboard?.counterBreakdown), [dashboard?.counterBreakdown, sortState]);
+  const sortedRoster = useMemo(() => sortRows(dashboard?.todayRosterLoad), [dashboard?.todayRosterLoad, sortState]);
+  const sortedGeo = useMemo(() => sortRows(dashboard?.topGeography), [dashboard?.topGeography, sortState]);
+
+  const specPag = usePagination(sortedSpec, 25);
+  const docPag = usePagination(sortedDoc, 25);
+  const patTypePag = usePagination(sortedPatType, 25);
+  const caseTypePag = usePagination(sortedCaseType, 25);
+  const counterPag = usePagination(sortedCounter, 25);
+  const rosterPag = usePagination(sortedRoster, 25);
+  const geoPag = usePagination(sortedGeo, 25);
 
   const visitDelta = useMemo(
-    () => formatDeltaBadge(dashboard?.totalCount, dashboard?.previousTotalCount, false),
-    [dashboard]
+    () => computeDelta(dashboard?.totalCount, dashboard?.previousTotalCount, datePreset),
+    [dashboard, datePreset]
   );
   const collectionDelta = useMemo(
-    () => formatDeltaBadge(dashboard?.netCollection, dashboard?.previousNetCollection, true),
-    [dashboard]
+    () => computeDelta(dashboard?.netCollection, dashboard?.previousNetCollection, datePreset),
+    [dashboard, datePreset]
   );
 
-  const dailyMaxTotal = useMemo(() => {
-    const rows = dashboard?.dailyTrend || [];
-    return Math.max(1, ...rows.map(r => r.totalCount || 0));
-  }, [dashboard]);
+  const renderGroupTable = (pag, allRows, groupLabel, filterField, groupByKey) => {
+    const totalAll = Number(dashboard?.totalCount || 0);
+    const sumNewM = allRows.reduce((s, r) => s + Number(r.newMaleCount || 0), 0);
+    const sumNewF = allRows.reduce((s, r) => s + Number(r.newFemaleCount || 0), 0);
+    const sumNew = allRows.reduce((s, r) => s + Number(r.newCount || 0), 0);
+    const sumOldM = allRows.reduce((s, r) => s + Number(r.oldMaleCount || 0), 0);
+    const sumOldF = allRows.reduce((s, r) => s + Number(r.oldFemaleCount || 0), 0);
+    const sumOld = allRows.reduce((s, r) => s + Number(r.oldCount || 0), 0);
+    const sumTotal = allRows.reduce((s, r) => s + Number(r.totalCount || 0), 0);
+    const sumNet = allRows.reduce((s, r) => s + Number(r.netCollection || 0), 0);
 
-  const renderGroupTable = (pag, groupLabel, filterField, groupByKey, showGrossCharity = true) => {
-    const colSpan = (showGrossCharity ? 12 : 10) + (onOpenReports ? 1 : 0);
     return (
       <>
-        <div className="table-wrap">
-          <table>
+        <div className="op-v2-table-scroll">
+          <table className="op-v2-table">
             <thead>
               <tr>
-                <th>{groupLabel}</th>
-                <th>New M</th>
-                <th>New F</th>
-                <th>New Total</th>
-                <th>Old M</th>
-                <th>Old F</th>
-                <th>Old Total</th>
-                <th>Grand Total</th>
-                <th>Share</th>
-                {showGrossCharity && <th>Gross Fee</th>}
-                {showGrossCharity && <th>Charity</th>}
-                <th>Net Collection</th>
-                {onOpenReports && <th>Drill-down</th>}
+                <th onClick={() => toggleSort('groupKey')}>
+                  <span className="op-v2-th-inner">{groupLabel} {renderSortIcon('groupKey')}</span>
+                </th>
+                <th onClick={() => toggleSort('newMaleCount')}>
+                  <span className="op-v2-th-inner">New M {renderSortIcon('newMaleCount')}</span>
+                </th>
+                <th onClick={() => toggleSort('newFemaleCount')}>
+                  <span className="op-v2-th-inner">New F {renderSortIcon('newFemaleCount')}</span>
+                </th>
+                <th onClick={() => toggleSort('newCount')}>
+                  <span className="op-v2-th-inner">New total {renderSortIcon('newCount')}</span>
+                </th>
+                <th onClick={() => toggleSort('oldMaleCount')}>
+                  <span className="op-v2-th-inner">Old M {renderSortIcon('oldMaleCount')}</span>
+                </th>
+                <th onClick={() => toggleSort('oldFemaleCount')}>
+                  <span className="op-v2-th-inner">Old F {renderSortIcon('oldFemaleCount')}</span>
+                </th>
+                <th onClick={() => toggleSort('oldCount')}>
+                  <span className="op-v2-th-inner">Old total {renderSortIcon('oldCount')}</span>
+                </th>
+                <th onClick={() => toggleSort('totalCount')}>
+                  <span className="op-v2-th-inner">Total {renderSortIcon('totalCount')}</span>
+                </th>
+                <th className="no-sort">Share</th>
+                <th onClick={() => toggleSort('netCollection')}>
+                  <span className="op-v2-th-inner">Collection {renderSortIcon('netCollection')}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {pag.pagedItems.length === 0 ? (
                 <tr>
-                  <td colSpan={colSpan} className="empty-cell">
+                  <td colSpan={10} className="empty-cell">
                     No OP registrations match the current filters.
                   </td>
                 </tr>
               ) : (
-                pag.pagedItems.map(row => (
-                  <tr key={row.groupKey}>
-                    <td><strong>{row.groupKey}</strong></td>
-                    <td>{row.newMaleCount}</td>
-                    <td>{row.newFemaleCount}</td>
-                    <td><strong>{row.newCount}</strong></td>
-                    <td>{row.oldMaleCount}</td>
-                    <td>{row.oldFemaleCount}</td>
-                    <td><strong>{row.oldCount}</strong></td>
-                    <td><span className="pill">{row.totalCount}</span></td>
-                    <td>{formatPercent(row.totalCount, dashboard?.totalCount || 0)}</td>
-                    {showGrossCharity && <td>₹ {formatMoney(row.grossFee)}</td>}
-                    {showGrossCharity && <td>₹ {formatMoney(row.charity)}</td>}
-                    <td><strong>₹ {formatMoney(row.netCollection)}</strong></td>
-                    {onOpenReports && (
+                pag.pagedItems.map(row => {
+                  const share = pctNum(row.totalCount, totalAll);
+                  const canDrill = Boolean(onOpenReports) && row.groupKey !== 'Unspecified';
+                  return (
+                    <tr
+                      key={row.groupKey}
+                      className={canDrill ? 'clickable' : ''}
+                      onClick={() => canDrill && openFilteredReports({ [filterField]: row.groupKey, groupBy: groupByKey })}
+                      title={canDrill ? `View detailed report for ${row.groupKey}` : undefined}
+                    >
+                      <td>{row.groupKey}</td>
+                      <td>{formatDashZero(row.newMaleCount)}</td>
+                      <td>{formatDashZero(row.newFemaleCount)}</td>
+                      <td><b>{formatCount(row.newCount)}</b></td>
+                      <td>{formatDashZero(row.oldMaleCount)}</td>
+                      <td>{formatDashZero(row.oldFemaleCount)}</td>
+                      <td><b>{formatCount(row.oldCount)}</b></td>
+                      <td><b>{formatCount(row.totalCount)}</b></td>
                       <td>
-                        <button
-                          type="button"
-                          className="btn outline btn-sm"
-                          disabled={row.groupKey === 'Unspecified'}
-                          onClick={() => openFilteredReports({ [filterField]: row.groupKey, groupBy: groupByKey })}
-                        >
-                          <ExternalLink size={12} /> View
-                        </button>
+                        <div className="op-v2-share-cell">
+                          <div className="op-v2-share-track">
+                            <div className="op-v2-share-fill" style={{ width: `${Math.max(share > 0 ? 6 : 0, share)}%` }} />
+                          </div>
+                          <span>{share}%</span>
+                        </div>
                       </td>
-                    )}
-                  </tr>
-                ))
+                      <td>
+                        ₹{formatInr(row.netCollection)}
+                        {canDrill && <ChevronRight size={14} className="op-v2-chev" />}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
+            {allRows.length > 0 && (
+              <tfoot>
+                <tr>
+                  <td>Total · {allRows.length} rows</td>
+                  <td>{formatCount(sumNewM)}</td>
+                  <td>{formatCount(sumNewF)}</td>
+                  <td>{formatCount(sumNew)}</td>
+                  <td>{formatCount(sumOldM)}</td>
+                  <td>{formatCount(sumOldF)}</td>
+                  <td>{formatCount(sumOld)}</td>
+                  <td>{formatCount(sumTotal)}</td>
+                  <td>{formatPercent(sumTotal, totalAll)}</td>
+                  <td>₹{formatInr(sumNet)}</td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
-        <PaginationBar {...pag.paginationProps} />
+        {allRows.length > 25 && (
+          <div style={{ padding: '0 16px 12px' }}>
+            <PaginationBar {...pag.paginationProps} />
+          </div>
+        )}
       </>
     );
   };
@@ -367,180 +632,234 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
   const newNet = Number(dashboard?.newNetCollection || 0);
   const oldNet = Number(dashboard?.oldNetCollection || 0);
   const totalNet = Number(dashboard?.netCollection || 0);
+  const trendDays = (dashboard?.dailyTrend || []).length || 1;
 
   return (
-    <div className="old-reg-stack">
-      {/* Header & Filter Card */}
-      <div className="card form-card">
-        <div className="section-title" style={{ marginTop: 0 }}>
-          <div className="section-icon"><LayoutDashboard size={18} /></div>
-          <div className="section-heading-row" style={{ flex: 1 }}>
-            <div>
-              <h2>OP Registration &amp; Collection Dashboard</h2>
-              <p>
-                New/Old patient volume, gender split, OP registration fee collections, counter reconciliation, and doctor roster load.
-                {lastUpdated ? ` · Updated ${lastUpdated}` : ''}
-              </p>
+    <div className="op-v2-stack">
+      {/* Header & Compact Filter Card */}
+      <div className="op-v2-card">
+        <div className="op-v2-header-top">
+          <div className="op-v2-title-group">
+            <div className="op-v2-title-icon">
+              <LayoutDashboard size={20} />
             </div>
-            <div className="actions">
-              <label
-                className="check-pill"
-                style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 7, padding: '6px 10px' }}
-              >
-                <input
-                  type="checkbox"
-                  checked={autoRefresh}
-                  onChange={e => setAutoRefresh(e.target.checked)}
-                />
-                Auto-refresh (30s)
-              </label>
+            <div>
+              <h2>OP Registration &amp; Collection</h2>
+              <p>Patient volume, fee collection and doctor load</p>
+            </div>
+          </div>
+
+          <div className="op-v2-header-actions">
+            {lastUpdated && (
+              <span className="op-v2-updated">
+                <span className={`op-v2-updated-dot ${autoRefresh ? 'live' : ''}`} />
+                Updated {lastUpdated}
+              </span>
+            )}
+
+            <label className="op-v2-switch" title="Auto-refresh every 30 seconds">
+              <input
+                type="checkbox"
+                checked={autoRefresh}
+                onChange={e => setAutoRefresh(e.target.checked)}
+              />
+              <span className="op-v2-switch-track" />
+              <span>Auto-refresh</span>
+            </label>
+
+            <button
+              type="button"
+              className="op-v2-btn"
+              onClick={() => loadDashboard(effectiveSource, filters)}
+              disabled={loading}
+            >
+              <RefreshCw size={14} className={loading ? 'spin' : ''} />
+              {loading ? 'Refreshing...' : 'Refresh'}
+            </button>
+
+            <div className="op-v2-dropdown-wrap" ref={exportWrapRef}>
               <button
                 type="button"
-                className="btn outline btn-sm"
-                onClick={() => loadDashboard(effectiveSource, filters)}
-                disabled={loading}
+                className="op-v2-btn"
+                aria-expanded={exportMenuOpen}
+                onClick={() => setExportMenuOpen(o => !o)}
               >
-                <RefreshCw size={14} /> {loading ? 'Refreshing...' : 'Refresh'}
+                <Download size={14} /> Export <ChevronDown size={13} />
               </button>
-              {onOpenReports && (
-                <button
-                  type="button"
-                  className="btn outline btn-sm"
-                  onClick={() => openFilteredReports()}
-                >
-                  <ExternalLink size={14} /> Open Detailed Reports
-                </button>
+              {exportMenuOpen && (
+                <div className="op-v2-dropdown" role="menu">
+                  <button type="button" disabled={!dashboard} onClick={() => handleExportSummaryPdf('download')}>
+                    <FileText size={14} /> Download Summary PDF
+                  </button>
+                  <button type="button" disabled={!dashboard} onClick={() => handleExportSummaryPdf('print')}>
+                    <Printer size={14} /> Print Summary
+                  </button>
+                  {onOpenReports && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExportMenuOpen(false);
+                        openFilteredReports();
+                      }}
+                    >
+                      <ExternalLink size={14} /> Open Detailed Reports
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </div>
         </div>
 
-        {canSelectSource && (
-          <div className="source-modes" style={{ marginBottom: 16 }}>
-            {SOURCE_OPTIONS.map(opt => {
-              const Icon = opt.icon;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`report-mode-card ${sourceFilter === opt.id ? 'active' : ''}`}
-                  onClick={() => handleSourceSelect(opt.id)}
-                >
-                  <div className="report-mode-icon"><Icon size={18} /></div>
-                  <div>
-                    <strong>{opt.title}</strong>
-                    <small>{opt.subtitle}</small>
+        <div className="op-v2-filter-row">
+          <div className="op-v2-presets" role="group" aria-label="Date range presets">
+            {DATE_PRESETS.map(p => (
+              <button
+                key={p.id}
+                type="button"
+                className={`op-v2-preset-btn ${datePreset === p.id ? 'active' : ''}`}
+                onClick={() => handleSelectPreset(p)}
+              >
+                {p.id === 'custom' && <CalendarDays size={13} />}
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <select
+            className="op-v2-select"
+            name="specialization"
+            value={filters.specialization}
+            onChange={handlePrimarySelect}
+            aria-label="Filter by specialization"
+          >
+            <option value="">All specializations</option>
+            {departments.map(d => (
+              <option key={d.id || d.name} value={d.name}>{d.name}</option>
+            ))}
+          </select>
+
+          <select
+            className="op-v2-select"
+            name="doctor"
+            value={filters.doctor}
+            onChange={handlePrimarySelect}
+            aria-label="Filter by doctor"
+          >
+            <option value="">All doctors</option>
+            {allDoctors.map(doc => (
+              <option key={doc} value={doc}>{doc}</option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            className={`op-v2-btn ${showMoreFilters || extraFilterCount > 0 ? 'active' : ''}`}
+            onClick={() => setShowMoreFilters(v => !v)}
+          >
+            <SlidersHorizontal size={14} />
+            More filters
+            {extraFilterCount > 0 && <span className="op-v2-filter-badge">{extraFilterCount}</span>}
+          </button>
+        </div>
+
+        {(datePreset === 'custom' || showMoreFilters) && (
+          <form
+            className="op-v2-more-panel"
+            onSubmit={e => {
+              e.preventDefault();
+              loadDashboard(effectiveSource, filters);
+            }}
+          >
+            {datePreset === 'custom' && (
+              <>
+                <div className="field">
+                  <label>From Date</label>
+                  <DateInput name="fromDate" value={filters.fromDate} onChange={handleFilterChange} />
+                </div>
+                <div className="field">
+                  <label>To Date</label>
+                  <DateInput name="toDate" value={filters.toDate} onChange={handleFilterChange} />
+                </div>
+              </>
+            )}
+
+            {showMoreFilters && (
+              <>
+                <div className="field">
+                  <label>Registration Type</label>
+                  <select name="regType" value={filters.regType} onChange={handleFilterChange}>
+                    <option value="ALL">All (New + Old)</option>
+                    <option value="NEW">New Only</option>
+                    <option value="OLD">Old / Revisit Only</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Unit</label>
+                  <select name="unitName" value={filters.unitName} onChange={handleFilterChange}>
+                    <option value="">All Units</option>
+                    {availableUnits.map(u => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Patient Type</label>
+                  <select name="patientType" value={filters.patientType} onChange={handleFilterChange}>
+                    <option value="">All Patient Types</option>
+                    {patientTypes.map(t => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Fee Type</label>
+                  <select name="feeType" value={filters.feeType} onChange={handleFilterChange}>
+                    <option value="">All Fee Types</option>
+                    {feeTypes.map(f => (
+                      <option key={f} value={f}>{f}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Case Type</label>
+                  <select name="caseType" value={filters.caseType} onChange={handleFilterChange}>
+                    <option value="">All Case Types</option>
+                    {caseTypes.map(c => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+                {canSelectSource && (
+                  <div className="field">
+                    <label>Patient Source</label>
+                    <select
+                      value={sourceFilter}
+                      onChange={e => {
+                        const nextSrc = e.target.value;
+                        setSourceFilter(nextSrc);
+                        loadDashboard(nextSrc, filters);
+                      }}
+                    >
+                      <option value="ALL">All Patients (Actual + System)</option>
+                      <option value="ACTUAL">Actual Patient List</option>
+                      <option value="SYSTEM">System Generated List</option>
+                    </select>
                   </div>
-                </button>
-              );
-            })}
-          </div>
+                )}
+              </>
+            )}
+
+            <div className="op-v2-more-actions">
+              <button type="button" className="op-v2-btn" onClick={handleReset}>
+                <RotateCcw size={13} /> Reset
+              </button>
+              <button type="submit" className="op-v2-btn primary" disabled={loading}>
+                <Filter size={13} /> Apply Filters
+              </button>
+            </div>
+          </form>
         )}
-
-        <form
-          onSubmit={e => {
-            e.preventDefault();
-            loadDashboard(effectiveSource, filters);
-          }}
-        >
-          <div className="five-col-grid" style={{ marginBottom: 14 }}>
-            <div className="field">
-              <label>From Date</label>
-              <DateInput name="fromDate" value={filters.fromDate} onChange={handleFilterChange} />
-            </div>
-            <div className="field">
-              <label>To Date</label>
-              <DateInput name="toDate" value={filters.toDate} onChange={handleFilterChange} />
-            </div>
-            <div className="field">
-              <label>Registration Type</label>
-              <select name="regType" value={filters.regType} onChange={handleFilterChange}>
-                <option value="ALL">All (New + Old)</option>
-                <option value="NEW">New Only</option>
-                <option value="OLD">Old / Revisit Only</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>Specialization</label>
-              <select name="specialization" value={filters.specialization} onChange={handleFilterChange}>
-                <option value="">All Specializations</option>
-                {departments.map(d => (
-                  <option key={d.id || d.name} value={d.name}>{d.name}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Doctor</label>
-              <select name="doctor" value={filters.doctor} onChange={handleFilterChange}>
-                <option value="">All Doctors</option>
-                {allDoctors.map(doc => (
-                  <option key={doc} value={doc}>{doc}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Unit</label>
-              <select name="unitName" value={filters.unitName} onChange={handleFilterChange}>
-                <option value="">All Units</option>
-                {availableUnits.map(u => (
-                  <option key={u} value={u}>{u}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Patient Type</label>
-              <select name="patientType" value={filters.patientType} onChange={handleFilterChange}>
-                <option value="">All Patient Types</option>
-                {patientTypes.map(t => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Fee Type</label>
-              <select name="feeType" value={filters.feeType} onChange={handleFilterChange}>
-                <option value="">All Fee Types</option>
-                {feeTypes.map(f => (
-                  <option key={f} value={f}>{f}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Case Type</label>
-              <select name="caseType" value={filters.caseType} onChange={handleFilterChange}>
-                <option value="">All Case Types</option>
-                {caseTypes.map(c => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="form-actions report-actions" style={{ marginBottom: 0 }}>
-            <button type="button" className="btn light btn-sm" onClick={handleReset}>
-              <RotateCcw size={14} /> Reset to Today
-            </button>
-            <button
-              type="button"
-              className="btn outline btn-sm"
-              disabled={!dashboard}
-              onClick={() => handleExportSummaryPdf('download')}
-            >
-              <FileText size={14} /> Download Summary PDF
-            </button>
-            <button
-              type="button"
-              className="btn outline btn-sm"
-              disabled={!dashboard}
-              onClick={() => handleExportSummaryPdf('print')}
-            >
-              <Printer size={14} /> Print Summary
-            </button>
-            <button type="submit" className="btn primary btn-sm" disabled={loading}>
-              <Filter size={14} /> {loading ? 'Loading...' : 'Apply Filters'}
-            </button>
-          </div>
-        </form>
 
         {error && (
           <div className="notice error" style={{ marginTop: 14 }}>
@@ -554,365 +873,448 @@ export default function OpDashboardScreen({ opDepartments: propDepts = [], onOpe
 
       {dashboard && (
         <>
-          {/* Section A: Registration & Gender Volume KPIs */}
-          <div className="op-dash-kpis">
-            <div className="stat op-kpi-card">
-              <div className="stat-icon blue"><Users /></div>
-              <div className="op-kpi-body">
-                <small>Total OP Registrations</small>
-                <strong>{dashboard.totalCount}</strong>
-                <span className="op-kpi-sub">
-                  {dashboard.uniquePatientCount} unique patients
-                  {canSelectSource ? ` · Actual ${dashboard.actualCount} / Sys ${dashboard.systemCount}` : ''}
-                </span>
-                {visitDelta && (
-                  <span className={`op-delta-badge ${visitDelta.tone}`}>{visitDelta.text}</span>
-                )}
+          {/* 4-Column KPI Row */}
+          <div className="op-v2-kpi-grid">
+            {/* Card 1: Total Registrations */}
+            <div className="op-v2-kpi-card">
+              <div>
+                <div className="op-v2-kpi-head">
+                  <span className="op-v2-kpi-ico"><Users size={14} /></span>
+                  <span>Total registrations</span>
+                </div>
+                <div className="op-v2-kpi-val">{formatCount(dashboard.totalCount)}</div>
+                <div className="op-v2-delta-row">
+                  {visitDelta ? (
+                    <>
+                      <span className={`op-v2-delta-pill ${visitDelta.tone}`}>
+                        {visitDelta.dir === 'up' ? <TrendingUp size={11} /> : visitDelta.dir === 'down' ? <TrendingDown size={11} /> : null}
+                        {visitDelta.pctText}
+                      </span>
+                      <span className="op-v2-delta-sub">{visitDelta.label}</span>
+                    </>
+                  ) : (
+                    <span className="op-v2-delta-sub">Selected period total</span>
+                  )}
+                </div>
+              </div>
+              <div>
+                <GenderSplitBar
+                  male={dashboard.totalMaleCount}
+                  female={dashboard.totalFemaleCount}
+                  other={dashboard.totalOtherCount}
+                  total={dashboard.totalCount}
+                />
+                <div className="op-v2-kpi-foot">
+                  {formatCount(dashboard.uniquePatientCount)} unique patients
+                  {canSelectSource ? ` · Actual ${formatCount(dashboard.actualCount)} / Sys ${formatCount(dashboard.systemCount)}` : ''}
+                </div>
               </div>
             </div>
 
-            <div className="stat op-kpi-card">
-              <div className="stat-icon green"><UserPlus /></div>
-              <div className="op-kpi-body">
-                <small>New Registrations ({formatPercent(dashboard.newCount, dashboard.totalCount)})</small>
-                <strong>{dashboard.newCount}</strong>
-                <span className="op-kpi-sub">
-                  Male: <b>{dashboard.newMaleCount}</b> · Female: <b>{dashboard.newFemaleCount}</b>
-                  {dashboard.newOtherCount > 0 ? ` · Other: ${dashboard.newOtherCount}` : ''}
-                </span>
+            {/* Card 2: New Registrations */}
+            <div className="op-v2-kpi-card">
+              <div>
+                <div className="op-v2-kpi-head">
+                  <span className="op-v2-kpi-ico"><UserPlus size={14} /></span>
+                  <span>New · {formatPercent(dashboard.newCount, dashboard.totalCount)} of total</span>
+                </div>
+                <div className="op-v2-kpi-val">{formatCount(dashboard.newCount)}</div>
+                <div className="op-v2-delta-row">
+                  <span className="op-v2-delta-sub">First-time OP visits</span>
+                </div>
               </div>
+              <GenderSplitBar
+                male={dashboard.newMaleCount}
+                female={dashboard.newFemaleCount}
+                other={dashboard.newOtherCount}
+                total={dashboard.newCount}
+              />
             </div>
 
-            <div className="stat op-kpi-card">
-              <div className="stat-icon purple"><UserCheck /></div>
-              <div className="op-kpi-body">
-                <small>Old / Revisit ({formatPercent(dashboard.oldCount, dashboard.totalCount)})</small>
-                <strong>{dashboard.oldCount}</strong>
-                <span className="op-kpi-sub">
-                  Male: <b>{dashboard.oldMaleCount}</b> · Female: <b>{dashboard.oldFemaleCount}</b>
-                  {dashboard.oldOtherCount > 0 ? ` · Other: ${dashboard.oldOtherCount}` : ''}
-                </span>
+            {/* Card 3: Old / Revisit */}
+            <div className="op-v2-kpi-card">
+              <div>
+                <div className="op-v2-kpi-head">
+                  <span className="op-v2-kpi-ico"><UserCheck size={14} /></span>
+                  <span>Old / revisit · {formatPercent(dashboard.oldCount, dashboard.totalCount)} of total</span>
+                </div>
+                <div className="op-v2-kpi-val">{formatCount(dashboard.oldCount)}</div>
+                <div className="op-v2-delta-row">
+                  <span className="op-v2-delta-sub">Follow-up OP visits</span>
+                </div>
               </div>
+              <GenderSplitBar
+                male={dashboard.oldMaleCount}
+                female={dashboard.oldFemaleCount}
+                other={dashboard.oldOtherCount}
+                total={dashboard.oldCount}
+              />
             </div>
 
-            <div className="stat op-kpi-card">
-              <div className="stat-icon teal"><BarChart3 /></div>
-              <div className="op-kpi-body">
-                <small>Gender Wise Total</small>
-                <strong>M {dashboard.totalMaleCount} / F {dashboard.totalFemaleCount}</strong>
-                <span className="op-kpi-sub">
-                  Male {formatPercent(dashboard.totalMaleCount, dashboard.totalCount)} · Female {formatPercent(dashboard.totalFemaleCount, dashboard.totalCount)}
-                  {dashboard.totalOtherCount > 0 ? ` · Other ${dashboard.totalOtherCount}` : ''}
-                </span>
+            {/* Card 4: Total Collection */}
+            <div className="op-v2-kpi-card">
+              <div>
+                <div className="op-v2-kpi-head">
+                  <span className="op-v2-kpi-ico">₹</span>
+                  <span>Total collection</span>
+                </div>
+                <div className="op-v2-kpi-val">₹{formatInr(totalNet)}</div>
+                <div className="op-v2-delta-row">
+                  {collectionDelta ? (
+                    <>
+                      <span className={`op-v2-delta-pill ${collectionDelta.tone}`}>
+                        {collectionDelta.dir === 'up' ? <TrendingUp size={11} /> : collectionDelta.dir === 'down' ? <TrendingDown size={11} /> : null}
+                        {collectionDelta.pctText}
+                      </span>
+                      <span className="op-v2-delta-sub">{collectionDelta.label}</span>
+                    </>
+                  ) : (
+                    <span className="op-v2-delta-sub">Net OP fee collected</span>
+                  )}
+                </div>
+              </div>
+              <div>
+                <div className="op-v2-coll-split">
+                  <div>
+                    <small>New</small>
+                    <strong>₹{formatInr(newNet)}</strong>
+                  </div>
+                  <div>
+                    <small>Old / revisit</small>
+                    <strong>₹{formatInr(oldNet)}</strong>
+                  </div>
+                </div>
+                <div className="op-v2-spark-wrap">
+                  <CollectionSparkline dailyTrend={dashboard.dailyTrend} />
+                  <div className="op-v2-kpi-foot" style={{ marginTop: 2 }}>
+                    Daily trend, {trendDays} {trendDays === 1 ? 'day' : 'days'} · {formatCount(dashboard.paidVisitCount)} paid visits
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Section B: OP Registration Collection KPI & Special Flags */}
-          <div className="op-dash-grid">
-            <div className="stat op-kpi-card">
-              <div className="stat-icon purple"><TrendingUp /></div>
-              <div className="op-kpi-body">
-                <small>New vs Old Collection</small>
-                <strong>
-                  New ₹ {formatMoney(newNet)} · Old ₹ {formatMoney(oldNet)} · Total ₹ {formatMoney(totalNet)}
-                </strong>
-                <span className="op-kpi-sub">
-                  New {formatPercent(newNet, totalNet)} · Old {formatPercent(oldNet, totalNet)} · {dashboard.paidVisitCount} paid visits
-                </span>
-                {collectionDelta && (
-                  <span className={`op-delta-badge ${collectionDelta.tone}`}>{collectionDelta.text}</span>
-                )}
-              </div>
+          {/* Special Flags Strip */}
+          <div className="op-v2-flags-strip">
+            <div className="op-v2-flag-item">
+              <span>MLC cases</span>
+              <strong>{formatCount(dashboard.mlcCount)}</strong>
+              <small>{formatPercent(dashboard.mlcCount, dashboard.totalCount)} of visits</small>
             </div>
-
-            <div className="card form-card">
-              <div className="section-title" style={{ marginTop: 0 }}>
-                <div className="section-icon"><Users size={18} /></div>
-                <div>
-                  <h2>Special Flags</h2>
-                  <p>Medico-Legal (MLC) count, ABHA ID, and Aadhar coverage.</p>
-                </div>
-              </div>
-
-              <div className="op-flag-pills">
-                <div className="op-flag-box warn">
-                  <small>MLC Cases</small>
-                  <strong>{dashboard.mlcCount}</strong>
-                  <span>{formatPercent(dashboard.mlcCount, dashboard.totalCount)} of visits</span>
-                </div>
-                <div className="op-flag-box info">
-                  <small>ABHA Linked Visits</small>
-                  <strong>{dashboard.abhaLinkedCount}</strong>
-                  <span>{formatPercent(dashboard.abhaLinkedCount, dashboard.totalCount)} coverage</span>
-                </div>
-                <div className="op-flag-box neutral">
-                  <small>Aadhar Linked Visits</small>
-                  <strong>{dashboard.aadharLinkedCount}</strong>
-                  <span>{formatPercent(dashboard.aadharLinkedCount, dashboard.totalCount)} coverage</span>
-                </div>
-              </div>
+            <div className="op-v2-flag-item">
+              <span>ABHA linked</span>
+              <strong>{formatCount(dashboard.abhaLinkedCount)}</strong>
+              <small>{formatPercent(dashboard.abhaLinkedCount, dashboard.totalCount)} coverage</small>
+            </div>
+            <div className="op-v2-flag-item">
+              <span>Aadhaar linked</span>
+              <strong>{formatCount(dashboard.aadharLinkedCount)}</strong>
+              <small>{formatPercent(dashboard.aadharLinkedCount, dashboard.totalCount)} coverage</small>
             </div>
           </div>
 
-          {/* Daily Trend (shown when range spans multiple days) */}
-          {(dashboard.dailyTrend || []).length > 1 && (
-            <div className="card form-card">
-              <div className="section-title" style={{ marginTop: 0 }}>
-                <div className="section-icon"><TrendingUp size={18} /></div>
-                <div>
-                  <h2>Daily Registration &amp; Collection Trend</h2>
-                  <p>Day-by-day New vs Old OP visits and net registration collection across the selected period.</p>
-                </div>
-              </div>
-              <div className="op-trend-scroll">
-                <div className="op-trend-bars">
-                  {dashboard.dailyTrend.map(day => {
-                    const totalH = Math.max(day.totalCount > 0 ? 8 : 2, Math.round((day.totalCount / dailyMaxTotal) * 120));
-                    const newH = day.totalCount > 0 ? Math.round((day.newCount / day.totalCount) * totalH) : 0;
-                    const oldH = Math.max(0, totalH - newH);
+          {/* Categorized Breakdown Table Card */}
+          <div className="op-v2-table-card">
+            <div className="op-v2-tab-groups">
+              <div className="op-v2-tab-group">
+                <div className="op-v2-tab-group-label">Clinical</div>
+                <div className="op-v2-tab-group-btns">
+                  {CLINICAL_TABS.map(t => {
+                    const Icon = t.icon;
                     return (
-                      <div
-                        key={day.date}
-                        className="op-trend-col"
-                        title={`${formatIsoToDdMmYyyy(day.date)}: Total ${day.totalCount} (New ${day.newCount}, Old ${day.oldCount}) · ₹ ${formatMoney(day.netCollection)}`}
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`op-v2-tab-btn ${activeTab === t.id ? 'active' : ''}`}
+                        onClick={() => handleTabChange(t.id)}
                       >
-                        <div className="op-trend-val">{day.totalCount}</div>
-                        <div className="op-trend-stack" style={{ height: 120 }}>
-                          <div className="op-trend-seg old" style={{ height: oldH }} />
-                          <div className="op-trend-seg new" style={{ height: newH }} />
-                        </div>
-                        <div className="op-trend-date">{String(day.date).slice(5)}</div>
-                        <div className="op-trend-amt">₹{Math.round(Number(day.netCollection || 0))}</div>
-                      </div>
+                        <Icon size={14} /> {t.label}
+                      </button>
                     );
                   })}
                 </div>
               </div>
-              <div className="op-trend-legend">
-                <span><i className="dot new" /> New Visits</span>
-                <span><i className="dot old" /> Old / Revisit</span>
+
+              <div className="op-v2-tab-group">
+                <div className="op-v2-tab-group-label">Operations</div>
+                <div className="op-v2-tab-group-btns">
+                  {OPERATIONS_TABS.map(t => {
+                    const Icon = t.icon;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`op-v2-tab-btn ${activeTab === t.id ? 'active' : ''}`}
+                        onClick={() => handleTabChange(t.id)}
+                      >
+                        <Icon size={14} /> {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          )}
 
-          {/* Detailed Breakdown Tabs */}
-          <div className="card form-card">
-            <div className="tabs" style={{ flexWrap: 'wrap' }}>
-              {BREAKDOWN_TABS.map(t => {
-                const Icon = t.icon;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={activeTab === t.id ? 'selected' : ''}
-                    onClick={() => setActiveTab(t.id)}
-                  >
-                    <Icon size={15} /> {t.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {activeTab === 'specialization' && renderGroupTable(specPag, 'Specialization', 'specialization', 'specialization', false)}
-            {activeTab === 'patientType' && renderGroupTable(patTypePag, 'Patient Type', 'patientType', 'patientType')}
-            {activeTab === 'caseType' && renderGroupTable(caseTypePag, 'Case Type', 'caseType', 'caseType')}
+            {activeTab === 'specialization' && renderGroupTable(specPag, sortedSpec, 'Specialization', 'specialization', 'specialization')}
+            {activeTab === 'patientType' && renderGroupTable(patTypePag, sortedPatType, 'Patient Type', 'patientType', 'patientType')}
+            {activeTab === 'caseType' && renderGroupTable(caseTypePag, sortedCaseType, 'Case Type', 'caseType', 'caseType')}
 
             {activeTab === 'doctor' && (
               <>
-                <div className="table-wrap">
-                  <table>
+                <div className="op-v2-table-scroll">
+                  <table className="op-v2-table">
                     <thead>
                       <tr>
-                        <th>Doctor</th>
-                        <th>Specialization</th>
-                        <th>Unit</th>
-                        <th>New</th>
-                        <th>Old</th>
-                        <th>Total Visits</th>
-                        <th>Gross Fee</th>
-                        <th>Charity</th>
-                        <th>Net Collection</th>
-                        {onOpenReports && <th>Drill-down</th>}
+                        <th onClick={() => toggleSort('doctor')}><span className="op-v2-th-inner">Doctor {renderSortIcon('doctor')}</span></th>
+                        <th onClick={() => toggleSort('specialization')}><span className="op-v2-th-inner">Specialization {renderSortIcon('specialization')}</span></th>
+                        <th onClick={() => toggleSort('unitName')}><span className="op-v2-th-inner">Unit {renderSortIcon('unitName')}</span></th>
+                        <th onClick={() => toggleSort('newCount')}><span className="op-v2-th-inner">New {renderSortIcon('newCount')}</span></th>
+                        <th onClick={() => toggleSort('oldCount')}><span className="op-v2-th-inner">Old {renderSortIcon('oldCount')}</span></th>
+                        <th onClick={() => toggleSort('totalCount')}><span className="op-v2-th-inner">Total {renderSortIcon('totalCount')}</span></th>
+                        <th className="no-sort">Share</th>
+                        <th onClick={() => toggleSort('netCollection')}><span className="op-v2-th-inner">Collection {renderSortIcon('netCollection')}</span></th>
                       </tr>
                     </thead>
                     <tbody>
                       {docPag.pagedItems.length === 0 ? (
-                        <tr>
-                          <td colSpan={onOpenReports ? 10 : 9} className="empty-cell">
-                            No doctor consultations match the current filters.
-                          </td>
-                        </tr>
+                        <tr><td colSpan={8} className="empty-cell">No doctor consultations match the current filters.</td></tr>
                       ) : (
-                        docPag.pagedItems.map((row, idx) => (
-                          <tr key={`${row.doctor}-${row.specialization}-${row.unitName}-${idx}`}>
-                            <td><strong>{row.doctor}</strong></td>
-                            <td>{row.specialization}</td>
-                            <td>{row.unitName}</td>
-                            <td>{row.newCount}</td>
-                            <td>{row.oldCount}</td>
-                            <td><span className="pill">{row.totalCount}</span></td>
-                            <td>₹ {formatMoney(row.grossFee)}</td>
-                            <td>₹ {formatMoney(row.charity)}</td>
-                            <td><strong>₹ {formatMoney(row.netCollection)}</strong></td>
-                            {onOpenReports && (
+                        docPag.pagedItems.map((row, idx) => {
+                          const share = pctNum(row.totalCount, dashboard.totalCount);
+                          const canDrill = Boolean(onOpenReports) && row.doctor !== 'Unspecified';
+                          return (
+                            <tr
+                              key={`${row.doctor}-${row.specialization}-${row.unitName}-${idx}`}
+                              className={canDrill ? 'clickable' : ''}
+                              onClick={() => canDrill && openFilteredReports({
+                                doctor: row.doctor,
+                                specialization: row.specialization !== 'Unspecified' ? row.specialization : '',
+                                unitName: row.unitName !== 'Unspecified' ? row.unitName : '',
+                                groupBy: 'doctor'
+                              })}
+                            >
+                              <td>{row.doctor}</td>
+                              <td style={{ textAlign: 'left', color: '#475569' }}>{row.specialization}</td>
+                              <td style={{ textAlign: 'left', color: '#475569' }}>{row.unitName}</td>
+                              <td>{formatDashZero(row.newCount)}</td>
+                              <td>{formatDashZero(row.oldCount)}</td>
+                              <td><b>{formatCount(row.totalCount)}</b></td>
                               <td>
-                                <button
-                                  type="button"
-                                  className="btn outline btn-sm"
-                                  disabled={row.doctor === 'Unspecified'}
-                                  onClick={() => openFilteredReports({
-                                    doctor: row.doctor,
-                                    specialization: row.specialization !== 'Unspecified' ? row.specialization : '',
-                                    unitName: row.unitName !== 'Unspecified' ? row.unitName : '',
-                                    groupBy: 'doctor'
-                                  })}
-                                >
-                                  <ExternalLink size={12} /> View
-                                </button>
+                                <div className="op-v2-share-cell">
+                                  <div className="op-v2-share-track">
+                                    <div className="op-v2-share-fill" style={{ width: `${Math.max(share > 0 ? 6 : 0, share)}%` }} />
+                                  </div>
+                                  <span>{share}%</span>
+                                </div>
                               </td>
-                            )}
-                          </tr>
-                        ))
+                              <td>
+                                ₹{formatInr(row.netCollection)}
+                                {canDrill && <ChevronRight size={14} className="op-v2-chev" />}
+                              </td>
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
+                    {sortedDoc.length > 0 && (
+                      <tfoot>
+                        <tr>
+                          <td colSpan={3}>Total · {sortedDoc.length} rows</td>
+                          <td>{formatCount(sortedDoc.reduce((s, r) => s + Number(r.newCount || 0), 0))}</td>
+                          <td>{formatCount(sortedDoc.reduce((s, r) => s + Number(r.oldCount || 0), 0))}</td>
+                          <td>{formatCount(sortedDoc.reduce((s, r) => s + Number(r.totalCount || 0), 0))}</td>
+                          <td>{formatPercent(sortedDoc.reduce((s, r) => s + Number(r.totalCount || 0), 0), dashboard.totalCount)}</td>
+                          <td>₹{formatInr(sortedDoc.reduce((s, r) => s + Number(r.netCollection || 0), 0))}</td>
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
-                <PaginationBar {...docPag.paginationProps} />
+                {sortedDoc.length > 25 && (
+                  <div style={{ padding: '0 16px 12px' }}>
+                    <PaginationBar {...docPag.paginationProps} />
+                  </div>
+                )}
               </>
             )}
 
             {activeTab === 'counter' && (
               <>
-                <div className="table-wrap">
-                  <table>
+                <div className="op-v2-table-scroll">
+                  <table className="op-v2-table">
                     <thead>
                       <tr>
-                        <th>Counter / User</th>
-                        <th>New</th>
-                        <th>Old</th>
-                        <th>Total Visits</th>
-                        <th>Cash Net</th>
-                        <th>Non-Cash Net</th>
-                        <th>Gross Fee</th>
-                        <th>Charity</th>
-                        <th>Total Net Collection</th>
+                        <th onClick={() => toggleSort('username')}><span className="op-v2-th-inner">Counter / User {renderSortIcon('username')}</span></th>
+                        <th onClick={() => toggleSort('newCount')}><span className="op-v2-th-inner">New {renderSortIcon('newCount')}</span></th>
+                        <th onClick={() => toggleSort('oldCount')}><span className="op-v2-th-inner">Old {renderSortIcon('oldCount')}</span></th>
+                        <th onClick={() => toggleSort('totalCount')}><span className="op-v2-th-inner">Total {renderSortIcon('totalCount')}</span></th>
+                        <th onClick={() => toggleSort('cashCollection')}><span className="op-v2-th-inner">Cash Net {renderSortIcon('cashCollection')}</span></th>
+                        <th onClick={() => toggleSort('nonCashCollection')}><span className="op-v2-th-inner">Non-Cash Net {renderSortIcon('nonCashCollection')}</span></th>
+                        <th onClick={() => toggleSort('charity')}><span className="op-v2-th-inner">Charity {renderSortIcon('charity')}</span></th>
+                        <th onClick={() => toggleSort('netCollection')}><span className="op-v2-th-inner">Net Collection {renderSortIcon('netCollection')}</span></th>
                       </tr>
                     </thead>
                     <tbody>
                       {counterPag.pagedItems.length === 0 ? (
-                        <tr>
-                          <td colSpan={9} className="empty-cell">
-                            No counter activity found for the selected filters.
-                          </td>
-                        </tr>
+                        <tr><td colSpan={8} className="empty-cell">No counter activity found for the selected filters.</td></tr>
                       ) : (
                         counterPag.pagedItems.map(row => (
                           <tr key={row.username}>
-                            <td><strong>{row.username}</strong></td>
-                            <td>{row.newCount}</td>
-                            <td>{row.oldCount}</td>
-                            <td><span className="pill">{row.totalCount}</span></td>
-                            <td>₹ {formatMoney(row.cashCollection)}</td>
-                            <td>₹ {formatMoney(row.nonCashCollection)}</td>
-                            <td>₹ {formatMoney(row.grossFee)}</td>
-                            <td>₹ {formatMoney(row.charity)}</td>
-                            <td><strong>₹ {formatMoney(row.netCollection)}</strong></td>
+                            <td>{row.username}</td>
+                            <td>{formatDashZero(row.newCount)}</td>
+                            <td>{formatDashZero(row.oldCount)}</td>
+                            <td><b>{formatCount(row.totalCount)}</b></td>
+                            <td>₹{formatInr(row.cashCollection)}</td>
+                            <td>₹{formatInr(row.nonCashCollection)}</td>
+                            <td>₹{formatInr(row.charity)}</td>
+                            <td><b>₹{formatInr(row.netCollection)}</b></td>
                           </tr>
                         ))
                       )}
                     </tbody>
+                    {sortedCounter.length > 0 && (
+                      <tfoot>
+                        <tr>
+                          <td>Total · {sortedCounter.length} counters</td>
+                          <td>{formatCount(sortedCounter.reduce((s, r) => s + Number(r.newCount || 0), 0))}</td>
+                          <td>{formatCount(sortedCounter.reduce((s, r) => s + Number(r.oldCount || 0), 0))}</td>
+                          <td>{formatCount(sortedCounter.reduce((s, r) => s + Number(r.totalCount || 0), 0))}</td>
+                          <td>₹{formatInr(sortedCounter.reduce((s, r) => s + Number(r.cashCollection || 0), 0))}</td>
+                          <td>₹{formatInr(sortedCounter.reduce((s, r) => s + Number(r.nonCashCollection || 0), 0))}</td>
+                          <td>₹{formatInr(sortedCounter.reduce((s, r) => s + Number(r.charity || 0), 0))}</td>
+                          <td>₹{formatInr(sortedCounter.reduce((s, r) => s + Number(r.netCollection || 0), 0))}</td>
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
-                <PaginationBar {...counterPag.paginationProps} />
+                {sortedCounter.length > 25 && (
+                  <div style={{ padding: '0 16px 12px' }}>
+                    <PaginationBar {...counterPag.paginationProps} />
+                  </div>
+                )}
               </>
             )}
 
             {activeTab === 'roster' && (
               <>
-                <div className="table-wrap">
-                  <table>
+                <div className="op-v2-table-scroll">
+                  <table className="op-v2-table">
                     <thead>
                       <tr>
-                        <th>Specialization</th>
-                        <th>Rostered Doctor</th>
-                        <th>Unit</th>
-                        <th>Scheduled Fee</th>
-                        <th>Today New</th>
-                        <th>Today Old</th>
-                        <th>Today Total</th>
-                        <th>Today Net Collection</th>
+                        <th onClick={() => toggleSort('doctorName')}><span className="op-v2-th-inner">Rostered Doctor {renderSortIcon('doctorName')}</span></th>
+                        <th onClick={() => toggleSort('specialization')}><span className="op-v2-th-inner">Specialization {renderSortIcon('specialization')}</span></th>
+                        <th onClick={() => toggleSort('unitName')}><span className="op-v2-th-inner">Unit {renderSortIcon('unitName')}</span></th>
+                        <th onClick={() => toggleSort('scheduledFee')}><span className="op-v2-th-inner">Fee {renderSortIcon('scheduledFee')}</span></th>
+                        <th onClick={() => toggleSort('todayNewCount')}><span className="op-v2-th-inner">Today New {renderSortIcon('todayNewCount')}</span></th>
+                        <th onClick={() => toggleSort('todayOldCount')}><span className="op-v2-th-inner">Today Old {renderSortIcon('todayOldCount')}</span></th>
+                        <th onClick={() => toggleSort('todayTotalCount')}><span className="op-v2-th-inner">Today Total {renderSortIcon('todayTotalCount')}</span></th>
+                        <th onClick={() => toggleSort('todayNetCollection')}><span className="op-v2-th-inner">Today Collection {renderSortIcon('todayNetCollection')}</span></th>
                       </tr>
                     </thead>
                     <tbody>
                       {rosterPag.pagedItems.length === 0 ? (
-                        <tr>
-                          <td colSpan={8} className="empty-cell">
-                            No active doctor schedules found for today.
-                          </td>
-                        </tr>
+                        <tr><td colSpan={8} className="empty-cell">No active doctor schedules found for today.</td></tr>
                       ) : (
                         rosterPag.pagedItems.map((row, idx) => (
                           <tr key={`${row.specialization}-${row.doctorName}-${row.unitName}-${idx}`}>
-                            <td>{row.specialization}</td>
-                            <td><strong>{row.doctorName}</strong></td>
-                            <td>{row.unitName}</td>
-                            <td>₹ {formatMoney(row.scheduledFee)}</td>
-                            <td>{row.todayNewCount}</td>
-                            <td>{row.todayOldCount}</td>
+                            <td>{row.doctorName}</td>
+                            <td style={{ textAlign: 'left', color: '#475569' }}>{row.specialization}</td>
+                            <td style={{ textAlign: 'left', color: '#475569' }}>{row.unitName}</td>
+                            <td>₹{formatInr(row.scheduledFee)}</td>
+                            <td>{formatDashZero(row.todayNewCount)}</td>
+                            <td>{formatDashZero(row.todayOldCount)}</td>
                             <td>
                               <span className={`pill ${row.todayTotalCount === 0 ? 'warn' : ''}`}>
-                                {row.todayTotalCount}
+                                {formatCount(row.todayTotalCount)}
                               </span>
                             </td>
-                            <td><strong>₹ {formatMoney(row.todayNetCollection)}</strong></td>
+                            <td><b>₹{formatInr(row.todayNetCollection)}</b></td>
                           </tr>
                         ))
                       )}
                     </tbody>
+                    {sortedRoster.length > 0 && (
+                      <tfoot>
+                        <tr>
+                          <td colSpan={4}>Total · {sortedRoster.length} rostered</td>
+                          <td>{formatCount(sortedRoster.reduce((s, r) => s + Number(r.todayNewCount || 0), 0))}</td>
+                          <td>{formatCount(sortedRoster.reduce((s, r) => s + Number(r.todayOldCount || 0), 0))}</td>
+                          <td>{formatCount(sortedRoster.reduce((s, r) => s + Number(r.todayTotalCount || 0), 0))}</td>
+                          <td>₹{formatInr(sortedRoster.reduce((s, r) => s + Number(r.todayNetCollection || 0), 0))}</td>
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
-                <PaginationBar {...rosterPag.paginationProps} />
+                {sortedRoster.length > 25 && (
+                  <div style={{ padding: '0 16px 12px' }}>
+                    <PaginationBar {...rosterPag.paginationProps} />
+                  </div>
+                )}
               </>
             )}
 
             {activeTab === 'geography' && (
               <>
-                <div className="table-wrap">
-                  <table>
+                <div className="op-v2-table-scroll">
+                  <table className="op-v2-table">
                     <thead>
                       <tr>
-                        <th>District / City</th>
-                        <th>Mandal</th>
-                        <th>Village</th>
-                        <th>OP Visits</th>
-                        <th>Unique Patients</th>
-                        <th>Net Collection</th>
+                        <th onClick={() => toggleSort('district')}><span className="op-v2-th-inner">District / City {renderSortIcon('district')}</span></th>
+                        <th onClick={() => toggleSort('mandal')}><span className="op-v2-th-inner">Mandal {renderSortIcon('mandal')}</span></th>
+                        <th onClick={() => toggleSort('village')}><span className="op-v2-th-inner">Village {renderSortIcon('village')}</span></th>
+                        <th onClick={() => toggleSort('visitCount')}><span className="op-v2-th-inner">OP Visits {renderSortIcon('visitCount')}</span></th>
+                        <th onClick={() => toggleSort('uniquePatients')}><span className="op-v2-th-inner">Unique Patients {renderSortIcon('uniquePatients')}</span></th>
+                        <th className="no-sort">Share</th>
+                        <th onClick={() => toggleSort('netCollection')}><span className="op-v2-th-inner">Collection {renderSortIcon('netCollection')}</span></th>
                       </tr>
                     </thead>
                     <tbody>
                       {geoPag.pagedItems.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="empty-cell">
-                            No geographic data available for the selected filters.
-                          </td>
-                        </tr>
+                        <tr><td colSpan={7} className="empty-cell">No geographic data available for the selected filters.</td></tr>
                       ) : (
-                        geoPag.pagedItems.map((row, idx) => (
-                          <tr key={`${row.district}-${row.mandal}-${row.village}-${idx}`}>
-                            <td><strong>{row.district}</strong></td>
-                            <td>{row.mandal}</td>
-                            <td>{row.village}</td>
-                            <td><span className="pill">{row.visitCount}</span></td>
-                            <td>{row.uniquePatients}</td>
-                            <td><strong>₹ {formatMoney(row.netCollection)}</strong></td>
-                          </tr>
-                        ))
+                        geoPag.pagedItems.map((row, idx) => {
+                          const share = pctNum(row.visitCount, dashboard.totalCount);
+                          return (
+                            <tr key={`${row.district}-${row.mandal}-${row.village}-${idx}`}>
+                              <td>{row.district}</td>
+                              <td style={{ textAlign: 'left', color: '#475569' }}>{row.mandal}</td>
+                              <td style={{ textAlign: 'left', color: '#475569' }}>{row.village}</td>
+                              <td><b>{formatCount(row.visitCount)}</b></td>
+                              <td>{formatCount(row.uniquePatients)}</td>
+                              <td>
+                                <div className="op-v2-share-cell">
+                                  <div className="op-v2-share-track">
+                                    <div className="op-v2-share-fill" style={{ width: `${Math.max(share > 0 ? 6 : 0, share)}%` }} />
+                                  </div>
+                                  <span>{share}%</span>
+                                </div>
+                              </td>
+                              <td><b>₹{formatInr(row.netCollection)}</b></td>
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
+                    {sortedGeo.length > 0 && (
+                      <tfoot>
+                        <tr>
+                          <td colSpan={3}>Total · {sortedGeo.length} locations</td>
+                          <td>{formatCount(sortedGeo.reduce((s, r) => s + Number(r.visitCount || 0), 0))}</td>
+                          <td>{formatCount(sortedGeo.reduce((s, r) => s + Number(r.uniquePatients || 0), 0))}</td>
+                          <td>{formatPercent(sortedGeo.reduce((s, r) => s + Number(r.visitCount || 0), 0), dashboard.totalCount)}</td>
+                          <td>₹{formatInr(sortedGeo.reduce((s, r) => s + Number(r.netCollection || 0), 0))}</td>
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
-                <PaginationBar {...geoPag.paginationProps} />
+                {sortedGeo.length > 25 && (
+                  <div style={{ padding: '0 16px 12px' }}>
+                    <PaginationBar {...geoPag.paginationProps} />
+                  </div>
+                )}
               </>
             )}
           </div>

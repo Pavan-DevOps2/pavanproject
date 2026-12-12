@@ -66,7 +66,8 @@ export default function PharmacyIpIssueScreen() {
   // OP-style IP billing form
   const [medicineSearch, setMedicineSearch] = useState('');
   const [lines, setLines] = useState([]);
-  const [discountAmount, setDiscountAmount] = useState('0');
+  const [settlementMode, setSettlementMode] = useState('ADVANCE');
+  const [discountPercent, setDiscountPercent] = useState('0');
   const [advanceToApply, setAdvanceToApply] = useState('0.00');
   const [advanceManuallyEdited, setAdvanceManuallyEdited] = useState(false);
   const [paidAmount, setPaidAmount] = useState('0.00');
@@ -95,9 +96,44 @@ export default function PharmacyIpIssueScreen() {
   const [returnTarget, setReturnTarget] = useState(null);
   const [returnQtys, setReturnQtys] = useState({});
   const [returnRemarks, setReturnRemarks] = useState('');
+  const getActiveBilledDrugNames = ctx =>
+    new Set(
+      (ctx?.issuedSales || [])
+        .filter(s => s.status !== 'CANCELLED')
+        .flatMap(s =>
+          (s.items || [])
+            .filter(it => Number(it.quantity || 0) - Number(it.returnedQty || 0) > 0)
+            .map(it => (it.medicineName || '').trim().toLowerCase())
+        )
+        .filter(Boolean)
+    );
+
+  const isMarOrderBilled = (order, billedNames, medsList) => {
+    const q = (order?.drugName || '').trim().toLowerCase();
+    if (!q) return false;
+    if (billedNames.has(q)) return true;
+    const match =
+      medsList.find(m => m.name.toLowerCase() === q) ||
+      medsList.find(m => m.name.toLowerCase().includes(q) || (m.genericName || '').toLowerCase().includes(q));
+    if (match && billedNames.has((match.name || '').trim().toLowerCase())) {
+      return true;
+    }
+    for (const billed of billedNames) {
+      if (billed.includes(q) || q.includes(billed)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const unbilledMarOrders = useMemo(() => {
+    const activeOrders = ipContext?.activeMarOrders || [];
+    const billedNames = getActiveBilledDrugNames(ipContext);
+    return activeOrders.filter(o => !isMarOrderBilled(o, billedNames, medicines));
+  }, [ipContext, medicines]);
+
   const advancesPag = usePagination(ipContext?.advances || [], 10);
-  const marOrdersPag = usePagination(ipContext?.activeMarOrders || [], 10);
-  const roundMedsPag = usePagination(ipContext?.roundMedications || [], 10);
+  const marOrdersPag = usePagination(unbilledMarOrders, 10);
   const issuedSalesPag = usePagination(ipContext?.issuedSales || [], 10);
   const consolidatedPag = usePagination(ipSummary?.consolidatedItems || [], 10);
 
@@ -143,12 +179,10 @@ export default function PharmacyIpIssueScreen() {
       setIpSummary(sumRes.data);
 
       if (autoPopulateMar && ctx && ctx.admissionStatus !== 'DISCHARGED') {
+        const availAdv = Number(ctx.availableAdvanceBalance || 0);
+        setSettlementMode(availAdv > 0 ? 'ADVANCE' : 'PAID_NOW');
         const activeOrders = ctx.activeMarOrders || [];
-        const issuedDrugNames = new Set(
-          (ctx.issuedSales || [])
-            .filter(s => s.status !== 'CANCELLED')
-            .flatMap(s => (s.items || []).map(it => (it.medicineName || '').trim().toLowerCase()))
-        );
+        const issuedDrugNames = getActiveBilledDrugNames(ctx);
         let currentMeds = medicines;
         if (currentMeds.length === 0) {
           try {
@@ -160,10 +194,11 @@ export default function PharmacyIpIssueScreen() {
         }
         let addedCount = 0;
         for (const o of activeOrders) {
+          if (isMarOrderBilled(o, issuedDrugNames, currentMeds)) continue;
           const q = (o.drugName || '').trim().toLowerCase();
           const match = currentMeds.find(m => m.name.toLowerCase() === q)
             || currentMeds.find(m => m.name.toLowerCase().includes(q) || (m.genericName || '').toLowerCase().includes(q));
-          if (match && Number(match.totalAvailableQty || 0) > 0 && !issuedDrugNames.has(match.name.trim().toLowerCase())) {
+          if (match && Number(match.totalAvailableQty || 0) > 0) {
             const days = computeInclusiveMarDays(o.startDate, o.endDate);
             const qty = calculateRxQuantity(o.frequency, days);
             await addMedLine(match, qty);
@@ -193,7 +228,8 @@ export default function PharmacyIpIssueScreen() {
     setCollectTarget(null);
     setReturnTarget(null);
     setLines([]);
-    setDiscountAmount('0');
+    setSettlementMode('ADVANCE');
+    setDiscountPercent('0');
     setAdvanceToApply('0.00');
     setAdvanceManuallyEdited(false);
     setPaidAmount('0.00');
@@ -215,13 +251,28 @@ export default function PharmacyIpIssueScreen() {
       gross += g;
       tax += t;
     }
-    const disc = Math.max(0, Number(discountAmount || 0));
+    const pct = Math.min(100, Math.max(0, Number(discountPercent || 0)));
+    const disc = ((gross + tax) * pct) / 100;
     const net = Math.max(0, gross + tax - disc);
-    return { gross, tax, disc, net };
-  }, [lines, discountAmount]);
+    return { gross, tax, pct, disc, net };
+  }, [lines, discountPercent]);
 
   useEffect(() => {
+    if (settlementMode === 'ADVANCE' && availableAdvance <= 0) {
+      setSettlementMode('PAID_NOW');
+      return;
+    }
     const maxAdv = Math.min(availableAdvance, totals.net);
+    if (settlementMode === 'ADVANCE') {
+      setAdvanceToApply(maxAdv.toFixed(2));
+      setPaidAmount(Math.max(0, totals.net - maxAdv).toFixed(2));
+      return;
+    }
+    if (settlementMode === 'PAID_NOW') {
+      setAdvanceToApply('0.00');
+      setPaidAmount(totals.net.toFixed(2));
+      return;
+    }
     let effectiveAdv = Number(advanceToApply || 0);
     if (!advanceManuallyEdited) {
       effectiveAdv = maxAdv;
@@ -234,7 +285,7 @@ export default function PharmacyIpIssueScreen() {
     if (!paidManuallyEdited) {
       setPaidAmount(remAfterAdv.toFixed(2));
     }
-  }, [totals.net, availableAdvance, advanceManuallyEdited, paidManuallyEdited]);
+  }, [totals.net, availableAdvance, settlementMode, advanceManuallyEdited, paidManuallyEdited]);
 
   useEffect(() => {
     if (!ipSummary) return;
@@ -371,7 +422,7 @@ export default function PharmacyIpIssueScreen() {
         encounterType: 'IP',
         ipid: ipContext.ipid,
         billDate: getTodayIso(),
-        discountAmount: Number(discountAmount || 0),
+        discountAmount: Number(totals.disc.toFixed(2)),
         advanceAmount: advanceToApply === '' ? 0 : Number(advanceToApply),
         paidAmount: paidAmount === '' ? 0 : Number(paidAmount),
         paymentMode,
@@ -398,7 +449,7 @@ export default function PharmacyIpIssueScreen() {
       }
       setLines([]);
       setMedicineSearch('');
-      setDiscountAmount('0');
+      setDiscountPercent('0');
       setAdvanceToApply('0.00');
       setAdvanceManuallyEdited(false);
       setPaidAmount('0.00');
@@ -802,30 +853,30 @@ export default function PharmacyIpIssueScreen() {
                 </div>
               )}
 
-              <div className="five-col-grid" style={{ marginBottom: 14 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
+                  gap: 12,
+                  marginBottom: 14
+                }}
+              >
                 <div className="field">
-                  <label>Discount (₹)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={discountAmount}
-                    onChange={e => setDiscountAmount(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label>Use IP Advance (Avail: ₹{formatMoney(availableAdvance)})</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max={Math.min(availableAdvance, totals.net)}
-                    value={advanceToApply}
+                  <label>Settlement Type</label>
+                  <select
+                    value={settlementMode}
                     onChange={e => {
-                      setAdvanceManuallyEdited(true);
-                      setAdvanceToApply(e.target.value);
+                      setSettlementMode(e.target.value);
+                      setAdvanceManuallyEdited(false);
+                      setPaidManuallyEdited(false);
                     }}
-                  />
+                  >
+                    <option value="ADVANCE" disabled={availableAdvance <= 0}>
+                      Adjust from Advance {availableAdvance <= 0 ? '(No Balance)' : `(₹${formatMoney(availableAdvance)})`}
+                    </option>
+                    <option value="PAID_NOW">Paid Now (Cash / UPI / Card)</option>
+                    <option value="SPLIT">Split / Credit Due</option>
+                  </select>
                 </div>
                 <div className="field">
                   <label>Payment Mode</label>
@@ -836,12 +887,39 @@ export default function PharmacyIpIssueScreen() {
                   </select>
                 </div>
                 <div className="field">
+                  <label>Discount (%)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="100"
+                    value={discountPercent}
+                    onChange={e => setDiscountPercent(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label>Use IP Advance (Avail: ₹{formatMoney(availableAdvance)})</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max={Math.min(availableAdvance, totals.net)}
+                    disabled={settlementMode !== 'SPLIT'}
+                    value={advanceToApply}
+                    onChange={e => {
+                      setAdvanceManuallyEdited(true);
+                      setAdvanceToApply(e.target.value);
+                    }}
+                  />
+                </div>
+                <div className="field">
                   <label>Paid Now (₹)</label>
                   <input
                     type="number"
                     step="0.01"
                     min="0"
                     max={Math.max(0, totals.net - effectiveAdvPreview)}
+                    disabled={settlementMode !== 'SPLIT'}
                     value={paidAmount}
                     onChange={e => {
                       setPaidManuallyEdited(true);
@@ -859,7 +937,7 @@ export default function PharmacyIpIssueScreen() {
                 </div>
               </div>
 
-              <div className="id-row" style={{ gridTemplateColumns: 'repeat(5, 1fr)', marginBottom: 18 }}>
+              <div className="id-row" style={{ gridTemplateColumns: 'repeat(6, 1fr)', marginBottom: 18 }}>
                 <div>
                   <small>GROSS AMOUNT</small>
                   <strong>₹{formatMoney(totals.gross)}</strong>
@@ -867,6 +945,10 @@ export default function PharmacyIpIssueScreen() {
                 <div>
                   <small>GST TAX</small>
                   <strong>₹{formatMoney(totals.tax)}</strong>
+                </div>
+                <div>
+                  <small>DISCOUNT ({totals.pct.toFixed(2).replace(/\.00$/, '')}%)</small>
+                  <strong>-₹{formatMoney(totals.disc)}</strong>
                 </div>
                 <div>
                   <small>NET PAYABLE (AFTER DISC)</small>
@@ -1087,13 +1169,13 @@ export default function PharmacyIpIssueScreen() {
             <div className="section-title" style={{ marginTop: 0 }}>
               <div className="section-icon"><ClipboardList size={18} /></div>
               <div>
-                <h2>Active Nursing MAR Orders ({(ipContext.activeMarOrders || []).length})</h2>
-                <p>Click Match &amp; Add to copy ordered medications into the IP Pharmacy Billing grid above.</p>
+                <h2>Active Nursing MAR Orders ({unbilledMarOrders.length})</h2>
+                <p>Only unbilled active medication orders appear here; click Match &amp; Add to copy into IP Pharmacy Billing.</p>
               </div>
             </div>
 
-            {!ipContext.activeMarOrders || ipContext.activeMarOrders.length === 0 ? (
-              <div className="empty">No active medication orders on Nursing MAR for this patient.</div>
+            {unbilledMarOrders.length === 0 ? (
+              <div className="empty">No unbilled active medication orders on Nursing MAR for this patient.</div>
             ) : (
               <>
               <div className="table-wrap">
@@ -1137,30 +1219,6 @@ export default function PharmacyIpIssueScreen() {
               </>
             )}
           </div>
-
-          {ipContext.roundMedications && ipContext.roundMedications.length > 0 && (
-            <div className="card form-card">
-              <div className="section-title" style={{ marginTop: 0 }}>
-                <div className="section-icon"><BedDouble size={18} /></div>
-                <div>
-                  <h2>IP Daily Round Medications ({ipContext.roundMedications.length})</h2>
-                  <p>Medication notes recorded by doctors during ward rounds.</p>
-                </div>
-              </div>
-              <div style={{ display: 'grid', gap: 10 }}>
-                {roundMedsPag.pagedItems.map(r => (
-                  <div key={r.id} className="readonly-grid" style={{ padding: 12 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#6d8095' }}>
-                      <b>{r.roundCode} · {r.roundType} · Dr. {r.doctorName}</b>
-                      <span>{r.roundDateTime ? r.roundDateTime.replace('T', ' ').slice(0, 16) : ''}</span>
-                    </div>
-                    <div style={{ marginTop: 6, fontSize: 12, whiteSpace: 'pre-wrap' }}>{r.medications}</div>
-                  </div>
-                ))}
-              </div>
-              <PaginationBar {...roundMedsPag.paginationProps} />
-            </div>
-          )}
 
           {/* Inline Due Collection Form */}
           {collectTarget && (

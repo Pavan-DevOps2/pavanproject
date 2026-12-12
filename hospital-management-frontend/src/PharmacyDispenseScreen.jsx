@@ -41,7 +41,7 @@ export default function PharmacyDispenseScreen() {
   const [patientQuery, setPatientQuery] = useState('');
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [doctorName, setDoctorName] = useState('');
-  const [discountAmount, setDiscountAmount] = useState('0');
+  const [discountPercent, setDiscountPercent] = useState('0');
   const [paidAmount, setPaidAmount] = useState('0.00');
   const [paidManuallyEdited, setPaidManuallyEdited] = useState(false);
   const [paymentMode, setPaymentMode] = useState('CASH');
@@ -110,10 +110,12 @@ export default function PharmacyDispenseScreen() {
       gross += g;
       tax += t;
     }
-    const disc = Math.max(0, Number(discountAmount || 0));
-    const net = Math.max(0, gross + tax - disc);
-    return { gross, tax, disc, net };
-  }, [lines, discountAmount]);
+    const pct = Math.min(100, Math.max(0, Number(discountPercent || 0)));
+    const preDiscountTotal = gross + tax;
+    const disc = Number(((preDiscountTotal * pct) / 100).toFixed(2));
+    const net = Math.max(0, Number((preDiscountTotal - disc).toFixed(2)));
+    return { gross, tax, pct, disc, net };
+  }, [lines, discountPercent]);
 
   useEffect(() => {
     if (!paidManuallyEdited) {
@@ -238,7 +240,7 @@ export default function PharmacyDispenseScreen() {
         opid: selectedPatient.opid,
         doctorName: doctorName.trim() || selectedPatient.doctor || null,
         billDate: getTodayIso(),
-        discountAmount: Number(discountAmount || 0),
+        discountAmount: Number(totals.disc.toFixed(2)),
         paidAmount: paidAmount === '' ? null : Number(paidAmount),
         paymentMode,
         remarks: remarks.trim() || null,
@@ -261,7 +263,7 @@ export default function PharmacyDispenseScreen() {
       }
       setLines([]);
       setMedicineSearch('');
-      setDiscountAmount('0');
+      setDiscountPercent('0');
       setPaidAmount('0.00');
       setPaidManuallyEdited(false);
       setRemarks('');
@@ -591,22 +593,24 @@ export default function PharmacyDispenseScreen() {
 
           <div className="four-col-grid">
             <div className="field">
-              <label>Discount (₹)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={discountAmount}
-                onChange={e => setDiscountAmount(e.target.value)}
-              />
-            </div>
-            <div className="field">
               <label>Payment Mode</label>
               <select value={paymentMode} onChange={e => setPaymentMode(e.target.value)}>
                 <option value="CASH">Cash</option>
                 <option value="UPI">UPI</option>
                 <option value="CARD">Card</option>
               </select>
+            </div>
+            <div className="field">
+              <label>Discount (%)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                max="100"
+                value={discountPercent}
+                onChange={e => setDiscountPercent(e.target.value)}
+                placeholder="0"
+              />
             </div>
             <div className="field">
               <label>Paid Amount (₹)</label>
@@ -641,7 +645,7 @@ export default function PharmacyDispenseScreen() {
               <strong>₹{formatMoney(totals.tax)}</strong>
             </div>
             <div>
-              <small>DISCOUNT</small>
+              <small>DISCOUNT ({totals.pct.toFixed(2).replace(/\.00$/, '')}%)</small>
               <strong>₹{formatMoney(totals.disc)}</strong>
             </div>
             <div>
