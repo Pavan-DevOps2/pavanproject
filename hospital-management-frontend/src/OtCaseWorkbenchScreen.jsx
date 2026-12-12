@@ -512,28 +512,68 @@ export default function OtCaseWorkbenchScreen({ initialCaseId = null }) {
     const s = detail.summary;
     const win = window.open('', '_blank', 'width=820,height=900');
     if (!win) return;
-    win.document.write(`
-      <html><head><title>Informed Surgical &amp; Anesthesia Consent - ${s.otCaseNo}</title>
-      <style>body{font-family:Arial,sans-serif;padding:28px;line-height:1.5;color:#111}h2{margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{border:1px solid #ccc;padding:8px;font-size:13px}.sig{display:flex;justify-content:space-between;margin-top:46px}.sig div{width:30%;border-top:1px solid #333;padding-top:6px;font-size:12px}</style></head>
-      <body>
-        <h2>INFORMED SURGICAL &amp; ANESTHESIA CONSENT</h2>
-        <div>OT Case: <b>${s.otCaseNo}</b> · Date: ${s.scheduledDate || '-'}</div>
-        <table>
-          <tr><td><b>Patient Name</b></td><td>${s.patientName} (${s.age || '-'} ${s.ageUnit || ''} / ${s.gender || '-'})</td><td><b>UHID / IPID</b></td><td>${s.pmrn} / ${s.ipid || s.opid || '-'}</td></tr>
-          <tr><td><b>Planned Procedure</b></td><td>${s.procedureName} (Side: ${s.laterality})</td><td><b>Primary Surgeon</b></td><td>${s.primarySurgeon}</td></tr>
-          <tr><td><b>Anesthetist</b></td><td>${s.anesthetist || '-'}</td><td><b>Pre-Op Diagnosis</b></td><td>${detail.preOpDiagnosis || '-'}</td></tr>
-        </table>
-        <p>I, <b>${preopForm.consentSignatory || s.patientName}</b> (${preopForm.consentRelation || 'Self/Guardian'}), confirm that the nature, indications, alternatives, expected benefits, and potential risks (including bleeding, infection, reaction to anesthesia, or unforeseen complications) of the above procedure and anesthesia have been explained to me in a language I understand.</p>
-        <p>I hereby give consent for the performance of the procedure, administration of anesthesia, blood/blood product transfusion (if required), and histopathological examination of any removed tissue/specimens.</p>
-        <div class="sig">
-          <div>Patient / Authorized Signatory</div>
-          <div>Witness: ${preopForm.consentWitness || '________________'}</div>
-          <div>Surgeon / Anesthetist Signature</div>
-        </div>
-        <script>window.print();</script>
-      </body></html>
-    `);
-    win.document.close();
+    win.opener = null;
+    const doc = win.document;
+    doc.title = 'Informed Surgical & Anesthesia Consent';
+
+    const style = doc.createElement('style');
+    style.textContent = 'body{font-family:Arial,sans-serif;padding:28px;line-height:1.5;color:#111}h2{margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{border:1px solid #ccc;padding:8px;font-size:13px}.sig{display:flex;justify-content:space-between;margin-top:46px}.sig div{width:30%;border-top:1px solid #333;padding-top:6px;font-size:12px}';
+    doc.head.append(style);
+
+    const body = doc.body;
+    const text = (tag, value) => {
+      const element = doc.createElement(tag);
+      element.textContent = String(value ?? '');
+      return element;
+    };
+    const appendLabelValue = (row, label, value) => {
+      const labelCell = doc.createElement('td');
+      labelCell.append(text('b', label));
+      row.append(labelCell, text('td', value));
+    };
+    const heading = text('h2', 'INFORMED SURGICAL & ANESTHESIA CONSENT');
+    const caseLine = doc.createElement('div');
+    caseLine.append('OT Case: ', text('b', s.otCaseNo), ` · Date: ${s.scheduledDate || '-'}`);
+    const table = doc.createElement('table');
+    const rows = [
+      [
+        ['Patient Name', `${s.patientName} (${s.age || '-'} ${s.ageUnit || ''} / ${s.gender || '-'})`],
+        ['UHID / IPID', `${s.pmrn} / ${s.ipid || s.opid || '-'}`]
+      ],
+      [
+        ['Planned Procedure', `${s.procedureName} (Side: ${s.laterality})`],
+        ['Primary Surgeon', s.primarySurgeon]
+      ],
+      [
+        ['Anesthetist', s.anesthetist || '-'],
+        ['Pre-Op Diagnosis', detail.preOpDiagnosis || '-']
+      ]
+    ];
+    rows.forEach(values => {
+      const row = doc.createElement('tr');
+      values.forEach(([label, value]) => appendLabelValue(row, label, value));
+      table.append(row);
+    });
+
+    const consent = doc.createElement('p');
+    consent.append(
+      'I, ',
+      text('b', preopForm.consentSignatory || s.patientName),
+      ` (${preopForm.consentRelation || 'Self/Guardian'}), confirm that the nature, indications, alternatives, expected benefits, and potential risks (including bleeding, infection, reaction to anesthesia, or unforeseen complications) of the above procedure and anesthesia have been explained to me in a language I understand.`
+    );
+    const consentDetails = text(
+      'p',
+      'I hereby give consent for the performance of the procedure, administration of anesthesia, blood/blood product transfusion (if required), and histopathological examination of any removed tissue/specimens.'
+    );
+    const signatures = doc.createElement('div');
+    signatures.className = 'sig';
+    signatures.append(
+      text('div', 'Patient / Authorized Signatory'),
+      text('div', `Witness: ${preopForm.consentWitness || '________________'}`),
+      text('div', 'Surgeon / Anesthetist Signature')
+    );
+    body.replaceChildren(heading, caseLine, table, consent, consentDetails, signatures);
+    win.setTimeout(() => win.print(), 250);
   };
 
   const s = detail?.summary;

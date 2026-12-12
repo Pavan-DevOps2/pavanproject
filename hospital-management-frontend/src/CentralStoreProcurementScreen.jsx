@@ -19,7 +19,7 @@ import PaginationBar from './PaginationBar';
 import QuickStoreItemModal from './QuickStoreItemModal';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportStorePurchaseOrderPdf } from './pdfReportUtils';
-import { extractErrorMessage, formatIsoToDdMmYyyy, formatMoney, getTodayIso, scrollElementIntoView } from './opUtils';
+import { extractErrorMessage, formatIsoToDdMmYyyy, formatMoney, getTodayIso, openInvoicePreview, scrollElementIntoView } from './opUtils';
 
 const MAX_INVOICE_BYTES = 2 * 1024 * 1024; // 2 MB max upload
 const ALLOWED_INVOICE_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/jpg', 'image/png']);
@@ -274,24 +274,12 @@ export default function CentralStoreProcurementScreen() {
     try {
       const { data } = await getStoreGrnInvoiceFile(grnId);
       if (!data?.invoiceFileData) return;
-      const win = window.open('', '_blank');
-      if (win) {
-        if (String(data.invoiceFileType || '').includes('pdf')) {
-          win.document.write(
-            `<html><head><title>${data.invoiceFileName || data.grnNo}</title></head><body style="margin:0"><iframe src="${data.invoiceFileData}" style="border:0;width:100vw;height:100vh"></iframe></body></html>`
-          );
-        } else {
-          win.document.write(
-            `<html><head><title>${data.invoiceFileName || data.grnNo}</title></head><body style="margin:0;display:grid;place-items:center;background:#0f172a"><img src="${data.invoiceFileData}" style="max-width:100%;max-height:100vh"/></body></html>`
-          );
-        }
-        win.document.close();
-      } else {
-        const a = document.createElement('a');
-        a.href = data.invoiceFileData;
-        a.download = data.invoiceFileName || `${data.grnNo}-invoice`;
-        a.click();
-      }
+      openInvoicePreview(
+        data.invoiceFileData,
+        data.invoiceFileType,
+        data.invoiceFileName,
+        `${data.grnNo}-invoice`
+      );
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load GRN invoice file.') });
     }

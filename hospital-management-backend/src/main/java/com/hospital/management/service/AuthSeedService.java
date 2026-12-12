@@ -9,6 +9,8 @@ import com.hospital.management.repository.AppUserRepository;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,17 +28,20 @@ public class AuthSeedService {
     private final AppRoleRepository roleRepository;
     private final AppUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final Environment environment;
 
     public AuthSeedService(
         AppPermissionRepository permissionRepository,
         AppRoleRepository roleRepository,
         AppUserRepository userRepository,
-        PasswordEncoder passwordEncoder
+        PasswordEncoder passwordEncoder,
+        Environment environment
     ) {
         this.permissionRepository = permissionRepository;
         this.roleRepository = roleRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.environment = environment;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -45,7 +50,12 @@ public class AuthSeedService {
     public void seedAuthDefaults() {
         Map<String, AppPermission> perms = seedPermissions();
         Map<String, AppRole> roles = seedRoles(perms);
-        seedUsers(roles);
+        if (
+            environment.acceptsProfiles(Profiles.of("local-demo"))
+                && environment.getProperty("app.auth.seed-demo-users", Boolean.class, false)
+        ) {
+            seedUsers(roles);
+        }
     }
 
     private Map<String, AppPermission> seedPermissions() {
@@ -350,7 +360,7 @@ public class AuthSeedService {
             u.setRole(role);
             u.setActive(true);
             u.setLocked(false);
-            u.setMustChangePassword(false);
+            u.setMustChangePassword(true);
             userRepository.save(u);
         }
     }

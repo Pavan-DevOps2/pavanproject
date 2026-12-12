@@ -16,6 +16,7 @@ import com.hospital.management.repository.AppRoleRepository;
 import com.hospital.management.repository.AppUserRepository;
 import com.hospital.management.security.AuthenticatedUserPrincipal;
 import com.hospital.management.security.JwtService;
+import org.springframework.mock.env.MockEnvironment;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +56,57 @@ class AuthAndRbacServiceTest {
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void jwtServiceRejectsSigningKeysShorterThan32Bytes() {
+        assertThrows(IllegalArgumentException.class, () ->
+            new JwtService("too-short", 3600000L, new ObjectMapper())
+        );
+    }
+
+    @Test
+    void demoUsersAreNotSeededUnlessExplicitlyEnabled() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("local-demo");
+        AuthSeedService seedService = new AuthSeedService(
+            permissionRepository,
+            roleRepository,
+            userRepository,
+            passwordEncoder,
+            environment
+        );
+
+        seedService.seedAuthDefaults();
+
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void localDemoProfileSeedsUsersThatMustChangeTheirPasswords() {
+        when(permissionRepository.findByCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
+        when(permissionRepository.save(any(AppPermission.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(roleRepository.findByCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
+        when(roleRepository.save(any(AppRole.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(userRepository.existsByUsernameIgnoreCase(anyString())).thenReturn(false);
+        when(userRepository.existsByEmployeeCodeIgnoreCase(anyString())).thenReturn(false);
+        when(userRepository.save(any(AppUser.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("local-demo");
+        environment.setProperty("app.auth.seed-demo-users", "true");
+        AuthSeedService seedService = new AuthSeedService(
+            permissionRepository,
+            roleRepository,
+            userRepository,
+            passwordEncoder,
+            environment
+        );
+
+        seedService.seedAuthDefaults();
+
+        ArgumentCaptor<AppUser> userCaptor = ArgumentCaptor.forClass(AppUser.class);
+        verify(userRepository, times(15)).save(userCaptor.capture());
+        assertTrue(userCaptor.getAllValues().stream().allMatch(AppUser::isMustChangePassword));
     }
 
     @BeforeEach

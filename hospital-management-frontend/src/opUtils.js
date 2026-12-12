@@ -522,3 +522,33 @@ export function getGuardianLabel(title) {
     ? "Husband's Name"
     : "Father's Name";
 }
+
+export function openInvoicePreview(fileData, fileType, fileName, fallbackName) {
+  const rawType = String(fileType || '').trim().toLowerCase();
+  const mimeType = rawType === 'image/jpg' ? 'image/jpeg' : rawType;
+  if (!['application/pdf', 'image/jpeg', 'image/png'].includes(mimeType)) {
+    throw new Error('Unsupported invoice file type.');
+  }
+
+  const data = String(fileData || '');
+  const commaIndex = data.indexOf(',');
+  const base64 = data.startsWith('data:') ? data.slice(commaIndex + 1) : data;
+  if (!base64 || (data.startsWith('data:') && commaIndex < 0)) {
+    throw new Error('Invalid invoice file data.');
+  }
+
+  const binary = atob(base64);
+  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  const objectUrl = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+  const previewWindow = window.open(objectUrl, '_blank');
+  if (previewWindow) {
+    previewWindow.opener = null;
+  } else {
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = String(fileName || fallbackName || 'invoice');
+    link.rel = 'noopener';
+    link.click();
+  }
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+}

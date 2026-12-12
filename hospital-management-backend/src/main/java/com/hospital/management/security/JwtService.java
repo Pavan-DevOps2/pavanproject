@@ -28,11 +28,15 @@ public class JwtService {
     private final ObjectMapper objectMapper;
 
     public JwtService(
-        @Value("${app.jwt.secret:CarePointHmsSuperSecretJwtSigningKey2026ProductionReadyMinimum64Bytes!}") String secret,
+        @Value("${app.jwt.secret}") String secret,
         @Value("${app.jwt.expiration-ms:43200000}") long expirationMs,
         ObjectMapper objectMapper
     ) {
-        this.secretBytes = secret.getBytes(StandardCharsets.UTF_8);
+        byte[] key = secret == null ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
+        if (key.length < 32) {
+            throw new IllegalArgumentException("app.jwt.secret must contain at least 32 UTF-8 bytes");
+        }
+        this.secretBytes = key;
         this.expirationMs = expirationMs;
         this.objectMapper = objectMapper;
     }
