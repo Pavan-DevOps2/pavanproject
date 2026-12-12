@@ -56,6 +56,7 @@ export default function DoctorIpChartScreen({ preselectedIpid = '' }) {
     procedureName: '',
     specialty: '',
     laterality: 'NA',
+    lateralityOther: '',
     priority: 'ELECTIVE',
     preOpDiagnosis: '',
     remarks: ''
@@ -169,6 +170,13 @@ export default function DoctorIpChartScreen({ preselectedIpid = '' }) {
   const handleRequestOtSurgery = async e => {
     e.preventDefault();
     if (!selectedIpid || !chart?.admission) return;
+    const resolvedLaterality =
+      otForm.laterality === 'OTHERS' ? String(otForm.lateralityOther || '').trim() : otForm.laterality;
+    if (otForm.laterality === 'OTHERS' && !resolvedLaterality) {
+      setIsError(true);
+      setNotice('Please specify the Laterality / Side.');
+      return;
+    }
     setBusy(true);
     setNotice('');
     setIsError(false);
@@ -180,14 +188,14 @@ export default function DoctorIpChartScreen({ preselectedIpid = '' }) {
         procedureId: otForm.procedureId ? Number(otForm.procedureId) : null,
         procedureName: otForm.procedureName,
         specialty: otForm.specialty || admData.specialization || 'General Surgery',
-        laterality: otForm.laterality,
+        laterality: resolvedLaterality || 'NA',
         priority: otForm.priority,
         primarySurgeon: admData.doctor,
         preOpDiagnosis: otForm.preOpDiagnosis || admData.provisionalDiagnosis || '',
         remarks: otForm.remarks
       });
       setNotice(`OT Surgery Requisition created: ${data?.summary?.otCaseNo}`);
-      setOtForm({ procedureId: '', procedureName: '', specialty: '', laterality: 'NA', priority: 'ELECTIVE', preOpDiagnosis: '', remarks: '' });
+      setOtForm({ procedureId: '', procedureName: '', specialty: '', laterality: 'NA', lateralityOther: '', priority: 'ELECTIVE', preOpDiagnosis: '', remarks: '' });
       await loadChart(selectedIpid);
     } catch (err) {
       setIsError(true);
@@ -558,24 +566,37 @@ export default function DoctorIpChartScreen({ preselectedIpid = '' }) {
                     <div className="field">
                       <label>Laterality / Priority</label>
                       <div style={{ display: 'flex', gap: 6 }}>
-                        <input
-                          list="ip-ot-laterality-list"
+                        <select
                           value={otForm.laterality}
-                          onChange={e => setOtForm(f => ({ ...f, laterality: e.target.value }))}
-                          placeholder="Side / Laterality"
-                        />
-                        <datalist id="ip-ot-laterality-list">
-                          <option value="NA" />
-                          <option value="LEFT" />
-                          <option value="RIGHT" />
-                          <option value="BILATERAL" />
-                        </datalist>
+                          onChange={e =>
+                            setOtForm(f => ({
+                              ...f,
+                              laterality: e.target.value,
+                              lateralityOther: e.target.value === 'OTHERS' ? f.lateralityOther : ''
+                            }))
+                          }
+                        >
+                          <option value="NA">Not Applicable</option>
+                          <option value="LEFT">Left</option>
+                          <option value="RIGHT">Right</option>
+                          <option value="BILATERAL">Bilateral</option>
+                          <option value="OTHERS">Others (Specify)</option>
+                        </select>
                         <select value={otForm.priority} onChange={e => setOtForm(f => ({ ...f, priority: e.target.value }))}>
                           <option value="ELECTIVE">ELECTIVE</option>
                           <option value="URGENT">URGENT</option>
                           <option value="EMERGENCY">EMERGENCY</option>
                         </select>
                       </div>
+                      {otForm.laterality === 'OTHERS' && (
+                        <input
+                          style={{ marginTop: 6 }}
+                          required
+                          value={otForm.lateralityOther}
+                          onChange={e => setOtForm(f => ({ ...f, lateralityOther: e.target.value }))}
+                          placeholder="Specify side / anatomical site..."
+                        />
+                      )}
                     </div>
                     <div className="field">
                       <label>Pre-Op Diagnosis</label>

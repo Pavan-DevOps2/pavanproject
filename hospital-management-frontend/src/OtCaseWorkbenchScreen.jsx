@@ -33,6 +33,72 @@ import { extractErrorMessage, formatMoney, getTodayIso, scrollElementIntoView } 
 
 const AIRWAY_PRESETS = ['ETT', 'LMA', 'MASK', 'TRACHEOSTOMY', 'NONE_REGIONAL'];
 
+const INITIAL_PAC_FORM = {
+  asaGrade: 'ASA_I', mallampatiGrade: 'I', weightKg: '', heightCm: '',
+  bpSystolic: '', bpDiastolic: '', pulseBpm: '', spo2Pct: '99', respiratoryRate: '',
+  airwayNotes: '', comorbidities: '', currentMedications: '',
+  allergiesVerified: true, allergyDetails: '', npoHours: '8',
+  plannedAnesthesia: 'GA', preMedicationOrders: '', fitnessStatus: 'PENDING', highRiskNotes: ''
+};
+
+const INITIAL_PREOP_FORM = {
+  surgicalConsentSigned: false, anesthesiaConsentSigned: false,
+  highRiskConsentSigned: false, bloodConsentSigned: false,
+  consentSignatory: '', consentRelation: 'Self', consentWitness: '',
+  siteMarked: false, siteMarkedBy: '', npoVerified: false, skinPrepDone: false,
+  jewelryDenturesRemoved: false, idBandVerified: false, ivAccessPatent: false,
+  preOpAntibioticGiven: false, preOpAntibioticName: '',
+  labCleared: false, radiologyCleared: false, bloodReserved: false, billingCleared: false,
+  remarks: ''
+};
+
+const INITIAL_WHO_FORM = {
+  signInCompleted: false, signInIdentityConsentConfirmed: false, signInSiteMarkedConfirmed: false,
+  signInAnesthesiaMachineChecked: false, signInPulseOximeterOn: false, signInAllergyChecked: false,
+  signInAirwayRiskChecked: false, signInBloodLossRiskChecked: false,
+  timeOutCompleted: false, timeOutTeamIntroduced: false, timeOutPatientSiteConfirmed: false,
+  timeOutCriticalEventsReviewed: false, timeOutAntibioticWithin60Min: false,
+  timeOutImagingDisplayed: false, timeOutCssdSterilityVerified: false,
+  signOutCompleted: false, signOutProcedureRecorded: false, signOutEquipmentIssuesChecked: false,
+  signOutRecoveryConcernsReviewed: false, signOutSpecimensLabeled: false,
+  spongeCountInitial: 10, spongeCountAdded: 0, spongeCountFinal: 10,
+  instrumentCountInitial: 20, instrumentCountAdded: 0, instrumentCountFinal: 20,
+  needleCountInitial: 4, needleCountAdded: 0, needleCountFinal: 4,
+  countReconciled: false, countDiscrepancyNotes: ''
+};
+
+const INITIAL_ANESTH_FORM = {
+  anesthesiaType: 'GA', anesthetistName: '',
+  calledFromWardAt: '', holdingArrivedAt: '', wheelInAt: '', inductionAt: '',
+  intubationAt: '', incisionAt: '', closureAt: '', extubationAt: '', wheelOutAt: '',
+  airwayDevice: 'ETT', airwayDeviceOther: '', ettSize: '7.5',
+  inductionAgents: '', maintenanceAgents: '', regionalBlockDetails: '',
+  ivFluidsMl: 500, estimatedBloodLossMl: 50, urineOutputMl: 100,
+  bloodUnitsTransfused: 0, intraOpDrugsNotes: '', intraOpComplications: '', signRecord: false
+};
+
+const INITIAL_OP_NOTE_FORM = {
+  preOpDiagnosis: '', postOpDiagnosis: '', procedurePerformed: '',
+  surgeonName: '', assistantName: '', scrubNurseName: '', circulatingNurseName: '',
+  incisionType: '', intraOpFindings: '', operativeSteps: '', closureDetails: '',
+  drainsPlaced: '', specimensSent: '', histopathLabTestId: '',
+  intraOpComplications: '', postOpInstructions: '', signNote: false
+};
+
+const INITIAL_PACU_FORM = {
+  pacuBed: 'PACU-1',
+  pacuActivityScore: 2, pacuActivityMode: 'PRESET', pacuActivityOther: '',
+  pacuRespirationScore: 2, pacuRespirationMode: 'PRESET', pacuRespirationOther: '',
+  pacuCirculationScore: 2,
+  pacuConsciousnessScore: 2, pacuConsciousnessMode: 'PRESET', pacuConsciousnessOther: '',
+  pacuSpo2Score: 2, pacuPainVas: 2,
+  pacuVitalsNotes: '', pacuPonv: false, pacuDischargeStatus: 'IN_PACU',
+  pushPostOpOrders: false, npoPostOp: true, postOpDietType: 'NPO',
+  postOpAnalgesicDrug: 'Inj Paracetamol', postOpAnalgesicDose: '1 gm',
+  postOpAnalgesicRoute: 'IV', postOpAnalgesicFreq: 'TID',
+  postOpDrainLineType: '', postOpDrainSite: ''
+};
+
 const WHO_SIGN_IN_KEYS = [
   'signInIdentityConsentConfirmed',
   'signInSiteMarkedConfirmed',
@@ -116,74 +182,20 @@ export default function OtCaseWorkbenchScreen({ initialCaseId = null }) {
   const [pacMedSearch, setPacMedSearch] = useState('');
   const [anesthMedSearch, setAnesthMedSearch] = useState('');
 
-  const [pacForm, setPacForm] = useState({
-    asaGrade: 'ASA_I', mallampatiGrade: 'I', weightKg: '', heightCm: '',
-    bpSystolic: '', bpDiastolic: '', pulseBpm: '', spo2Pct: '99', respiratoryRate: '',
-    airwayNotes: '', comorbidities: '', currentMedications: '',
-    allergiesVerified: true, allergyDetails: '', npoHours: '8',
-    plannedAnesthesia: 'GA', preMedicationOrders: '', fitnessStatus: 'NORMAL', highRiskNotes: ''
-  });
+  const [pacForm, setPacForm] = useState(INITIAL_PAC_FORM);
 
-  const [preopForm, setPreopForm] = useState({
-    surgicalConsentSigned: false, anesthesiaConsentSigned: false,
-    highRiskConsentSigned: false, bloodConsentSigned: false,
-    consentSignatory: '', consentRelation: 'Self', consentWitness: '',
-    siteMarked: false, siteMarkedBy: '', npoVerified: false, skinPrepDone: false,
-    jewelryDenturesRemoved: false, idBandVerified: false, ivAccessPatent: false,
-    preOpAntibioticGiven: false, preOpAntibioticName: '',
-    labCleared: false, radiologyCleared: false, bloodReserved: false, billingCleared: false,
-    remarks: ''
-  });
+  const [preopForm, setPreopForm] = useState(INITIAL_PREOP_FORM);
 
-  const [whoForm, setWhoForm] = useState({
-    signInCompleted: false, signInIdentityConsentConfirmed: false, signInSiteMarkedConfirmed: false,
-    signInAnesthesiaMachineChecked: false, signInPulseOximeterOn: false, signInAllergyChecked: false,
-    signInAirwayRiskChecked: false, signInBloodLossRiskChecked: false,
-    timeOutCompleted: false, timeOutTeamIntroduced: false, timeOutPatientSiteConfirmed: false,
-    timeOutCriticalEventsReviewed: false, timeOutAntibioticWithin60Min: false,
-    timeOutImagingDisplayed: false, timeOutCssdSterilityVerified: false,
-    signOutCompleted: false, signOutProcedureRecorded: false, signOutEquipmentIssuesChecked: false,
-    signOutRecoveryConcernsReviewed: false, signOutSpecimensLabeled: false,
-    spongeCountInitial: 10, spongeCountAdded: 0, spongeCountFinal: 10,
-    instrumentCountInitial: 20, instrumentCountAdded: 0, instrumentCountFinal: 20,
-    needleCountInitial: 4, needleCountAdded: 0, needleCountFinal: 4,
-    countReconciled: false, countDiscrepancyNotes: ''
-  });
+  const [whoForm, setWhoForm] = useState(INITIAL_WHO_FORM);
 
-  const [anesthForm, setAnesthForm] = useState({
-    anesthesiaType: 'GA', anesthetistName: '',
-    calledFromWardAt: '', holdingArrivedAt: '', wheelInAt: '', inductionAt: '',
-    intubationAt: '', incisionAt: '', closureAt: '', extubationAt: '', wheelOutAt: '',
-    airwayDevice: 'ETT', airwayDeviceOther: '', ettSize: '7.5',
-    inductionAgents: '', maintenanceAgents: '', regionalBlockDetails: '',
-    ivFluidsMl: 500, estimatedBloodLossMl: 50, urineOutputMl: 100,
-    bloodUnitsTransfused: 0, intraOpDrugsNotes: '', intraOpComplications: '', signRecord: false
-  });
+  const [anesthForm, setAnesthForm] = useState(INITIAL_ANESTH_FORM);
   const [initialAnesthTimestamps, setInitialAnesthTimestamps] = useState({});
   const [vitalsRows, setVitalsRows] = useState([]);
   const [newVital, setNewVital] = useState({ time: '', hr: '78', bp: '120/80', spo2: '99', etco2: '35', temp: '98.4' });
 
-  const [opNoteForm, setOpNoteForm] = useState({
-    preOpDiagnosis: '', postOpDiagnosis: '', procedurePerformed: '',
-    surgeonName: '', assistantName: '', scrubNurseName: '', circulatingNurseName: '',
-    incisionType: '', intraOpFindings: '', operativeSteps: '', closureDetails: '',
-    drainsPlaced: '', specimensSent: '', histopathLabTestId: '',
-    intraOpComplications: '', postOpInstructions: '', signNote: false
-  });
+  const [opNoteForm, setOpNoteForm] = useState(INITIAL_OP_NOTE_FORM);
 
-  const [pacuForm, setPacuForm] = useState({
-    pacuBed: 'PACU-1',
-    pacuActivityScore: 2, pacuActivityMode: 'PRESET', pacuActivityOther: '',
-    pacuRespirationScore: 2, pacuRespirationMode: 'PRESET', pacuRespirationOther: '',
-    pacuCirculationScore: 2,
-    pacuConsciousnessScore: 2, pacuConsciousnessMode: 'PRESET', pacuConsciousnessOther: '',
-    pacuSpo2Score: 2, pacuPainVas: 2,
-    pacuVitalsNotes: '', pacuPonv: false, pacuDischargeStatus: 'IN_PACU',
-    pushPostOpOrders: false, npoPostOp: true, postOpDietType: 'NPO',
-    postOpAnalgesicDrug: 'Inj Paracetamol', postOpAnalgesicDose: '1 gm',
-    postOpAnalgesicRoute: 'IV', postOpAnalgesicFreq: 'TID',
-    postOpDrainLineType: '', postOpDrainSite: ''
-  });
+  const [pacuForm, setPacuForm] = useState(INITIAL_PACU_FORM);
 
   const [consForm, setConsForm] = useState({
     itemType: 'CONSUMABLE', medicineId: '', itemCode: '', itemName: '',
@@ -290,13 +302,10 @@ export default function OtCaseWorkbenchScreen({ initialCaseId = null }) {
         highRiskNotes: d.pac.highRiskNotes || ''
       });
     } else {
-      setPacForm(f => ({
-        ...f,
-        respiratoryRate: '',
-        allergyDetails: d.readiness?.drugAllergies || '',
-        fitnessStatus: 'PENDING',
-        highRiskNotes: ''
-      }));
+      setPacForm({
+        ...INITIAL_PAC_FORM,
+        allergyDetails: d.readiness?.drugAllergies || ''
+      });
     }
 
     if (d.preopClearance) {
@@ -323,13 +332,18 @@ export default function OtCaseWorkbenchScreen({ initialCaseId = null }) {
         billingCleared: Boolean(d.preopClearance.billingCleared),
         remarks: d.preopClearance.remarks || ''
       });
+    } else {
+      setPreopForm(INITIAL_PREOP_FORM);
     }
 
     if (d.whoChecklist) {
       setWhoForm({
+        ...INITIAL_WHO_FORM,
         ...d.whoChecklist,
         countDiscrepancyNotes: d.whoChecklist.countDiscrepancyNotes || ''
       });
+    } else {
+      setWhoForm(INITIAL_WHO_FORM);
     }
 
     if (d.anesthesiaRecord) {
@@ -372,6 +386,10 @@ export default function OtCaseWorkbenchScreen({ initialCaseId = null }) {
         setVitalsRows([]);
       }
     } else {
+      setAnesthForm({
+        ...INITIAL_ANESTH_FORM,
+        anesthetistName: s.anesthetist || ''
+      });
       setInitialAnesthTimestamps({});
       setVitalsRows([]);
     }
@@ -417,15 +435,16 @@ export default function OtCaseWorkbenchScreen({ initialCaseId = null }) {
         pacuDischargeStatus: n.pacuDischargeStatus || 'IN_PACU'
       }));
     } else {
-      setOpNoteForm(f => ({
-        ...f,
+      setOpNoteForm({
+        ...INITIAL_OP_NOTE_FORM,
         preOpDiagnosis: d.preOpDiagnosis || '',
         procedurePerformed: s.procedureName || '',
         surgeonName: s.primarySurgeon || '',
         assistantName: s.assistantSurgeon || '',
         scrubNurseName: s.scrubNurse || '',
         circulatingNurseName: s.circulatingNurse || ''
-      }));
+      });
+      setPacuForm(INITIAL_PACU_FORM);
     }
 
     setBillForm(bf => ({
@@ -437,6 +456,14 @@ export default function OtCaseWorkbenchScreen({ initialCaseId = null }) {
   const loadDetail = async (id = selectedId) => {
     if (!id) {
       setDetail(null);
+      setPacForm(INITIAL_PAC_FORM);
+      setPreopForm(INITIAL_PREOP_FORM);
+      setWhoForm(INITIAL_WHO_FORM);
+      setAnesthForm(INITIAL_ANESTH_FORM);
+      setInitialAnesthTimestamps({});
+      setVitalsRows([]);
+      setOpNoteForm(INITIAL_OP_NOTE_FORM);
+      setPacuForm(INITIAL_PACU_FORM);
       return;
     }
     try {
@@ -860,7 +887,12 @@ export default function OtCaseWorkbenchScreen({ initialCaseId = null }) {
                         cursor: 'pointer'
                       }}
                     >
-                      <input type="checkbox" checked={preopForm[k]} onChange={e => setPreopForm(f => ({ ...f, [k]: e.target.checked }))} />
+                      <input
+                        type="checkbox"
+                        checked={Boolean(preopForm[k])}
+                        onChange={e => setPreopForm(f => ({ ...f, [k]: e.target.checked }))}
+                        style={{ width: 16, height: 16, accentColor: '#0f766e', flexShrink: 0, cursor: 'pointer' }}
+                      />
                       <span style={{ fontSize: 13, fontWeight: 600 }}>{lbl}</span>
                     </label>
                   ))}
@@ -905,7 +937,12 @@ export default function OtCaseWorkbenchScreen({ initialCaseId = null }) {
                     ['billingCleared', 'Billing / Package Deposit OK']
                   ].map(([k, lbl]) => (
                     <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 8, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, cursor: 'pointer' }}>
-                      <input type="checkbox" checked={preopForm[k]} onChange={e => setPreopForm(f => ({ ...f, [k]: e.target.checked }))} />
+                      <input
+                        type="checkbox"
+                        checked={Boolean(preopForm[k])}
+                        onChange={e => setPreopForm(f => ({ ...f, [k]: e.target.checked }))}
+                        style={{ width: 16, height: 16, accentColor: '#0f766e', flexShrink: 0, cursor: 'pointer' }}
+                      />
                       <span style={{ fontSize: 12.5 }}>{lbl}</span>
                     </label>
                   ))}

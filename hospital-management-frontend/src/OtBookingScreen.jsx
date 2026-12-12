@@ -69,6 +69,7 @@ export default function OtBookingScreen({ onOpenCase }) {
     secondaryProcedures: '',
     specialty: 'General Surgery',
     laterality: 'NA',
+    lateralityOther: '',
     priority: 'ELECTIVE',
     otRoomId: '',
     scheduledDate: getTodayIso(),
@@ -81,6 +82,7 @@ export default function OtBookingScreen({ onOpenCase }) {
     scrubNurse: '',
     circulatingNurse: '',
     requiredEquipment: '',
+    requiredEquipmentOther: '',
     bloodRequirementNotes: '',
     preOpDiagnosis: '',
     npoInstruction: 'NPO 6 hours prior to surgery',
@@ -193,6 +195,20 @@ export default function OtBookingScreen({ onOpenCase }) {
       setNotice({ type: 'error', text: 'Primary Surgeon is required.' });
       return;
     }
+    const resolvedLaterality =
+      form.laterality === 'OTHERS' ? String(form.lateralityOther || '').trim() : form.laterality;
+    if (form.laterality === 'OTHERS' && !resolvedLaterality) {
+      setNotice({ type: 'error', text: 'Please specify the Laterality / Side.' });
+      return;
+    }
+    const resolvedEquipment =
+      form.requiredEquipment === 'OTHERS'
+        ? String(form.requiredEquipmentOther || '').trim()
+        : form.requiredEquipment;
+    if (form.requiredEquipment === 'OTHERS' && !resolvedEquipment) {
+      setNotice({ type: 'error', text: 'Please specify Required Equipment / CSSD Tray.' });
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -209,7 +225,7 @@ export default function OtBookingScreen({ onOpenCase }) {
         procedureName: form.procedureName,
         secondaryProcedures: form.secondaryProcedures,
         specialty: form.specialty,
-        laterality: form.laterality,
+        laterality: resolvedLaterality || 'NA',
         priority: form.priority,
         otRoomId: form.assignSlotNow && form.otRoomId ? Number(form.otRoomId) : null,
         scheduledDate: form.scheduledDate || null,
@@ -220,7 +236,7 @@ export default function OtBookingScreen({ onOpenCase }) {
         anesthetist: form.anesthetist,
         scrubNurse: form.scrubNurse,
         circulatingNurse: form.circulatingNurse,
-        requiredEquipment: form.requiredEquipment,
+        requiredEquipment: resolvedEquipment,
         bloodRequirementNotes: form.bloodRequirementNotes,
         preOpDiagnosis: form.preOpDiagnosis,
         npoInstruction: form.npoInstruction,
@@ -363,18 +379,31 @@ export default function OtBookingScreen({ onOpenCase }) {
               </div>
               <div className="field">
                 <label>Laterality / Side</label>
-                <input
-                  list="ot-laterality-list"
+                <select
                   value={form.laterality}
-                  onChange={e => setForm(f => ({ ...f, laterality: e.target.value }))}
-                  placeholder="Select or type side/site..."
-                />
-                <datalist id="ot-laterality-list">
+                  onChange={e =>
+                    setForm(f => ({
+                      ...f,
+                      laterality: e.target.value,
+                      lateralityOther: e.target.value === 'OTHERS' ? f.lateralityOther : ''
+                    }))
+                  }
+                >
                   <option value="NA">Not Applicable</option>
                   <option value="LEFT">Left</option>
                   <option value="RIGHT">Right</option>
                   <option value="BILATERAL">Bilateral</option>
-                </datalist>
+                  <option value="OTHERS">Others (Specify)</option>
+                </select>
+                {form.laterality === 'OTHERS' && (
+                  <input
+                    style={{ marginTop: 6 }}
+                    required
+                    value={form.lateralityOther}
+                    onChange={e => setForm(f => ({ ...f, lateralityOther: e.target.value }))}
+                    placeholder="Specify side / anatomical site..."
+                  />
+                )}
               </div>
               <div className="field">
                 <label>Priority</label>
@@ -491,10 +520,36 @@ export default function OtBookingScreen({ onOpenCase }) {
               </div>
               <div className="field">
                 <label>Required Equipment / CSSD Tray</label>
-                <input list="ot-equip-list" value={form.requiredEquipment} onChange={e => setForm(f => ({ ...f, requiredEquipment: e.target.value }))} placeholder="C-Arm, Laparoscopy Tray..." />
-                <datalist id="ot-equip-list">
-                  {equipment.map(eq => <option key={eq.id} value={`${eq.equipmentCode}: ${eq.name}`} />)}
-                </datalist>
+                <select
+                  value={form.requiredEquipment}
+                  onChange={e =>
+                    setForm(f => ({
+                      ...f,
+                      requiredEquipment: e.target.value,
+                      requiredEquipmentOther: e.target.value === 'OTHERS' ? f.requiredEquipmentOther : ''
+                    }))
+                  }
+                >
+                  <option value="">-- Select equipment / tray --</option>
+                  {equipment.map(eq => {
+                    const label = `${eq.equipmentCode}: ${eq.name}`;
+                    return (
+                      <option key={eq.id} value={label}>
+                        {label}
+                      </option>
+                    );
+                  })}
+                  <option value="OTHERS">Others (Specify)</option>
+                </select>
+                {form.requiredEquipment === 'OTHERS' && (
+                  <input
+                    style={{ marginTop: 6 }}
+                    required
+                    value={form.requiredEquipmentOther}
+                    onChange={e => setForm(f => ({ ...f, requiredEquipmentOther: e.target.value }))}
+                    placeholder="Specify equipment or CSSD tray..."
+                  />
+                )}
               </div>
               <div className="field">
                 <label>Blood / PRBC Requirement</label>
