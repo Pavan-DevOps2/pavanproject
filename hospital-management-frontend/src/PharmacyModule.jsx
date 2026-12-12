@@ -1,15 +1,4 @@
 import React, { useEffect, useRef } from 'react';
-import {
-  Activity,
-  ArrowRightLeft,
-  BarChart3,
-  BedDouble,
-  ClipboardList,
-  LayoutDashboard,
-  Package,
-  PackagePlus,
-  ShoppingBag
-} from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { usePersistedTab } from './usePersistedTab';
 import { scrollElementIntoView } from './opUtils';
@@ -69,6 +58,18 @@ export default function PharmacyModule() {
     scrollElementIntoView(moduleTopRef.current, 'start');
   };
 
+  const tabTitles = {
+    dashboard: 'Central Pharmacy Dashboard',
+    dispense: 'OP Pharmacy Billing',
+    ip: 'IP Pharmacy Billing & Advance',
+    procurement: 'Purchase & GRN',
+    stock: 'Total & Sub-Store Stock',
+    indents: 'Dept Indents & FEFO',
+    par: 'Par Levels & Locations',
+    masters: hasPermission('PHARMACY_MASTER') ? 'Medicine & Supplier Masters' : 'Medicine Catalogue',
+    reports: 'Pharmacy Reports'
+  };
+
   useEffect(() => {
     const allowed = {
       dashboard: canDashboard,
@@ -88,14 +89,21 @@ export default function PharmacyModule() {
 
   return (
     <div ref={moduleTopRef}>
-      <div className="tabs" style={{ flexWrap: 'wrap' }}>
+      <div className="phm-mod-header">
+        <div>
+          <div className="eyebrow">CENTRAL PHARMACY &amp; INVENTORY CONTROL</div>
+          <h1>{tabTitles[subTab] || 'Central Pharmacy & Inventory Control'}</h1>
+        </div>
+      </div>
+
+      <div className="tabs phm-mod-tabs">
         {canDashboard && (
           <button
             type="button"
             className={subTab === 'dashboard' ? 'selected' : ''}
             onClick={() => selectTab('dashboard')}
           >
-            <LayoutDashboard size={16} /> Dashboard
+            Dashboard
           </button>
         )}
         {canDispense && (
@@ -104,7 +112,7 @@ export default function PharmacyModule() {
             className={subTab === 'dispense' ? 'selected' : ''}
             onClick={() => selectTab('dispense')}
           >
-            <ShoppingBag size={16} /> OP Pharmacy Billing
+            OP Pharmacy
           </button>
         )}
         {canIp && (
@@ -113,7 +121,7 @@ export default function PharmacyModule() {
             className={subTab === 'ip' ? 'selected' : ''}
             onClick={() => selectTab('ip')}
           >
-            <BedDouble size={16} /> IP Pharmacy Billing &amp; Advance
+            IP Billing &amp; Advance
           </button>
         )}
         {canProcurement && (
@@ -122,7 +130,7 @@ export default function PharmacyModule() {
             className={subTab === 'procurement' ? 'selected' : ''}
             onClick={() => selectTab('procurement')}
           >
-            <PackagePlus size={16} /> Purchase &amp; GRN
+            Purchase &amp; GRN
           </button>
         )}
         {canStock && (
@@ -131,7 +139,7 @@ export default function PharmacyModule() {
             className={subTab === 'stock' ? 'selected' : ''}
             onClick={() => selectTab('stock')}
           >
-            <Package size={16} /> Total &amp; Sub-Store Stock
+            Stock
           </button>
         )}
         {canIndents && (
@@ -140,7 +148,7 @@ export default function PharmacyModule() {
             className={subTab === 'indents' ? 'selected' : ''}
             onClick={() => selectTab('indents')}
           >
-            <ArrowRightLeft size={16} /> Dept Indents &amp; FEFO
+            Dept Indents
           </button>
         )}
         {canPar && (
@@ -149,7 +157,7 @@ export default function PharmacyModule() {
             className={subTab === 'par' ? 'selected' : ''}
             onClick={() => selectTab('par')}
           >
-            <Activity size={16} /> Par Levels &amp; Locations
+            Par Levels
           </button>
         )}
         {canMaster && (
@@ -158,8 +166,7 @@ export default function PharmacyModule() {
             className={subTab === 'masters' ? 'selected' : ''}
             onClick={() => selectTab('masters')}
           >
-            <ClipboardList size={16} />{' '}
-            {hasPermission('PHARMACY_MASTER') ? 'Medicine & Supplier Masters' : 'Medicine Catalogue'}
+            Masters
           </button>
         )}
         {canReports && (
@@ -168,7 +175,7 @@ export default function PharmacyModule() {
             className={subTab === 'reports' ? 'selected' : ''}
             onClick={() => selectTab('reports')}
           >
-            <BarChart3 size={16} /> Pharmacy Reports
+            Reports
           </button>
         )}
       </div>

@@ -51,6 +51,22 @@ function unwrapArray(data) {
   return [];
 }
 
+function findRxMedicine(rx, medList = []) {
+  if (!rx) return null;
+  if (rx.medicineId) {
+    const byId = medList.find(m => String(m.id) === String(rx.medicineId));
+    if (byId) return byId;
+  }
+  const name = String(rx.drugName || '').trim().toLowerCase();
+  if (!name) return null;
+  return medList.find(m => String(m.name || '').trim().toLowerCase() === name) || null;
+}
+
+function isTabletMedicine(rx, medList = []) {
+  const med = findRxMedicine(rx, medList);
+  return String(med?.category || '').trim().toUpperCase() === 'TABLET';
+}
+
 function printOpPrescriptionPdf(consult) {
   if (!consult) return;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -426,12 +442,19 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
     editReason: isCompleted ? editReason.trim() : null,
     prescriptions: form.prescriptions
       .filter(rx => rx.drugName && rx.drugName.trim())
-      .map(rx => ({
-        ...rx,
-        medicineId: rx.medicineId ? Number(rx.medicineId) : null,
-        durationDays: rx.durationDays ? Number(rx.durationDays) : 1,
-        quantity: calculateRxQuantity(rx.frequency, rx.durationDays)
-      }))
+      .map(rx => {
+        const tabletMode = isTabletMedicine(rx, medicines);
+        const days = tabletMode ? (rx.durationDays ? Number(rx.durationDays) : 1) : null;
+        const qty = tabletMode
+          ? calculateRxQuantity(rx.frequency, days)
+          : (rx.quantity ? Number(rx.quantity) : 1);
+        return {
+          ...rx,
+          medicineId: rx.medicineId ? Number(rx.medicineId) : null,
+          durationDays: days,
+          quantity: qty
+        };
+      })
   });
 
   const submitPendingOrders = async consultDetail => {
@@ -483,13 +506,24 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
   const validatePrescriptions = () => {
     for (const rx of form.prescriptions) {
       const hasMed = Boolean(rx.drugName && rx.drugName.trim());
-      const days = Number(rx.durationDays);
-      if (hasMed && (!rx.durationDays || Number.isNaN(days) || days < 1)) {
-        setIsError(true);
-        setNotice(`Enter mandatory Days (>= 1) for medicine "${rx.drugName.trim()}".`);
-        return false;
-      }
-      if (!hasMed && rx.durationDays) {
+      const tabletMode = isTabletMedicine(rx, medicines);
+      if (hasMed) {
+        if (tabletMode) {
+          const days = Number(rx.durationDays);
+          if (!rx.durationDays || Number.isNaN(days) || days < 1) {
+            setIsError(true);
+            setNotice(`Enter mandatory Days (>= 1) for medicine "${rx.drugName.trim()}".`);
+            return false;
+          }
+        } else {
+          const qty = Number(rx.quantity);
+          if (!rx.quantity || Number.isNaN(qty) || qty < 1) {
+            setIsError(true);
+            setNotice(`Enter mandatory Qty (>= 1) for medicine "${rx.drugName.trim()}".`);
+            return false;
+          }
+        }
+      } else if (rx.durationDays || rx.quantity) {
         setIsError(true);
         setNotice('Enter Medicine Name or remove empty Rx row.');
         return false;
@@ -976,7 +1010,7 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
                                   {rIdx > 0 ? '; ' : ''}
                                   <b>{rx.drugName}</b>
                                   {rx.dose ? ` ${rx.dose}` : ''} · {normalizeRouteOption(rx.route || 'ORAL')} · {normalizeFrequencyOption(rx.frequency || 'BD')}
-                                  {rx.durationDays ? ` × ${rx.durationDays}d` : ''}
+                                  {rx.durationDays ? ` × ${rx.durationDays}d` : rx.quantity ? ` · Qty ${rx.quantity}` : ''}
                                 </span>
                               ))}
                             </div>
@@ -1340,7 +1374,7 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
                     ...f,
                     prescriptions: [
                       ...f.prescriptions,
-                      { medicineId: '', drugName: '', dose: '', route: 'ORAL', frequency: 'BD', durationDays: '', instructions: '' }
+                      { medicineId: '', drugName: '', dose: '', route: 'ORAL', frequency: 'BD', durationDays: '', quantity: '', instructions: '' }
                     ]
                   }))
                 }
@@ -1355,11 +1389,11 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
               </div>
             ) : (
               form.prescriptions.map((rx, idx) => {
-                const matchedMed = rx.medicineId
-                  ? medicines.find(m => String(m.id) === String(rx.medicineId))
-                  : medicines.find(m => (m.name || '').trim().toLowerCase() === (rx.drugName || '').trim().toLowerCase());
+                const matchedMed = findRxMedicine(rx, medicines);
+                const tabletMode = String(matchedMed?.category || '').trim().toUpperCase() === 'TABLET';
                 const availQty = matchedMed ? Number(matchedMed.totalAvailableQty || 0) : 0;
                 const autoQty = calculateRxQuantity(rx.frequency, rx.durationDays);
+                const resolvedDisplayQty = tabletMode ? autoQty : Math.max(0, Number(rx.quantity || 0));
                 return (
                 <div
                   key={idx}
@@ -1390,7 +1424,7 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
                         getSearchText={m => `${m.itemCode || ''} ${m.name || ''} ${m.genericName || ''}`}
                         renderPrimary={m => `${m.name} (${m.itemCode || '-'})`}
                         renderSecondary={m =>
-                          `Stock: ${m.totalAvailableQty || 0} ${m.unitName || 'Units'} · MRP/Rate: ₹${formatMoney(m.defaultSaleRate || 0)}`
+                          `${m.category || '-'} · Stock: ${m.totalAvailableQty || 0} ${m.unitName || 'Units'} · MRP/Rate: ₹${formatMoney(m.defaultSaleRate || 0)}`
                         }
                         placeholder="Search stock or write custom..."
                         emptyText="Not in pharmacy stock — continue typing to write custom medicine."
@@ -1398,18 +1432,36 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
                           const match = medicines.find(
                             m => (m.name || '').trim().toLowerCase() === String(val || '').trim().toLowerCase()
                           );
+                          const nextIsTablet = String(match?.category || '').trim().toUpperCase() === 'TABLET';
                           setForm(f => ({
                             ...f,
                             prescriptions: f.prescriptions.map((it, i) =>
-                              i === idx ? { ...it, drugName: val, medicineId: match ? match.id : '' } : it
+                              i === idx
+                                ? {
+                                    ...it,
+                                    drugName: val,
+                                    medicineId: match ? match.id : '',
+                                    durationDays: nextIsTablet ? (it.durationDays || '') : '',
+                                    quantity: nextIsTablet ? '' : (it.quantity || '')
+                                  }
+                                : it
                             )
                           }));
                         }}
                         onSelect={med => {
+                          const nextIsTablet = String(med?.category || '').trim().toUpperCase() === 'TABLET';
                           setForm(f => ({
                             ...f,
                             prescriptions: f.prescriptions.map((it, i) =>
-                              i === idx ? { ...it, drugName: med.name, medicineId: med.id } : it
+                              i === idx
+                                ? {
+                                    ...it,
+                                    drugName: med.name,
+                                    medicineId: med.id,
+                                    durationDays: nextIsTablet ? (it.durationDays || '') : '',
+                                    quantity: nextIsTablet ? '' : (it.quantity || '')
+                                  }
+                                : it
                             )
                           }));
                         }}
@@ -1461,20 +1513,40 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
                       </select>
                     </div>
                     <div className="field">
-                      <label>Days <b>*</b></label>
-                      <input
-                        required
-                        type="number"
-                        min="1"
-                        placeholder="Days"
-                        value={rx.durationDays || ''}
-                        onChange={e =>
-                          setForm(f => ({
-                            ...f,
-                            prescriptions: f.prescriptions.map((it, i) => (i === idx ? { ...it, durationDays: e.target.value } : it))
-                          }))
-                        }
-                      />
+                      <label>{tabletMode ? 'Days' : 'Qty'} <b>*</b></label>
+                      {tabletMode ? (
+                        <input
+                          required
+                          type="number"
+                          min="1"
+                          placeholder="Days"
+                          value={rx.durationDays || ''}
+                          onChange={e =>
+                            setForm(f => ({
+                              ...f,
+                              prescriptions: f.prescriptions.map((it, i) =>
+                                i === idx ? { ...it, durationDays: e.target.value, quantity: '' } : it
+                              )
+                            }))
+                          }
+                        />
+                      ) : (
+                        <input
+                          required
+                          type="number"
+                          min="1"
+                          placeholder="Qty"
+                          value={rx.quantity || ''}
+                          onChange={e =>
+                            setForm(f => ({
+                              ...f,
+                              prescriptions: f.prescriptions.map((it, i) =>
+                                i === idx ? { ...it, quantity: e.target.value, durationDays: '' } : it
+                              )
+                            }))
+                          }
+                        />
+                      )}
                     </div>
                     <div className="field">
                       <label>Instructions</label>
@@ -1508,20 +1580,24 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
                     </div>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 5, fontSize: 11.5 }}>
-                    <span style={{ color: matchedMed ? (availQty > 0 ? '#0f766e' : '#b45309') : '#64748b' }}>
+                    <span style={{ color: matchedMed ? '#b45309' : '#64748b' }}>
                       {rx.drugName
                         ? (matchedMed
                             ? (availQty > 0
-                                ? `Pharmacy Stock: ${availQty} ${matchedMed.unitName || 'Units'} (₹${formatMoney(matchedMed.defaultSaleRate || 0)})`
+                                ? null
                                 : `In Pharmacy Master (${matchedMed.itemCode}) · Currently 0 stock`)
                             : 'Custom written medicine (outside pharmacy stock)')
                         : 'Type to pick from pharmacy stock or enter custom medicine'}
                     </span>
                     <span style={{ color: '#475569', fontWeight: 600 }}>
                       Pharmacy Billing Qty:{' '}
-                      {rx.durationDays
-                        ? `${autoQty} (${normalizeFrequencyOption(rx.frequency || 'BD')} × ${rx.durationDays}d)`
-                        : 'Enter Days *'}
+                      {tabletMode
+                        ? (rx.durationDays
+                            ? `${autoQty} (${normalizeFrequencyOption(rx.frequency || 'BD')} × ${rx.durationDays}d)`
+                            : 'Enter Days *')
+                        : (resolvedDisplayQty >= 1
+                            ? `${resolvedDisplayQty} ${matchedMed?.unitName || 'Units'}`
+                            : 'Enter Qty *')}
                     </span>
                   </div>
                 </div>

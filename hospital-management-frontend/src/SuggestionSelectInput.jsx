@@ -38,7 +38,10 @@ export default function SuggestionSelectInput({
   clearOnSelect = true,
   filterQuery,
   onUserChange,
-  disabled = false
+  disabled = false,
+  leadingIcon = null,
+  inputStyle = undefined,
+  wrapClassName = ''
 }) {
   const fallbackMaxHeight = getSuggestionListFallbackMaxHeight(visibleCount);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -88,7 +91,24 @@ export default function SuggestionSelectInput({
   };
 
   return (
-    <div className="autocomplete-wrap" style={{ flex: 1 }}>
+    <div className={`autocomplete-wrap ${wrapClassName}`.trim()} style={{ flex: 1 }}>
+      {leadingIcon && (
+        <span
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            left: 11,
+            top: '50%',
+            transform: 'translateY(-50%)',
+            color: '#64748b',
+            display: 'inline-flex',
+            pointerEvents: 'none',
+            zIndex: 1
+          }}
+        >
+          {leadingIcon}
+        </span>
+      )}
       <input
         type="text"
         role="combobox"
@@ -96,6 +116,7 @@ export default function SuggestionSelectInput({
         aria-autocomplete="list"
         disabled={disabled}
         value={value}
+        style={leadingIcon ? { paddingLeft: 34, ...inputStyle } : inputStyle}
         onFocus={() => {
           if (disabled) return;
           setActiveIndex(0);

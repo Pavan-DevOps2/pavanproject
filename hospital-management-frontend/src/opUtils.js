@@ -385,6 +385,15 @@ export function formatMoney(val) {
   return Number.isNaN(num) ? '0.00' : num.toFixed(2);
 }
 
+export function roundRupee(val) {
+  const num = Number(val ?? 0);
+  return Number.isNaN(num) ? 0 : Math.round(num);
+}
+
+export function formatWholeMoney(val) {
+  return String(roundRupee(val));
+}
+
 export function formatPatientName(p) {
   if (!p) return '';
   return [p.title, p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ');

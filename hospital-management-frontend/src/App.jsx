@@ -1563,6 +1563,7 @@ function AppShell() {
               </button>
             </div>
           )}
+          {tab !== 'pharmacy' && (
           <div className="page-heading">
             <div>
               <div className="eyebrow">
@@ -1637,6 +1638,7 @@ function AppShell() {
               </div>
             </div>
           </div>
+          )}
 
           {(tab === 'register' || tab === 'old' || tab === 'search' || tab === 'opDashboard' || tab === 'reports') && (
             <>

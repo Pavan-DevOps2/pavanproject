@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Banknote, Download, Plus, Printer, RotateCcw, Save, Search, ShoppingBag, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, Banknote, CheckCircle2, Download, FileText, Printer, RotateCcw, Save, Search, ShoppingBag, Trash2, User } from 'lucide-react';
 import {
   collectPharmacyPayment,
   createPharmacySale,
@@ -17,7 +17,7 @@ import PaginationBar from './PaginationBar';
 import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportPharmacyBillPdf } from './pdfReportUtils';
-import { extractErrorMessage, formatMoney, getTodayIso, isFormFieldInteraction } from './opUtils';
+import { extractErrorMessage, formatMoney, formatWholeMoney, getTodayIso, isFormFieldInteraction, roundRupee, scrollElementIntoView } from './opUtils';
 
 const EMPTY_CART_LINE = () => ({
   medicineId: '',
@@ -31,6 +31,12 @@ const EMPTY_CART_LINE = () => ({
   batches: []
 });
 
+const formatDoctorLabel = name => {
+  const raw = String(name || '').trim();
+  if (!raw) return '-';
+  return /^dr(?:\.|\s|$)/i.test(raw) ? raw : `Dr. ${raw}`;
+};
+
 export default function PharmacyDispenseScreen() {
   const { hasPermission } = useAuth();
   const canDispense = hasPermission('PHARMACY_DISPENSE');
@@ -42,7 +48,7 @@ export default function PharmacyDispenseScreen() {
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [doctorName, setDoctorName] = useState('');
   const [discountPercent, setDiscountPercent] = useState('0');
-  const [paidAmount, setPaidAmount] = useState('0.00');
+  const [paidAmount, setPaidAmount] = useState('0');
   const [paidManuallyEdited, setPaidManuallyEdited] = useState(false);
   const [paymentMode, setPaymentMode] = useState('CASH');
   const [remarks, setRemarks] = useState('');
@@ -55,6 +61,7 @@ export default function PharmacyDispenseScreen() {
   const saleShortcutRef = useRef(null);
 
   const [salesPage, setSalesPage] = useState({ content: [], page: 0, size: 15, totalElements: 0, totalPages: 0 });
+  const salesSizeRef = useRef(15);
   const [salesQuery, setSalesQuery] = useState('');
   const [salesTypeFilter, setSalesTypeFilter] = useState('');
   const [fromDate, setFromDate] = useState(getTodayIso());
@@ -63,10 +70,12 @@ export default function PharmacyDispenseScreen() {
   const [collectTarget, setCollectTarget] = useState(null);
   const [collectAmount, setCollectAmount] = useState('');
   const [collectMode, setCollectMode] = useState('CASH');
+  const collectFormRef = useRef(null);
 
   const [returnTarget, setReturnTarget] = useState(null);
   const [returnQtys, setReturnQtys] = useState({});
   const [returnRemarks, setReturnRemarks] = useState('');
+  const returnFormRef = useRef(null);
 
   const loadMedicines = async () => {
     try {
@@ -77,7 +86,9 @@ export default function PharmacyDispenseScreen() {
     }
   };
 
-  const loadSales = async (page = 0, size = salesPage.size) => {
+  const loadSales = async (page = 0, size = salesSizeRef.current) => {
+    const resolvedSize = Number(size) || 15;
+    salesSizeRef.current = resolvedSize;
     try {
       const res = await getPharmacySales({
         q: salesQuery,
@@ -85,9 +96,9 @@ export default function PharmacyDispenseScreen() {
         fromDate: fromDate || undefined,
         toDate: toDate || undefined,
         page,
-        size
+        size: resolvedSize
       });
-      setSalesPage(res.data || { content: [], page: 0, size, totalElements: 0, totalPages: 0 });
+      setSalesPage(res.data || { content: [], page: 0, size: resolvedSize, totalElements: 0, totalPages: 0 });
     } catch (err) {
       setNotice({ type: 'error', text: extractErrorMessage(err, 'Failed to load pharmacy bills.') });
     }
@@ -105,23 +116,29 @@ export default function PharmacyDispenseScreen() {
       const qty = Math.max(0, Number(l.quantity || 0));
       const rate = Math.max(0, Number(l.unitPrice || 0));
       const gst = Math.max(0, Number(l.gstPercent || 0));
-      const g = qty * rate;
-      const t = (g * gst) / 100;
-      gross += g;
-      tax += t;
+      const g = Number((qty * rate).toFixed(2));
+      const t = Number(((g * gst) / 100).toFixed(2));
+      gross = Number((gross + g).toFixed(2));
+      tax = Number((tax + t).toFixed(2));
     }
     const pct = Math.min(100, Math.max(0, Number(discountPercent || 0)));
-    const preDiscountTotal = gross + tax;
-    const disc = Number(((preDiscountTotal * pct) / 100).toFixed(2));
-    const net = Math.max(0, Number((preDiscountTotal - disc).toFixed(2)));
-    return { gross, tax, pct, disc, net };
+    const preDiscountTotal = roundRupee(gross + tax);
+    const disc = roundRupee((preDiscountTotal * pct) / 100);
+    const net = Math.max(0, preDiscountTotal - disc);
+    return { gross, tax, preDiscount: preDiscountTotal, pct, disc, net };
   }, [lines, discountPercent]);
 
   useEffect(() => {
-    if (!paidManuallyEdited) {
-      setPaidAmount(totals.net.toFixed(2));
+    if (paymentMode === 'CREDIT') {
+      if (!paidManuallyEdited) {
+        setPaidAmount('0');
+      }
+    } else if (paymentMode === 'FREE' || paymentMode === 'AAROGYASRI') {
+      setPaidAmount('0');
+    } else {
+      setPaidAmount(String(roundRupee(totals.net)));
     }
-  }, [totals.net, paidManuallyEdited]);
+  }, [totals.net, paymentMode, paidManuallyEdited]);
 
   const updateLine = (idx, patch) => {
     setLines(prev => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
@@ -240,8 +257,13 @@ export default function PharmacyDispenseScreen() {
         opid: selectedPatient.opid,
         doctorName: doctorName.trim() || selectedPatient.doctor || null,
         billDate: getTodayIso(),
-        discountAmount: Number(totals.disc.toFixed(2)),
-        paidAmount: paidAmount === '' ? null : Number(paidAmount),
+        discountAmount: roundRupee(totals.disc),
+        paidAmount:
+          paymentMode === 'CREDIT'
+            ? (paidAmount === '' ? 0 : roundRupee(paidAmount))
+            : paymentMode === 'FREE' || paymentMode === 'AAROGYASRI'
+              ? 0
+              : roundRupee(totals.net),
         paymentMode,
         remarks: remarks.trim() || null,
         items: validItems.map(l => ({
@@ -253,7 +275,7 @@ export default function PharmacyDispenseScreen() {
         }))
       });
       setLastBill(res.data);
-      setNotice({ type: 'success', text: `Generated Pharmacy Bill ${res.data.billNo} (₹${formatMoney(res.data.netAmount)}).` });
+      setNotice({ type: 'success', text: `Generated Pharmacy Bill ${res.data.billNo} (₹${formatWholeMoney(res.data.netAmount)}).` });
       if (andPrint) {
         exportPharmacyBillPdf({
           sale: res.data,
@@ -264,7 +286,7 @@ export default function PharmacyDispenseScreen() {
       setLines([]);
       setMedicineSearch('');
       setDiscountPercent('0');
-      setPaidAmount('0.00');
+      setPaidAmount('0');
       setPaidManuallyEdited(false);
       setRemarks('');
       await Promise.all([loadMedicines(), loadSales(0, salesPage.size)]);
@@ -308,6 +330,18 @@ export default function PharmacyDispenseScreen() {
     triggerSaleSave(false);
   };
 
+  useEffect(() => {
+    if (returnTarget && returnFormRef.current) {
+      scrollElementIntoView(returnFormRef.current, 'start');
+    }
+  }, [returnTarget]);
+
+  useEffect(() => {
+    if (collectTarget && collectFormRef.current) {
+      scrollElementIntoView(collectFormRef.current, 'start');
+    }
+  }, [collectTarget]);
+
   const clearErrorOnInteract = e => {
     if (notice?.type === 'error' && isFormFieldInteraction(e)) {
       setNotice(null);
@@ -320,11 +354,11 @@ export default function PharmacyDispenseScreen() {
     setNotice(null);
     try {
       const res = await collectPharmacyPayment(collectTarget.id, {
-        amount: Number(collectAmount),
+        amount: roundRupee(collectAmount),
         paymentMode: collectMode,
         remarks: 'Due payment collected'
       });
-      setNotice({ type: 'success', text: `Collected ₹${formatMoney(collectAmount)} for bill ${res.data.billNo}.` });
+      setNotice({ type: 'success', text: `Collected ₹${formatWholeMoney(collectAmount)} for bill ${res.data.billNo}.` });
       setCollectTarget(null);
       await loadSales(salesPage.page, salesPage.size);
     } catch (err) {
@@ -342,10 +376,14 @@ export default function PharmacyDispenseScreen() {
       setNotice({ type: 'error', text: 'Specify return quantity for at least one line item.' });
       return;
     }
+    if (!returnRemarks.trim()) {
+      setNotice({ type: 'error', text: 'Return reason is required.' });
+      return;
+    }
     setNotice(null);
     try {
       const res = await returnPharmacyItems(returnTarget.id, {
-        remarks: returnRemarks || 'OP return',
+        remarks: returnRemarks.trim(),
         items: reqItems
       });
       setNotice({ type: 'success', text: `Processed return on ${res.data.billNo}; stock restored.` });
@@ -361,6 +399,22 @@ export default function PharmacyDispenseScreen() {
         .filter(Boolean)
         .join(' ')
     : '';
+  const isCreditMode = paymentMode === 'CREDIT';
+  const isWaivedMode = paymentMode === 'FREE' || paymentMode === 'AAROGYASRI';
+  const paidPreview = isCreditMode
+    ? Math.max(0, roundRupee(paidAmount || 0))
+    : isWaivedMode
+      ? 0
+      : roundRupee(totals.net);
+  const duePreview = isCreditMode ? Math.max(0, roundRupee(totals.net - paidPreview)) : 0;
+  const discountPctLabel = totals.pct.toFixed(2).replace(/\.00$/, '');
+  const latestRx = opPrescriptions[0];
+  const unavailableRx = (latestRx?.items || []).filter(it => !it.matchedMedicineId || !it.inStock);
+
+  const handleMatchPayable = () => {
+    setPaidManuallyEdited(false);
+    setPaidAmount(String(roundRupee(totals.net)));
+  };
 
   return (
     <div className="old-reg-stack">
@@ -376,6 +430,7 @@ export default function PharmacyDispenseScreen() {
       {canDispense && (
         <form
           className="card form-card"
+          style={{ padding: '20px 22px' }}
           onSubmit={submitSale}
           onMouseDownCapture={clearErrorOnInteract}
           onFocusCapture={clearErrorOnInteract}
@@ -389,7 +444,7 @@ export default function PharmacyDispenseScreen() {
             </div>
           </div>
 
-          <div className="four-col-grid">
+          <div className="four-col-grid" style={{ marginBottom: 14 }}>
             <div className="field span-2">
               <label>Search Registered OP Patient (UHID / OPID / Name / Mobile) <b>*</b></label>
               <AsyncPatientSearchInput
@@ -407,9 +462,10 @@ export default function PharmacyDispenseScreen() {
                 renderPrimary={p =>
                   `${p.title ? `${p.title} ` : ''}${[p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ')} (${p.pmrn})`
                 }
-                renderSecondary={p => `OPID: ${p.opid || '-'} · Dr. ${p.doctor || '-'} · ${p.mobileNumber || '-'}`}
+                renderSecondary={p => `OPID: ${p.opid || '-'} · ${formatDoctorLabel(p.doctor)} · ${p.mobileNumber || '-'}`}
                 emptyText="No matching OP patients found."
-                placeholder="Enter min 3 characters to search OP patient..."
+                placeholder="Enter min 3 characters (UHID, OPID, Name, or Mobile)..."
+                leadingIcon={<User size={15} />}
               />
             </div>
             <div className="field">
@@ -427,19 +483,21 @@ export default function PharmacyDispenseScreen() {
           </div>
 
           {selectedPatient && (
-            <div className="old-reg-header" style={{ background: '#f6fafc', padding: 14, borderRadius: 9 }}>
+            <div className="phm-op-patient-strip">
               <div>
-                <span className="badge">{selectedPatient.opid}</span>{' '}
-                <span className="badge locked-badge">{selectedPatient.pmrn}</span>
-                <h2 className="selected-patient-name" style={{ fontSize: 17 }}>{selectedFullName}</h2>
-                <p style={{ margin: '4px 0 0', fontSize: 12, color: '#6d8095' }}>
+                <div className="phm-ip-patient-line">
+                  <span className="phm-pill neutral">UHID: {selectedPatient.pmrn}</span>
+                  {selectedPatient.opid && <span className="phm-pill teal">OPID: {selectedPatient.opid}</span>}
+                  <strong style={{ fontSize: 15, color: '#0f172a' }}>{selectedFullName}</strong>
+                </div>
+                <p className="phm-ip-submeta">
                   {selectedPatient.age} {selectedPatient.ageUnit || 'Y'} / {selectedPatient.gender || '-'} ·{' '}
-                  {selectedPatient.specialization || '-'} · Dr. {selectedPatient.doctor || '-'}
+                  {selectedPatient.specialization || 'General'} · {formatDoctorLabel(doctorName || selectedPatient.doctor)}
                 </p>
               </div>
               <button
                 type="button"
-                className="btn light btn-sm"
+                className="btn outline btn-sm"
                 onClick={() => {
                   setSelectedPatient(null);
                   setPatientQuery('');
@@ -447,39 +505,32 @@ export default function PharmacyDispenseScreen() {
                   setOpPrescriptions([]);
                 }}
               >
-                Change Patient
+                <ArrowLeftRight size={14} /> Change Patient
               </button>
             </div>
           )}
 
-          {selectedPatient && (() => {
-            const latest = opPrescriptions[0];
-            const unavailable = (latest?.items || []).filter(it => !it.matchedMedicineId || !it.inStock);
-            if (!rxLoading && unavailable.length === 0 && !(latest?.existingBillNos?.length > 0)) {
-              return null;
-            }
-            return (
-              <div style={{ border: '1px solid #fde68a', borderRadius: 8, padding: '8px 12px', marginBottom: 14, background: '#fffbeb', fontSize: 12.5, color: '#92400e' }}>
-                {rxLoading ? (
-                  <span>Checking doctor prescriptions...</span>
-                ) : (
-                  <>
-                    {(latest?.existingBillNos || []).length > 0 && (
-                      <div>
-                        <b>Existing Pharmacy Bill(s) for {latest.opid}:</b> {latest.existingBillNos.join(', ')}
-                      </div>
-                    )}
-                    {unavailable.length > 0 && (
-                      <div>
-                        <b>Prescribed meds not in Pharmacy Stock (external / 0 stock):</b>{' '}
-                        {unavailable.map(u => `${u.drugName}${u.dose ? ` (${u.dose})` : ''}`).join(', ')}
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            );
-          })()}
+          {selectedPatient && (rxLoading || unavailableRx.length > 0 || (latestRx?.existingBillNos?.length > 0)) && (
+            <div style={{ border: '1px solid #fde68a', borderRadius: 8, padding: '8px 12px', marginBottom: 14, background: '#fffbeb', fontSize: 12.5, color: '#92400e' }}>
+              {rxLoading ? (
+                <span>Checking doctor prescriptions...</span>
+              ) : (
+                <>
+                  {(latestRx?.existingBillNos || []).length > 0 && (
+                    <div>
+                      <b>Existing Pharmacy Bill(s) for {latestRx.opid}:</b> {latestRx.existingBillNos.join(', ')}
+                    </div>
+                  )}
+                  {unavailableRx.length > 0 && (
+                    <div>
+                      <b>Prescribed meds not in Pharmacy Stock (external / 0 stock):</b>{' '}
+                      {unavailableRx.map(u => `${u.drugName}${u.dose ? ` (${u.dose})` : ''}`).join(', ')}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
           <div className="searchbar" style={{ marginBottom: 14 }}>
             <SuggestionSelectInput
@@ -490,36 +541,41 @@ export default function PharmacyDispenseScreen() {
               getSearchText={m => `${m.itemCode} ${m.name} ${m.genericName || ''} ${m.manufacturer || ''}`}
               renderPrimary={m => `${m.name} (${m.itemCode})`}
               renderSecondary={m =>
-                `${m.genericName || '-'} · Usable Stock: ${m.totalAvailableQty} ${m.unitName} · Rate: ₹${formatMoney(m.defaultSaleRate)}`
+                `${m.genericName || '-'} · FEFO Stock: ${m.totalAvailableQty} ${m.unitName} · Rate: ₹${formatMoney(m.defaultSaleRate)}`
               }
               placeholder="Enter min 3 characters to search medicine by name, generic, or code..."
               emptyText="No matching medicines found."
+              leadingIcon={<Search size={16} />}
               clearOnSelect
             />
           </div>
 
           {lines.length === 0 ? (
-            <div className="empty" style={{ marginBottom: 20 }}>
+            <div className="empty" style={{ marginBottom: 18 }}>
               Search and select a medicine above to add items to this OP pharmacy bill.
             </div>
           ) : (
-            <div className="table-wrap" style={{ marginBottom: 22 }}>
-              <table>
+            <div className="phm-lines-box">
+              <table className="phm-lines-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: 220 }}>Medicine</th>
-                    <th style={{ minWidth: 190 }}>Batch (FEFO)</th>
-                    <th style={{ width: 90 }}>Qty</th>
-                    <th style={{ width: 110 }}>Rate (₹)</th>
-                    <th style={{ width: 85 }}>GST%</th>
-                    <th style={{ width: 110 }}>Line Total</th>
-                    <th style={{ width: 50 }}></th>
+                    <th style={{ minWidth: 210 }}>Medicine</th>
+                    <th style={{ minWidth: 225 }}>Batch (FEFO)</th>
+                    <th style={{ width: 82 }}>Qty</th>
+                    <th style={{ width: 102 }}>Rate (₹)</th>
+                    <th style={{ width: 82 }}>GST%</th>
+                    <th style={{ width: 105, textAlign: 'right' }}>Line Total</th>
+                    <th style={{ width: 52 }}></th>
                   </tr>
                 </thead>
                 <tbody>
                   {lines.map((l, idx) => {
-                    const lineGross = Number(l.quantity || 0) * Number(l.unitPrice || 0);
-                    const lineTotal = lineGross + (lineGross * Number(l.gstPercent || 0)) / 100;
+                    const lineGross = Number((Number(l.quantity || 0) * Number(l.unitPrice || 0)).toFixed(2));
+                    const lineTax = Number(((lineGross * Number(l.gstPercent || 0)) / 100).toFixed(2));
+                    const lineTotal = Number((lineGross + lineTax).toFixed(2));
+                    const selectedBatch = l.batchId
+                      ? (l.batches || []).find(b => String(b.id) === String(l.batchId))
+                      : (l.batches || [])[0];
                     return (
                       <tr key={`${l.medicineId}-${idx}`}>
                         <td>
@@ -527,26 +583,35 @@ export default function PharmacyDispenseScreen() {
                           <small>{l.itemCode} · Stock: {l.availableQty} {l.unitName}</small>
                         </td>
                         <td>
-                          <select
-                            className="id-entry-input"
-                            style={{ marginTop: 0, minHeight: 38 }}
-                            value={l.batchId}
-                            onChange={e => handleBatchChange(idx, e.target.value)}
-                          >
-                            <option value="">Auto FEFO ({l.availableQty} {l.unitName})</option>
-                            {(l.batches || []).map(b => (
-                              <option key={b.id} value={b.id}>
-                                {b.batchNo} · Exp {b.expiryDate} ({b.availableQty})
+                          <div className="phm-batch-cell">
+                            <select
+                              className="phm-batch-select"
+                              value={l.batchId}
+                              onChange={e => handleBatchChange(idx, e.target.value)}
+                            >
+                              <option value="">
+                                FEFO (Auto{selectedBatch && !l.batchId ? ` · ${selectedBatch.batchNo}` : ''})
                               </option>
-                            ))}
-                          </select>
+                              {(l.batches || []).map(b => (
+                                <option key={b.id} value={b.id}>
+                                  {b.batchNo} · Qty {b.availableQty} · Exp {b.expiryDate}
+                                </option>
+                              ))}
+                            </select>
+                            {selectedBatch && (
+                              <span className="phm-batch-meta">
+                                <i className="phm-batch-dot" />
+                                {l.batchId ? 'Batch' : 'Next FEFO'}: {selectedBatch.batchNo} · Qty {selectedBatch.availableQty} · Exp {selectedBatch.expiryDate}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td>
                           <input
                             type="number"
                             min="1"
-                            className="count-input"
-                            style={{ width: 78 }}
+                            className="count-input phm-line-input"
+                            style={{ width: 68 }}
                             value={l.quantity}
                             onChange={e => updateLine(idx, { quantity: e.target.value })}
                           />
@@ -556,8 +621,8 @@ export default function PharmacyDispenseScreen() {
                             type="number"
                             step="0.01"
                             min="0"
-                            className="count-input"
-                            style={{ width: 96 }}
+                            className="count-input phm-line-input"
+                            style={{ width: 88 }}
                             value={l.unitPrice}
                             onChange={e => updateLine(idx, { unitPrice: e.target.value })}
                           />
@@ -567,17 +632,18 @@ export default function PharmacyDispenseScreen() {
                             type="number"
                             step="0.01"
                             min="0"
-                            className="count-input"
-                            style={{ width: 74 }}
+                            className="count-input phm-line-input"
+                            style={{ width: 68 }}
                             value={l.gstPercent}
                             onChange={e => updateLine(idx, { gstPercent: e.target.value })}
                           />
                         </td>
-                        <td><b>₹{formatMoney(lineTotal)}</b></td>
-                        <td>
+                        <td style={{ textAlign: 'right' }}><b>₹{formatMoney(lineTotal)}</b></td>
+                        <td style={{ textAlign: 'center' }}>
                           <button
                             type="button"
-                            className="btn light btn-sm"
+                            className="phm-line-del"
+                            title="Remove item"
                             onClick={() => setLines(ls => ls.filter((_, i) => i !== idx))}
                           >
                             <Trash2 size={14} />
@@ -591,103 +657,182 @@ export default function PharmacyDispenseScreen() {
             </div>
           )}
 
-          <div className="four-col-grid">
-            <div className="field">
-              <label>Payment Mode</label>
-              <select value={paymentMode} onChange={e => setPaymentMode(e.target.value)}>
-                <option value="CASH">Cash</option>
-                <option value="UPI">UPI</option>
-                <option value="CARD">Card</option>
-              </select>
+          <div className="phm-bill-split">
+            <div>
+              <h3 className="phm-panel-title">Settlement &amp; Payment</h3>
+              <div className="phm-settle-grid">
+                <div className="field">
+                  <label>Payment Mode</label>
+                  <select
+                    value={paymentMode}
+                    onChange={e => {
+                      setPaymentMode(e.target.value);
+                      setPaidManuallyEdited(false);
+                    }}
+                  >
+                    <option value="CASH">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="CARD">Card</option>
+                    <option value="FREE">Free</option>
+                    <option value="CREDIT">Credit</option>
+                    <option value="AAROGYASRI">Aarogyasri</option>
+                  </select>
+                </div>
+
+                <div className="field">
+                  <div className="phm-field-label-row">
+                    <label>Discount (%)</label>
+                    <span className="phm-field-hint">-₹{formatWholeMoney(totals.disc)}</span>
+                  </div>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="100"
+                    value={discountPercent}
+                    onChange={e => setDiscountPercent(e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
+
+                {isCreditMode && (
+                  <div className="field">
+                    <div className="phm-field-label-row">
+                      <label>Paid Now (₹)</label>
+                      <button type="button" className="phm-match-link" onClick={handleMatchPayable}>
+                        Match payable
+                      </button>
+                    </div>
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      max={totals.net}
+                      value={paidAmount}
+                      onChange={e => {
+                        setPaidManuallyEdited(true);
+                        setPaidAmount(e.target.value);
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div className="field">
+                  <label>Remarks</label>
+                  <input
+                    value={remarks}
+                    onChange={e => setRemarks(e.target.value)}
+                    placeholder="Optional billing note"
+                  />
+                </div>
+              </div>
             </div>
-            <div className="field">
-              <label>Discount (%)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                max="100"
-                value={discountPercent}
-                onChange={e => setDiscountPercent(e.target.value)}
-                placeholder="0"
-              />
-            </div>
-            <div className="field">
-              <label>Paid Amount (₹)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={paidAmount}
-                onChange={e => {
-                  setPaidManuallyEdited(true);
-                  setPaidAmount(e.target.value);
-                }}
-              />
-            </div>
-            <div className="field">
-              <label>Remarks</label>
-              <input
-                value={remarks}
-                onChange={e => setRemarks(e.target.value)}
-                placeholder="Optional note"
-              />
+
+            <div>
+              <div className="phm-panel-title">
+                <span>Bill Summary (Calculation Order)</span>
+                <span
+                  className={`phm-pill ${
+                    lines.length === 0 ? 'neutral' : duePreview <= 0 ? 'success' : 'amber'
+                  }`}
+                >
+                  {lines.length === 0
+                    ? 'No Items'
+                    : isCreditMode
+                      ? duePreview <= 0
+                        ? 'Settled'
+                        : `Due ₹${formatWholeMoney(duePreview)}`
+                      : paymentMode === 'FREE'
+                        ? 'Free'
+                        : paymentMode === 'AAROGYASRI'
+                          ? 'Aarogyasri'
+                          : 'Settled'}
+                </span>
+              </div>
+              <div className="phm-calc-box">
+                <div className="phm-calc-row">
+                  <span>1. Gross Amount (Excl. GST)</span>
+                  <strong>₹{formatMoney(totals.gross)}</strong>
+                </div>
+                <div className="phm-calc-row">
+                  <span>2. Add: GST Tax</span>
+                  <strong>+₹{formatMoney(totals.tax)}</strong>
+                </div>
+                <div className="phm-calc-row subtotal">
+                  <span>3. Total Amount (Incl. GST)</span>
+                  <span>₹{formatWholeMoney(totals.preDiscount)}</span>
+                </div>
+                <div className="phm-calc-row discount">
+                  <span>4. Less: Discount ({discountPctLabel}%)</span>
+                  <span>-₹{formatWholeMoney(totals.disc)}</span>
+                </div>
+                <div className="phm-calc-row net">
+                  <span>5. Net Payable (After Discount)</span>
+                  <span>₹{formatWholeMoney(totals.net)}</span>
+                </div>
+                {isCreditMode && (
+                  <>
+                    <div className="phm-calc-row">
+                      <span>6. Less: Paid Now</span>
+                      <strong>-₹{formatWholeMoney(paidPreview)}</strong>
+                    </div>
+                    <div className="phm-calc-row due">
+                      <span>7. Bill Due Balance</span>
+                      <span style={{ color: duePreview > 0 ? '#b91c1c' : '#0f766e' }}>
+                        ₹{formatWholeMoney(duePreview)}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="id-row" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: 20 }}>
-            <div>
-              <small>GROSS AMOUNT</small>
-              <strong>₹{formatMoney(totals.gross)}</strong>
-            </div>
-            <div>
-              <small>GST TAX</small>
-              <strong>₹{formatMoney(totals.tax)}</strong>
-            </div>
-            <div>
-              <small>DISCOUNT ({totals.pct.toFixed(2).replace(/\.00$/, '')}%)</small>
-              <strong>₹{formatMoney(totals.disc)}</strong>
-            </div>
-            <div>
-              <small>NET PAYABLE</small>
-              <strong>₹{formatMoney(totals.net)}</strong>
-            </div>
-          </div>
-
-          <div className="form-actions">
-            <button
-              type="submit"
-              disabled={saleBusy}
-              className="btn outline"
-              accessKey="s"
-              title="Shortcut: Alt + S"
-            >
-              <Save size={16} />
+          <div className="phm-bill-footer">
+            <div className="phm-bill-footer-summary">
+              <CheckCircle2 size={15} color="#0f766e" />
               <span>
-                {saleBusy ? 'Saving...' : (
-                  <>
-                    <u style={{ textUnderlineOffset: 3 }}>S</u>ave
-                  </>
-                )}
+                Total ₹{formatWholeMoney(totals.net)} · Discount ₹{formatWholeMoney(totals.disc)}
+                {isCreditMode
+                  ? ` · Paid ₹${formatWholeMoney(paidPreview)} · Due ₹${formatWholeMoney(duePreview)}`
+                  : ` · ${paymentMode === 'FREE' ? 'Free' : paymentMode === 'AAROGYASRI' ? 'Aarogyasri' : `Paid ₹${formatWholeMoney(paidPreview)}`}`}
               </span>
-            </button>
-            <button
-              type="button"
-              disabled={saleBusy}
-              className="btn primary"
-              accessKey="p"
-              title="Shortcut: Alt + P"
-              onClick={() => triggerSaleSave(true)}
-            >
-              <Printer size={16} />
-              <span>
-                {saleBusy ? 'Saving...' : (
-                  <>
-                    Save &amp; <u style={{ textUnderlineOffset: 3 }}>P</u>rint
-                  </>
-                )}
-              </span>
-            </button>
+            </div>
+            <div className="actions">
+              <button
+                type="submit"
+                disabled={saleBusy}
+                className="btn outline"
+                accessKey="s"
+                title="Shortcut: Alt + S"
+              >
+                <Save size={15} />
+                <span>
+                  {saleBusy ? 'Saving...' : (
+                    <>
+                      <u style={{ textUnderlineOffset: 3 }}>S</u>ave
+                    </>
+                  )}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={saleBusy}
+                className="btn primary"
+                accessKey="p"
+                title="Shortcut: Alt + P"
+                onClick={() => triggerSaleSave(true)}
+              >
+                <Printer size={15} />
+                <span>
+                  {saleBusy ? 'Saving...' : (
+                    <>
+                      Save &amp; <u style={{ textUnderlineOffset: 3 }}>P</u>rint
+                    </>
+                  )}
+                </span>
+              </button>
+            </div>
           </div>
         </form>
       )}
@@ -697,7 +842,7 @@ export default function PharmacyDispenseScreen() {
           <div>
             <b>Latest Bill Generated: {lastBill.billNo}</b>
             <span>
-              {lastBill.customerName} ({lastBill.pmrn || lastBill.opid}) · Net ₹{formatMoney(lastBill.netAmount)} · Status {lastBill.status}
+              {lastBill.customerName} ({lastBill.pmrn || lastBill.opid}) · Net ₹{formatWholeMoney(lastBill.netAmount)} · Status {lastBill.status}
             </span>
           </div>
           <div className="actions">
@@ -720,10 +865,10 @@ export default function PharmacyDispenseScreen() {
       )}
 
       {collectTarget && (
-        <form className="card form-card" onSubmit={submitCollectDue}>
+        <form ref={collectFormRef} className="card form-card" onSubmit={submitCollectDue}>
           <div className="section-heading-row" style={{ marginBottom: 14 }}>
             <h2 style={{ margin: 0, fontSize: 16 }}>
-              Collect Due for {collectTarget.billNo} (Due: ₹{formatMoney(collectTarget.dueAmount)})
+              Collect Due for {collectTarget.billNo} (Due: ₹{formatWholeMoney(collectTarget.dueAmount)})
             </h2>
             <button type="button" className="btn light btn-sm" onClick={() => setCollectTarget(null)}>Cancel</button>
           </div>
@@ -732,9 +877,9 @@ export default function PharmacyDispenseScreen() {
               <label>Collect Amount <b>*</b></label>
               <input
                 type="number"
-                step="0.01"
-                min="0.01"
-                max={collectTarget.dueAmount}
+                step="1"
+                min="1"
+                max={roundRupee(collectTarget.dueAmount)}
                 value={collectAmount}
                 onChange={e => setCollectAmount(e.target.value)}
                 required
@@ -759,7 +904,7 @@ export default function PharmacyDispenseScreen() {
       )}
 
       {returnTarget && (
-        <form className="card form-card" onSubmit={submitReturn}>
+        <form ref={returnFormRef} className="card form-card" onSubmit={submitReturn}>
           <div className="section-heading-row" style={{ marginBottom: 14 }}>
             <h2 style={{ margin: 0, fontSize: 16 }}>Return Items — Bill {returnTarget.billNo}</h2>
             <button type="button" className="btn light btn-sm" onClick={() => setReturnTarget(null)}>Cancel</button>
@@ -802,12 +947,16 @@ export default function PharmacyDispenseScreen() {
               </tbody>
             </table>
           </div>
-          <div className="searchbar" style={{ margin: 0 }}>
-            <input
-              value={returnRemarks}
-              onChange={e => setReturnRemarks(e.target.value)}
-              placeholder="Return reason..."
-            />
+          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <div className="field" style={{ flex: 1, minWidth: 240 }}>
+              <label>Return Reason <b>*</b></label>
+              <input
+                value={returnRemarks}
+                onChange={e => setReturnRemarks(e.target.value)}
+                placeholder="Enter mandatory return reason..."
+                required
+              />
+            </div>
             <button type="submit" className="btn primary">Process Return &amp; Restore Stock</button>
           </div>
         </form>
@@ -815,7 +964,7 @@ export default function PharmacyDispenseScreen() {
 
       <div className="card search-card">
         <div className="section-title" style={{ marginTop: 0 }}>
-          <div className="section-icon"><Search size={18} /></div>
+          <div className="section-icon"><FileText size={18} /></div>
           <div>
             <h2>Pharmacy Sales &amp; Issue Register ({salesPage.totalElements})</h2>
             <p>Search OP bills and IP pharmacy vouchers by bill number, UHID, IPID, or patient name.</p>
@@ -859,8 +1008,8 @@ export default function PharmacyDispenseScreen() {
           </div>
         </div>
 
-        <div className="table-wrap">
-          <table>
+        <div className="phm-lines-box" style={{ marginBottom: 0 }}>
+          <table className="phm-lines-table">
             <thead>
               <tr>
                 <th>Bill No</th>
@@ -890,11 +1039,11 @@ export default function PharmacyDispenseScreen() {
                     <small>{s.ipid || s.pmrn || s.opid || '-'}</small>
                   </td>
                   <td>{(s.items || []).length} line(s)</td>
-                  <td><b>₹{formatMoney(s.netAmount)}</b></td>
+                  <td><b>₹{formatWholeMoney(s.netAmount)}</b></td>
                   <td>
-                    ₹{formatMoney(s.paidAmount)} /{' '}
-                    <b style={{ color: Number(s.dueAmount) > 0 ? '#b91c1c' : '#0f766e' }}>
-                      ₹{formatMoney(s.dueAmount)}
+                    ₹{formatWholeMoney(s.paidAmount)} /{' '}
+                    <b style={{ color: roundRupee(s.dueAmount) > 0 ? '#b91c1c' : '#0f766e' }}>
+                      ₹{formatWholeMoney(s.dueAmount)}
                     </b>
                   </td>
                   <td>
@@ -925,7 +1074,7 @@ export default function PharmacyDispenseScreen() {
                           className="btn outline btn-sm"
                           onClick={() => {
                             setCollectTarget(s);
-                            setCollectAmount(s.dueAmount);
+                            setCollectAmount(String(roundRupee(s.dueAmount)));
                             setCollectMode('CASH');
                           }}
                         >
@@ -953,12 +1102,14 @@ export default function PharmacyDispenseScreen() {
           </table>
         </div>
         <PaginationBar
-          page={salesPage.page}
-          size={salesPage.size}
-          totalElements={salesPage.totalElements}
-          totalPages={salesPage.totalPages}
-          onPageChange={p => loadSales(p, salesPage.size)}
-          onSizeChange={s => loadSales(0, s)}
+          totalItems={salesPage.totalElements || 0}
+          currentPage={(salesPage.page || 0) + 1}
+          pageSize={salesPage.size || salesSizeRef.current}
+          pageSizeOptions={[5, 10, 15, 25, 50]}
+          onPageChange={p => loadSales(p - 1, salesSizeRef.current)}
+          onPageSizeChange={sz => {
+            salesSizeRef.current = sz;
+          }}
         />
       </div>
     </div>

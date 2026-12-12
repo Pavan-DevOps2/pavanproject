@@ -31,7 +31,7 @@ import IpPatientPicker from './IpPatientPicker';
 import PaginationBar, { usePagination } from './PaginationBar';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportBillingReceiptPdf, exportIpAdvanceReceiptPdf } from './pdfReportUtils';
-import { extractErrorMessage, formatMoney, scrollElementIntoView } from './opUtils';
+import { extractErrorMessage, formatMoney, formatWholeMoney, roundRupee, scrollElementIntoView } from './opUtils';
 
 function resolveRateByWard(service, wardName = '', bedType = '') {
   if (!service) return 0;
@@ -100,6 +100,7 @@ export default function IpBillingScreen() {
   const [finalRemarks, setFinalRemarks] = useState('');
 
   const [dueTargetBill, setDueTargetBill] = useState(null);
+  const dueCollectFormRef = useRef(null);
   const [duePayAmount, setDuePayAmount] = useState('');
   const [duePayMode, setDuePayMode] = useState('CASH');
   const [duePayRef, setDuePayRef] = useState('');
@@ -120,18 +121,18 @@ export default function IpBillingScreen() {
   const canPostNewCharges = !isLedgerLocked && !isDischarged;
   const canRecordAdvance = !isLedgerLocked && !(isDischarged && advType === 'ADVANCE');
 
-  const availableAdvance = Number(ledger?.availableAdvance ?? ledger?.netAdvances ?? 0);
-  const unbilledGrossNum = Number(ledger?.unbilledGross || 0);
-  const finalDiscNum = Math.max(0, Number(finalDisc || 0));
-  const finalCharityNum = Math.max(0, Number(finalCharity || 0));
-  const previewNetBill = Math.max(0, unbilledGrossNum - finalDiscNum - finalCharityNum);
-  const finalSponsorNum = Math.min(previewNetBill, Math.max(0, Number(finalSponsor || 0)));
-  const previewPatientPayable = Math.max(0, previewNetBill - finalSponsorNum);
+  const availableAdvance = roundRupee(ledger?.availableAdvance ?? ledger?.netAdvances ?? 0);
+  const unbilledGrossNum = roundRupee(ledger?.unbilledGross || 0);
+  const finalDiscNum = Math.max(0, roundRupee(finalDisc || 0));
+  const finalCharityNum = Math.max(0, roundRupee(finalCharity || 0));
+  const previewNetBill = Math.max(0, roundRupee(unbilledGrossNum - finalDiscNum - finalCharityNum));
+  const finalSponsorNum = Math.min(previewNetBill, Math.max(0, roundRupee(finalSponsor || 0)));
+  const previewPatientPayable = Math.max(0, roundRupee(previewNetBill - finalSponsorNum));
   const previewAdvAdjusted = Math.min(availableAdvance, previewPatientPayable);
-  const previewRemainingBalance = Math.max(0, previewPatientPayable - previewAdvAdjusted);
-  const finalPaidNum = Math.max(0, Number(finalPaid || 0));
-  const previewBillDue = Math.max(0, previewRemainingBalance - finalPaidNum);
-  const previewExcessAdvance = Math.max(0, availableAdvance - previewPatientPayable);
+  const previewRemainingBalance = Math.max(0, roundRupee(previewPatientPayable - previewAdvAdjusted));
+  const finalPaidNum = Math.max(0, roundRupee(finalPaid || 0));
+  const previewBillDue = Math.max(0, roundRupee(previewRemainingBalance - finalPaidNum));
+  const previewExcessAdvance = Math.max(0, roundRupee(availableAdvance - previewPatientPayable));
 
   const showDepositThresholdAlert =
     ledger &&
@@ -178,6 +179,12 @@ export default function IpBillingScreen() {
       scrollElementIntoView(ledgerRef.current, 'start');
     }
   }, [ledger, ledgerSeq]);
+
+  useEffect(() => {
+    if (dueTargetBill && dueCollectFormRef.current) {
+      scrollElementIntoView(dueCollectFormRef.current, 'start');
+    }
+  }, [dueTargetBill]);
 
   const refreshPharmacySummary = async ipid => {
     if (!ipid) {
@@ -318,7 +325,7 @@ export default function IpBillingScreen() {
     try {
       const { data } = await recordIpAdvance({
         ipAdmissionId: ledger.ipAdmissionId,
-        amount: Number(advAmount),
+        amount: roundRupee(advAmount),
         paymentMode: advMode,
         entryType: advType,
         referenceNo: advRef.trim() || null,
@@ -449,7 +456,7 @@ export default function IpBillingScreen() {
 
   const openDueCollect = bill => {
     setDueTargetBill(bill);
-    setDuePayAmount(String(Number(bill.dueAmount || 0).toFixed(2)));
+    setDuePayAmount(String(roundRupee(bill.dueAmount || 0)));
     setDuePayMode('CASH');
     setDuePayRef('');
     setDuePayRemarks('');
@@ -458,15 +465,15 @@ export default function IpBillingScreen() {
   const handleCollectDueSubmit = async e => {
     e.preventDefault();
     if (!dueTargetBill) return;
-    const amt = Number(duePayAmount || 0);
+    const amt = roundRupee(duePayAmount || 0);
     if (!amt || amt <= 0) {
       setIsSuccess(false);
       setNotice('Enter a valid due payment amount.');
       return;
     }
-    if (amt > Number(dueTargetBill.dueAmount || 0) + 0.001) {
+    if (amt > roundRupee(dueTargetBill.dueAmount || 0)) {
       setIsSuccess(false);
-      setNotice(`Payment exceeds bill due (₹${formatMoney(dueTargetBill.dueAmount)}).`);
+      setNotice(`Payment exceeds bill due (₹${formatWholeMoney(dueTargetBill.dueAmount)}).`);
       return;
     }
     setBusy(true);
@@ -637,19 +644,19 @@ export default function IpBillingScreen() {
               <div className="stat-icon blue"><BedDouble /></div>
               <div>
                 <small>Unbilled Charges ({ledger.ipid})</small>
-                <strong>₹{formatMoney(ledger.unbilledGross)}</strong>
+                <strong>₹{formatWholeMoney(ledger.unbilledGross)}</strong>
               </div>
             </div>
             <div className="stat">
               <div className="stat-icon teal"><FileText /></div>
               <div>
                 <small>Net Billable Charges</small>
-                <strong>₹{formatMoney(ledger.totalNetCharges ?? ledger.totalGrossCharges)}</strong>
+                <strong>₹{formatWholeMoney(ledger.totalNetCharges ?? ledger.totalGrossCharges)}</strong>
                 {(Number(ledger.totalBillDiscounts || 0) > 0 || Number(ledger.totalBillSponsor || 0) > 0) && (
                   <small>
-                    Gross ₹{formatMoney(ledger.totalGrossCharges)}
-                    {Number(ledger.totalBillDiscounts || 0) > 0 ? ` · Disc ₹${formatMoney(ledger.totalBillDiscounts)}` : ''}
-                    {Number(ledger.totalBillSponsor || 0) > 0 ? ` · Sponsor ₹${formatMoney(ledger.totalBillSponsor)}` : ''}
+                    Gross ₹{formatWholeMoney(ledger.totalGrossCharges)}
+                    {Number(ledger.totalBillDiscounts || 0) > 0 ? ` · Disc ₹${formatWholeMoney(ledger.totalBillDiscounts)}` : ''}
+                    {Number(ledger.totalBillSponsor || 0) > 0 ? ` · Sponsor ₹${formatWholeMoney(ledger.totalBillSponsor)}` : ''}
                   </small>
                 )}
               </div>
@@ -658,9 +665,9 @@ export default function IpBillingScreen() {
               <div className="stat-icon green"><Wallet /></div>
               <div>
                 <small>Available Deposit (Advance)</small>
-                <strong>₹{formatMoney(availableAdvance)}</strong>
+                <strong>₹{formatWholeMoney(availableAdvance)}</strong>
                 <small>
-                  Adv ₹{formatMoney(ledger.totalAdvancesReceived)} · Settled ₹{formatMoney(ledger.totalSettlementsPaid ?? 0)} · Ref ₹{formatMoney(ledger.totalRefunded)}
+                  Adv ₹{formatWholeMoney(ledger.totalAdvancesReceived)} · Settled ₹{formatWholeMoney(ledger.totalSettlementsPaid ?? 0)} · Ref ₹{formatWholeMoney(ledger.totalRefunded)}
                 </small>
               </div>
             </div>
@@ -669,10 +676,10 @@ export default function IpBillingScreen() {
               <div>
                 <small>Net Balance (Due / Refundable)</small>
                 <strong>
-                  ₹{formatMoney(ledger.estimatedNetDue)} / ₹{formatMoney(ledger.estimatedRefundable)}
+                  ₹{formatWholeMoney(ledger.estimatedNetDue)} / ₹{formatWholeMoney(ledger.estimatedRefundable)}
                 </strong>
-                {Number(ledger.totalFinalBillDue || 0) > 0 && (
-                  <small>Final Bill Due: ₹{formatMoney(ledger.totalFinalBillDue)}</small>
+                {roundRupee(ledger.totalFinalBillDue || 0) > 0 && (
+                  <small>Final Bill Due: ₹{formatWholeMoney(ledger.totalFinalBillDue)}</small>
                 )}
               </div>
             </div>
@@ -697,12 +704,12 @@ export default function IpBillingScreen() {
                 <Pill size={15} /> Central Pharmacy IP Wallet ({ledger.ipid})
               </span>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
-                <span>Pharmacy Net Billed: <b>₹{formatMoney(pharmacySummary.netTotal)}</b></span>
-                <span>Pharmacy Adv Avail: <b>₹{formatMoney(pharmacySummary.availableAdvance)}</b></span>
+                <span>Pharmacy Net Billed: <b>₹{formatWholeMoney(pharmacySummary.netTotal)}</b></span>
+                <span>Pharmacy Adv Avail: <b>₹{formatWholeMoney(pharmacySummary.availableAdvance)}</b></span>
                 <span>
                   Pharmacy Due:{' '}
-                  <b style={{ color: Number(pharmacySummary.dueTotal || 0) > 0 ? '#b45309' : '#0f766e' }}>
-                    ₹{formatMoney(pharmacySummary.dueTotal)}
+                  <b style={{ color: roundRupee(pharmacySummary.dueTotal || 0) > 0 ? '#b45309' : '#0f766e' }}>
+                    ₹{formatWholeMoney(pharmacySummary.dueTotal)}
                   </b>
                 </span>
               </div>
@@ -849,7 +856,7 @@ export default function IpBillingScreen() {
                     <input
                       type="number"
                       min="1"
-                      step="0.01"
+                      step="1"
                       max={advType === 'REFUND' ? availableAdvance : undefined}
                       value={advAmount}
                       onChange={e => setAdvAmount(e.target.value)}
@@ -923,7 +930,7 @@ export default function IpBillingScreen() {
                               {a.paymentMode}
                               {a.referenceNo ? <small>Ref: {a.referenceNo}</small> : null}
                             </td>
-                            <td><b>₹{formatMoney(a.amount)}</b></td>
+                            <td><b>₹{formatWholeMoney(a.amount)}</b></td>
                             <td>{a.remarks || '—'}</td>
                             <td>
                               <span className={`badge ${a.cancelled ? 'locked-badge' : 'reg-new'}`}>
@@ -1095,7 +1102,7 @@ export default function IpBillingScreen() {
           {showSection('FINALIZE') && (
             <div className="card form-card">
               <h3 style={{ marginTop: 0 }}>
-                3. Finalize Unbilled Charges ({ledger.unbilledGross > 0 ? `₹${formatMoney(ledger.unbilledGross)}` : 'None'})
+                3. Finalize Unbilled Charges ({ledger.unbilledGross > 0 ? `₹${formatWholeMoney(ledger.unbilledGross)}` : 'None'})
               </h3>
               {unbilledGrossNum > 0 && (
                 <div
@@ -1111,26 +1118,26 @@ export default function IpBillingScreen() {
                     fontSize: 13
                   }}
                 >
-                  <span>Unbilled Gross: <b>₹{formatMoney(unbilledGrossNum)}</b></span>
-                  <span>Disc + Charity: <b>₹{formatMoney(finalDiscNum + finalCharityNum)}</b></span>
-                  <span>Net Bill: <b>₹{formatMoney(previewNetBill)}</b></span>
+                  <span>Unbilled Gross: <b>₹{formatWholeMoney(unbilledGrossNum)}</b></span>
+                  <span>Disc + Charity: <b>₹{formatWholeMoney(finalDiscNum + finalCharityNum)}</b></span>
+                  <span>Net Bill: <b>₹{formatWholeMoney(previewNetBill)}</b></span>
                   {finalSponsorNum > 0 && (
-                    <span>Sponsor/Ins: <b>₹{formatMoney(finalSponsorNum)}</b></span>
+                    <span>Sponsor/Ins: <b>₹{formatWholeMoney(finalSponsorNum)}</b></span>
                   )}
-                  <span>Patient Payable: <b>₹{formatMoney(previewPatientPayable)}</b></span>
-                  <span>Adv Adjusted: <b>₹{formatMoney(previewAdvAdjusted)}</b></span>
+                  <span>Patient Payable: <b>₹{formatWholeMoney(previewPatientPayable)}</b></span>
+                  <span>Adv Adjusted: <b>₹{formatWholeMoney(previewAdvAdjusted)}</b></span>
                   <span>
                     Remaining Payable:{' '}
                     <b style={{ color: previewRemainingBalance > 0 ? '#b45309' : '#0f766e' }}>
-                      ₹{formatMoney(previewRemainingBalance)}
+                      ₹{formatWholeMoney(previewRemainingBalance)}
                     </b>
                   </span>
                   <span>
-                    After Pay Due: <b>₹{formatMoney(previewBillDue)}</b>
+                    After Pay Due: <b>₹{formatWholeMoney(previewBillDue)}</b>
                   </span>
                   {previewExcessAdvance > 0 && (
                     <span style={{ color: '#0f766e' }}>
-                      Excess Adv After Bill: <b>₹{formatMoney(previewExcessAdvance)}</b>
+                      Excess Adv After Bill: <b>₹{formatWholeMoney(previewExcessAdvance)}</b>
                     </span>
                   )}
                 </div>
@@ -1140,18 +1147,18 @@ export default function IpBillingScreen() {
                 <div className="form-grid">
                   <div className="field">
                     <label>Discount (₹)</label>
-                    <input type="number" min="0" step="0.01" value={finalDisc} onChange={e => setFinalDisc(e.target.value)} disabled={isLedgerLocked} />
+                    <input type="number" min="0" step="1" value={finalDisc} onChange={e => setFinalDisc(e.target.value)} disabled={isLedgerLocked} />
                   </div>
                   <div className="field">
                     <label>Charity (₹)</label>
-                    <input type="number" min="0" step="0.01" value={finalCharity} onChange={e => setFinalCharity(e.target.value)} disabled={isLedgerLocked} />
+                    <input type="number" min="0" step="1" value={finalCharity} onChange={e => setFinalCharity(e.target.value)} disabled={isLedgerLocked} />
                   </div>
                   <div className="field">
                     <label>Insurance / Sponsor Approved (₹)</label>
                     <input
                       type="number"
                       min="0"
-                      step="0.01"
+                      step="1"
                       max={previewNetBill}
                       value={finalSponsor}
                       onChange={e => setFinalSponsor(e.target.value)}
@@ -1165,16 +1172,16 @@ export default function IpBillingScreen() {
                         <button
                           type="button"
                           className="badge-btn"
-                          onClick={() => setFinalPaid(previewRemainingBalance.toFixed(2))}
+                          onClick={() => setFinalPaid(String(roundRupee(previewRemainingBalance)))}
                         >
-                          Fill ₹{formatMoney(previewRemainingBalance)}
+                          Fill ₹{formatWholeMoney(previewRemainingBalance)}
                         </button>
                       )}
                     </label>
                     <input
                       type="number"
                       min="0"
-                      step="0.01"
+                      step="1"
                       max={previewRemainingBalance}
                       value={finalPaid}
                       onChange={e => setFinalPaid(e.target.value)}
@@ -1233,17 +1240,17 @@ export default function IpBillingScreen() {
                             <td><b>{b.billNo}</b></td>
                             <td>{b.billDate}</td>
                             <td>
-                              <b>₹{formatMoney(b.netAmount)}</b>
+                              <b>₹{formatWholeMoney(b.netAmount)}</b>
                               {(Number(b.discountAmount || 0) > 0 || Number(b.charityAmount || 0) > 0) && (
-                                <small>Gross ₹{formatMoney(b.grossAmount)}</small>
+                                <small>Gross ₹{formatWholeMoney(b.grossAmount)}</small>
                               )}
                             </td>
-                            <td>₹{formatMoney(b.sponsorAmount || 0)}</td>
-                            <td>₹{formatMoney(b.advanceAdjusted)}</td>
+                            <td>₹{formatWholeMoney(b.sponsorAmount || 0)}</td>
+                            <td>₹{formatWholeMoney(b.advanceAdjusted)}</td>
                             <td>
-                              Paid ₹{formatMoney(b.balancePaid)} · Due ₹{formatMoney(b.dueAmount)}
+                              Paid ₹{formatWholeMoney(b.balancePaid)} · Due ₹{formatWholeMoney(b.dueAmount)}
                             </td>
-                            <td>₹{formatMoney(b.refundAmount)}</td>
+                            <td>₹{formatWholeMoney(b.refundAmount)}</td>
                             <td>
                               <span
                                 className={`badge ${
@@ -1294,6 +1301,7 @@ export default function IpBillingScreen() {
 
               {dueTargetBill && (
                 <form
+                  ref={dueCollectFormRef}
                   onSubmit={handleCollectDueSubmit}
                   style={{
                     marginTop: 16,
@@ -1305,7 +1313,7 @@ export default function IpBillingScreen() {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <h4 style={{ margin: 0 }}>
-                      Collect Due for {dueTargetBill.billNo} (Remaining Due: ₹{formatMoney(dueTargetBill.dueAmount)})
+                      Collect Due for {dueTargetBill.billNo} (Remaining Due: ₹{formatWholeMoney(dueTargetBill.dueAmount)})
                     </h4>
                     <button type="button" className="badge-btn" onClick={() => setDueTargetBill(null)}>
                       Cancel
@@ -1316,9 +1324,9 @@ export default function IpBillingScreen() {
                       <label>Amount (₹) <b>*</b></label>
                       <input
                         type="number"
-                        min="0.01"
-                        step="0.01"
-                        max={dueTargetBill.dueAmount}
+                        min="1"
+                        step="1"
+                        max={roundRupee(dueTargetBill.dueAmount)}
                         value={duePayAmount}
                         onChange={e => setDuePayAmount(e.target.value)}
                       />

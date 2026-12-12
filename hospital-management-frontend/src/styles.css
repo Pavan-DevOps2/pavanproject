@@ -305,3 +305,102 @@
   .op-v2-kpi-grid,.op-v2-flags-strip{grid-template-columns:1fr}
   .op-v2-card{padding:14px 14px}
 }
+
+/* Pharmacy Module Compact Header & IP Billing Redesign */
+.phm-mod-header{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+.phm-mod-header h1{font:800 22px/1.2 Manrope,sans-serif;margin:4px 0 0;color:#0f172a}
+.phm-mod-header-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.phm-mod-tabs{margin-bottom:16px;gap:2px}
+.phm-mod-tabs button{padding:10px 13px;font-size:12.5px;white-space:nowrap}
+
+.phm-seg{display:inline-flex;align-items:center;background:#e2e8f0;border-radius:9px;padding:3px;gap:2px}
+.phm-seg button{border:0;background:transparent;color:#475569;padding:5px 11px;border-radius:7px;font:600 12px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,box-shadow .15s}
+.phm-seg button:hover{color:#0f172a}
+.phm-seg button.active{background:#ffffff;color:#0f766e;box-shadow:0 1px 2px rgba(15,23,42,.08)}
+
+.phm-ip-dept-select{height:34px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;padding:0 10px;font:600 12px 'DM Sans',sans-serif;color:#0f172a;max-width:155px;flex-shrink:0}
+.phm-ip-patient-input-wrap{width:255px;max-width:100%}
+
+.phm-ip-banner{background:#fff;border:1px solid #cbd5e1;border-radius:13px;padding:18px 20px;box-shadow:0 2px 10px rgba(15,23,42,.04)}
+.phm-ip-banner-top{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.phm-ip-patient-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.phm-ip-patient-line h2{margin:0;font:800 17.5px Manrope,sans-serif;color:#0f172a}
+.phm-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.2px;border:1px solid transparent;white-space:nowrap}
+.phm-pill.neutral{background:#f8fafc;border-color:#cbd5e1;color:#334155}
+.phm-pill.success{background:#dcfce7;color:#15803d}
+.phm-pill.teal{background:#ccfbf1;color:#0f766e}
+.phm-pill.danger{background:#fee2e2;color:#b91c1c}
+.phm-pill.amber{background:#fef3c7;color:#b45309}
+.phm-ip-submeta{margin:4px 0 0;font-size:12px;color:#64748b}
+.phm-ip-banner-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.phm-btn-close-billing{border:1px solid #fca5a5 !important;background:#fff5f5 !important;color:#b91c1c !important}
+.phm-btn-close-billing:hover{background:#fee2e2 !important}
+.phm-btn-reopen-billing{border:1px solid #99f6e4 !important;background:#f0fdfa !important;color:#0f766e !important}
+
+.phm-ip-kpi-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.phm-ip-kpi{background:#f8fafc;border:1px solid #cbd5e1;border-radius:9px;padding:11px 13px;min-width:0}
+.phm-ip-kpi small{display:block;font-size:11.5px;font-weight:600;color:#475569;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phm-ip-kpi strong{display:block;font:800 15.5px Manrope,sans-serif;color:#0f172a;font-variant-numeric:tabular-nums}
+.phm-ip-kpi.teal strong{color:#0f766e}
+.phm-ip-kpi.due{background:#fef2f2;border-color:#fca5a5}
+.phm-ip-kpi.due small{color:#b91c1c}
+.phm-ip-kpi.due strong{color:#dc2626}
+.phm-ip-kpi.clear{background:#f0fdfa;border-color:#99f6e4}
+.phm-ip-kpi.clear strong{color:#0f766e}
+
+.phm-ip-subtabs-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.phm-ip-subtabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.phm-ip-subtab{display:inline-flex;align-items:center;gap:7px;border:1px solid transparent;background:transparent;color:#334155;padding:7px 13px;border-radius:8px;font:700 12.5px 'DM Sans',sans-serif;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.phm-ip-subtab:hover{background:#ffffff;border-color:#e2e8f0}
+.phm-ip-subtab.active{background:#0f766e;color:#ffffff;border-color:#0f766e;box-shadow:0 2px 6px rgba(15,118,110,.2)}
+.phm-ip-latest{font-size:12px;color:#475569;font-weight:600}
+
+.phm-bill-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.phm-bill-head-badges{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.phm-bill-split{display:grid;grid-template-columns:1.08fr 0.92fr;gap:22px;align-items:start;margin-bottom:18px}
+.phm-panel-title{font:700 14.5px Manrope,sans-serif;color:#0f172a;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.phm-settle-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.phm-field-label-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
+.phm-field-label-row label{margin:0}
+.phm-field-hint{font-size:12px;font-weight:700;color:#0f766e}
+.phm-field-hint.muted{color:#475569;font-weight:600}
+.phm-match-link{border:0;background:none;padding:0;font:700 12px 'DM Sans',sans-serif;color:#0f766e;cursor:pointer}
+.phm-match-link:hover{text-decoration:underline}
+
+.phm-calc-box{border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;background:#fff}
+.phm-calc-row{display:flex;justify-content:space-between;align-items:center;padding:9px 13px;font-size:12.5px;color:#334155;border-bottom:1px solid #e2e8f0;font-variant-numeric:tabular-nums}
+.phm-calc-row:last-child{border-bottom:0}
+.phm-calc-row.subtotal{background:#f8fafc;font-weight:700;color:#0f172a}
+.phm-calc-row.net{background:#ccfbf1;color:#0f766e;font-weight:700;font-size:13px}
+.phm-calc-row.discount span:last-child{color:#0f766e;font-weight:700}
+.phm-calc-row.due{font-weight:800;color:#0f172a;padding:10px 13px}
+
+.phm-bill-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:14px;border-top:1px solid #e2e8f0}
+.phm-bill-footer-summary{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:#475569}
+
+.phm-lines-box{border:1px solid #cbd5e1;border-radius:10px;overflow-x:auto;background:#fff;margin-bottom:18px}
+.phm-lines-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.phm-lines-table thead th{background:#f8fafc;color:#334155;font:700 11.5px 'DM Sans',sans-serif;padding:11px 14px;border-bottom:1px solid #cbd5e1;white-space:nowrap}
+.phm-lines-table tbody td{padding:11px 14px;border-bottom:1px solid #e2e8f0;vertical-align:middle}
+.phm-lines-table tbody tr:last-child td{border-bottom:0}
+.phm-batch-select{width:100%;min-width:190px;height:34px;padding:0 28px 0 11px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font:500 12.5px 'DM Sans',sans-serif;color:#0f172a;outline:none;transition:border-color .15s,box-shadow .15s}
+.phm-batch-select:focus{border-color:#0d9488;box-shadow:0 0 0 3px rgba(15,118,110,.12)}
+.phm-line-input{height:34px !important;padding:0 10px !important;border:1px solid #cbd5e1 !important;border-radius:8px !important;font:500 12.5px 'DM Sans',sans-serif !important;color:#0f172a !important;background:#fff !important}
+.phm-line-del{width:34px;height:34px;padding:0 !important;border:1px solid #cbd5e1 !important;border-radius:8px !important;background:#fff !important;color:#334155 !important;display:inline-grid !important;place-items:center;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.phm-line-del:hover{background:#fef2f2 !important;border-color:#fca5a5 !important;color:#b91c1c !important}
+.phm-op-patient-strip{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:11px 14px;margin-bottom:14px}
+.phm-batch-cell{display:flex;flex-direction:column;gap:4px;min-width:0}
+.phm-batch-meta{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#475569;line-height:1.35;white-space:normal}
+.phm-batch-dot{width:6px;height:6px;border-radius:999px;background:#10b981;flex-shrink:0}
+
+@media(max-width:1120px){
+  .phm-ip-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:900px){
+  .phm-bill-split{grid-template-columns:1fr}
+}
+@media(max-width:650px){
+  .phm-ip-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .phm-settle-grid{grid-template-columns:1fr}
+  .phm-ip-patient-input-wrap{width:100%}
+}

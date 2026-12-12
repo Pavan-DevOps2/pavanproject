@@ -44,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -419,9 +420,10 @@ public class IpBillingService {
                 "Cannot collect new IP advance after discharge; settle pending dues against a Final Bill."
             );
         }
+        BigDecimal advAmount = roundRupee(request.amount());
         if ("REFUND".equals(entryType)) {
-            BigDecimal availableAdvance = computeAvailableAdvance(admission.getId());
-            if (request.amount().compareTo(availableAdvance) > 0) {
+            BigDecimal availableAdvance = roundRupee(computeAvailableAdvance(admission.getId()));
+            if (advAmount.compareTo(availableAdvance) > 0) {
                 throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Refund amount exceeds available unadjusted advance (₹" + availableAdvance + ")"
@@ -434,7 +436,7 @@ public class IpBillingService {
         adv.setIpAdmission(admission);
         adv.setIpid(admission.getIpid());
         adv.setPatient(admission.getPatient());
-        adv.setAmount(request.amount());
+        adv.setAmount(advAmount);
         adv.setPaymentMode(request.paymentMode().trim().toUpperCase());
         adv.setEntryType(entryType);
         adv.setReferenceNo(trimToNull(request.referenceNo()));
@@ -489,34 +491,34 @@ public class IpBillingService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No unbilled active charges to finalize");
         }
 
-        BigDecimal gross = unbilledCharges.stream()
+        BigDecimal gross = roundRupee(unbilledCharges.stream()
             .map(IpCharge::getNetAmount)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            .reduce(BigDecimal.ZERO, BigDecimal::add));
 
-        BigDecimal discount = request.discountAmount() != null ? request.discountAmount() : BigDecimal.ZERO;
-        BigDecimal charity = request.charityAmount() != null ? request.charityAmount() : BigDecimal.ZERO;
-        BigDecimal net = gross.subtract(discount).subtract(charity).max(BigDecimal.ZERO);
+        BigDecimal discount = roundRupee(request.discountAmount());
+        BigDecimal charity = roundRupee(request.charityAmount());
+        BigDecimal net = roundRupee(gross.subtract(discount).subtract(charity).max(BigDecimal.ZERO));
 
-        BigDecimal requestedSponsor = request.sponsorAmount() != null ? request.sponsorAmount() : BigDecimal.ZERO;
+        BigDecimal requestedSponsor = roundRupee(request.sponsorAmount());
         if (requestedSponsor.compareTo(net) > 0) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "Insurance/Sponsor amount cannot exceed net bill amount (₹" + net + ")"
             );
         }
-        BigDecimal patientPayable = net.subtract(requestedSponsor).max(BigDecimal.ZERO);
+        BigDecimal patientPayable = roundRupee(net.subtract(requestedSponsor).max(BigDecimal.ZERO));
 
-        BigDecimal availableAdvance = computeAvailableAdvance(admission.getId());
+        BigDecimal availableAdvance = roundRupee(computeAvailableAdvance(admission.getId()));
         BigDecimal advanceAdjusted = availableAdvance.min(patientPayable);
-        BigDecimal remainingAfterAdvance = patientPayable.subtract(advanceAdjusted);
-        BigDecimal balancePaid = request.balancePaid() != null ? request.balancePaid() : BigDecimal.ZERO;
+        BigDecimal remainingAfterAdvance = roundRupee(patientPayable.subtract(advanceAdjusted).max(BigDecimal.ZERO));
+        BigDecimal balancePaid = roundRupee(request.balancePaid());
         if (balancePaid.compareTo(remainingAfterAdvance) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Settlement payment exceeds remaining balance");
         }
-        BigDecimal dueAmount = remainingAfterAdvance.subtract(balancePaid);
+        BigDecimal dueAmount = roundRupee(remainingAfterAdvance.subtract(balancePaid).max(BigDecimal.ZERO));
         BigDecimal refundAmount = availableAdvance.compareTo(patientPayable) > 0
-            ? availableAdvance.subtract(patientPayable)
-            : BigDecimal.ZERO;
+            ? roundRupee(availableAdvance.subtract(patientPayable))
+            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         String resolvedMode = request.paymentMode() != null && !request.paymentMode().isBlank()
             ? request.paymentMode().trim().toUpperCase()
             : "CASH";
@@ -583,11 +585,12 @@ public class IpBillingService {
         IpAdmission admission = bill.getIpAdmission();
         ensureBillingOpen(admission);
 
-        BigDecimal currentDue = bill.getDueAmount() != null ? bill.getDueAmount() : BigDecimal.ZERO;
+        BigDecimal currentDue = roundRupee(bill.getDueAmount());
         if (currentDue.compareTo(BigDecimal.ZERO) <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Final bill is already fully settled");
         }
-        if (request.amount().compareTo(currentDue) > 0) {
+        BigDecimal payAmount = roundRupee(request.amount());
+        if (payAmount.compareTo(currentDue) > 0) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "Payment amount exceeds remaining due (₹" + currentDue + ")"
@@ -595,9 +598,9 @@ public class IpBillingService {
         }
 
         String mode = request.paymentMode().trim().toUpperCase();
-        BigDecimal newBalancePaid = (bill.getBalancePaid() != null ? bill.getBalancePaid() : BigDecimal.ZERO)
-            .add(request.amount());
-        BigDecimal newDue = currentDue.subtract(request.amount()).max(BigDecimal.ZERO);
+        BigDecimal newBalancePaid = roundRupee((bill.getBalancePaid() != null ? bill.getBalancePaid() : BigDecimal.ZERO)
+            .add(payAmount));
+        BigDecimal newDue = roundRupee(currentDue.subtract(payAmount).max(BigDecimal.ZERO));
         BigDecimal totalCovered = (bill.getSponsorAmount() != null ? bill.getSponsorAmount() : BigDecimal.ZERO)
             .add(bill.getAdvanceAdjusted() != null ? bill.getAdvanceAdjusted() : BigDecimal.ZERO)
             .add(newBalancePaid);
@@ -614,7 +617,7 @@ public class IpBillingService {
         settlement.setIpid(admission.getIpid());
         settlement.setPatient(admission.getPatient());
         settlement.setFinalBillId(bill.getId());
-        settlement.setAmount(request.amount());
+        settlement.setAmount(payAmount);
         settlement.setPaymentMode(mode);
         settlement.setEntryType("SETTLEMENT");
         settlement.setReferenceNo(trimToNull(request.referenceNo()));
@@ -794,6 +797,13 @@ public class IpBillingService {
             .map(max -> Integer.parseInt(max.substring(prefix.length())) + 1)
             .orElse(1);
         return prefix + String.format("%04d", nextSeq);
+    }
+
+    private BigDecimal roundRupee(BigDecimal value) {
+        if (value == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return value.setScale(0, RoundingMode.HALF_UP).setScale(2, RoundingMode.HALF_UP);
     }
 
     private String trimToNull(String value) {

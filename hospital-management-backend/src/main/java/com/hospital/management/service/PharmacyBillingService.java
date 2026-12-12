@@ -218,19 +218,19 @@ public class PharmacyBillingService {
             }
         }
 
-        BigDecimal totalBeforeDiscount = scale2(grossTotal.add(taxTotal));
-        BigDecimal discount = scale2(req.discountAmount());
+        BigDecimal totalBeforeDiscount = roundRupee(grossTotal.add(taxTotal));
+        BigDecimal discount = roundRupee(req.discountAmount());
         if (discount.compareTo(totalBeforeDiscount) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Discount cannot exceed bill total");
         }
-        BigDecimal netAmount = scale2(totalBeforeDiscount.subtract(discount));
+        BigDecimal netAmount = roundRupee(totalBeforeDiscount.subtract(discount).max(BigDecimal.ZERO));
 
         BigDecimal advanceAdjusted = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         BigDecimal paidAmount;
         if ("IP".equals(encounterType)) {
-            BigDecimal availableAdvance = computeAvailableIpAdvance(ipid);
+            BigDecimal availableAdvance = roundRupee(computeAvailableIpAdvance(ipid));
             if (req.advanceAmount() != null) {
-                advanceAdjusted = scale2(req.advanceAmount());
+                advanceAdjusted = roundRupee(req.advanceAmount());
                 if (advanceAdjusted.compareTo(availableAdvance) > 0) {
                     throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
@@ -244,8 +244,8 @@ public class PharmacyBillingService {
                 advanceAdjusted = availableAdvance.min(netAmount);
             }
 
-            BigDecimal remainingAfterAdvance = scale2(netAmount.subtract(advanceAdjusted));
-            paidAmount = req.paidAmount() == null ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP) : scale2(req.paidAmount());
+            BigDecimal remainingAfterAdvance = roundRupee(netAmount.subtract(advanceAdjusted).max(BigDecimal.ZERO));
+            paidAmount = req.paidAmount() == null ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP) : roundRupee(req.paidAmount());
             if (paidAmount.compareTo(remainingAfterAdvance) > 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paid amount cannot exceed remaining payable after advance");
             }
@@ -253,15 +253,29 @@ public class PharmacyBillingService {
                 savedSale.setPaymentMode("ADVANCE_ADJ");
             }
         } else {
-            paidAmount = req.paidAmount() == null ? netAmount : scale2(req.paidAmount());
-            if (paidAmount.compareTo(netAmount) > 0) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paid amount cannot exceed net bill amount");
+            String opMode = savedSale.getPaymentMode();
+            if ("FREE".equals(opMode) || "AAROGYASRI".equals(opMode)) {
+                paidAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            } else if ("CREDIT".equals(opMode)) {
+                paidAmount = req.paidAmount() == null ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP) : roundRupee(req.paidAmount());
+                if (paidAmount.compareTo(netAmount) > 0) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paid amount cannot exceed net bill amount");
+                }
+            } else {
+                paidAmount = req.paidAmount() == null ? netAmount : roundRupee(req.paidAmount());
+                if (paidAmount.compareTo(netAmount) > 0) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paid amount cannot exceed net bill amount");
+                }
             }
         }
 
-        BigDecimal dueAmount = scale2(netAmount.subtract(advanceAdjusted).subtract(paidAmount).max(BigDecimal.ZERO));
+        boolean isOpWaivedMode = "OP".equals(encounterType)
+            && ("FREE".equals(savedSale.getPaymentMode()) || "AAROGYASRI".equals(savedSale.getPaymentMode()));
+        BigDecimal dueAmount = isOpWaivedMode
+            ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+            : roundRupee(netAmount.subtract(advanceAdjusted).subtract(paidAmount).max(BigDecimal.ZERO));
         String status;
-        if (dueAmount.compareTo(BigDecimal.ZERO) == 0) {
+        if (isOpWaivedMode || dueAmount.compareTo(BigDecimal.ZERO) == 0) {
             status = "PAID";
         } else if (paidAmount.compareTo(BigDecimal.ZERO) > 0 || advanceAdjusted.compareTo(BigDecimal.ZERO) > 0) {
             status = "PARTIAL";
@@ -296,7 +310,7 @@ public class PharmacyBillingService {
         if ("CANCELLED".equalsIgnoreCase(sale.getStatus()) || "RETURNED".equalsIgnoreCase(sale.getStatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot collect payment on a cancelled or returned bill");
         }
-        BigDecimal amount = scale2(req.amount());
+        BigDecimal amount = roundRupee(req.amount());
         if (amount.compareTo(sale.getDueAmount()) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment exceeds due amount (" + sale.getDueAmount() + ")");
         }
@@ -306,20 +320,20 @@ public class PharmacyBillingService {
             if (!"IP".equalsIgnoreCase(sale.getEncounterType()) || trimToNull(sale.getIpid()) == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Advance adjustment is only supported for IP pharmacy bills");
             }
-            BigDecimal availableAdvance = computeAvailableIpAdvance(sale.getIpid());
+            BigDecimal availableAdvance = roundRupee(computeAvailableIpAdvance(sale.getIpid()));
             if (amount.compareTo(availableAdvance) > 0) {
                 throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Advance adjustment exceeds available IP Pharmacy advance (" + availableAdvance + ")"
                 );
             }
-            sale.setAdvanceAdjusted(scale2(sale.getAdvanceAdjusted().add(amount)));
+            sale.setAdvanceAdjusted(roundRupee(sale.getAdvanceAdjusted().add(amount)));
         } else {
-            sale.setPaidAmount(scale2(sale.getPaidAmount().add(amount)));
+            sale.setPaidAmount(roundRupee(sale.getPaidAmount().add(amount)));
             sale.setPaymentMode(mode);
         }
 
-        BigDecimal newDue = scale2(
+        BigDecimal newDue = roundRupee(
             sale.getNetAmount()
                 .subtract(sale.getAdvanceAdjusted())
                 .subtract(sale.getPaidAmount())
@@ -342,6 +356,10 @@ public class PharmacyBillingService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pharmacy bill not found"));
         if ("CANCELLED".equalsIgnoreCase(sale.getStatus()) || "RETURNED".equalsIgnoreCase(sale.getStatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bill is already returned or cancelled");
+        }
+        String returnReason = trimToNull(req.remarks());
+        if (returnReason == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Return reason is required");
         }
 
         List<PharmacySaleItem> items = saleItemRepository.findBySaleId(saleId);
@@ -429,9 +447,9 @@ public class PharmacyBillingService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot collect new IP pharmacy advance after discharge");
         }
 
-        BigDecimal amount = scale2(req.amount());
+        BigDecimal amount = roundRupee(req.amount());
         if ("REFUND".equals(entryType)) {
-            BigDecimal available = computeAvailableIpAdvance(admission.getIpid());
+            BigDecimal available = roundRupee(computeAvailableIpAdvance(admission.getIpid()));
             if (amount.compareTo(available) > 0) {
                 throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -621,14 +639,14 @@ public class PharmacyBillingService {
         }
 
         BigDecimal advancePool = req.useAvailableAdvance()
-            ? computeAvailableIpAdvance(admission.getIpid())
+            ? roundRupee(computeAvailableIpAdvance(admission.getIpid()))
             : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal cashPool = req.cashAmount() == null ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP) : scale2(req.cashAmount());
+        BigDecimal cashPool = req.cashAmount() == null ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP) : roundRupee(req.cashAmount());
         if (advancePool.add(cashPool).compareTo(BigDecimal.ZERO) <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a cash/UPI/card amount or enable available advance adjustment");
         }
 
-        BigDecimal maxCashAllowed = scale2(totalDue.subtract(advancePool.min(totalDue)));
+        BigDecimal maxCashAllowed = roundRupee(totalDue.subtract(advancePool.min(totalDue)).max(BigDecimal.ZERO));
         if (cashPool.compareTo(maxCashAllowed) > 0) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
@@ -888,15 +906,15 @@ public class PharmacyBillingService {
             }
         }
 
-        BigDecimal totalBeforeDiscount = scale2(gross.add(tax));
+        BigDecimal totalBeforeDiscount = roundRupee(gross.add(tax));
         BigDecimal effectiveDiscount = sale.getDiscountAmount().compareTo(totalBeforeDiscount) > 0
             ? totalBeforeDiscount
-            : sale.getDiscountAmount();
-        BigDecimal net = scale2(totalBeforeDiscount.subtract(effectiveDiscount));
+            : roundRupee(sale.getDiscountAmount());
+        BigDecimal net = roundRupee(totalBeforeDiscount.subtract(effectiveDiscount).max(BigDecimal.ZERO));
 
         sale.setGrossAmount(scale2(gross));
         sale.setTaxAmount(scale2(tax));
-        sale.setDiscountAmount(scale2(effectiveDiscount));
+        sale.setDiscountAmount(effectiveDiscount);
         sale.setNetAmount(net);
 
         if (allReturned) {
@@ -1292,6 +1310,13 @@ public class PharmacyBillingService {
             case "STAT" -> 1;
             default -> 2 * days;
         };
+    }
+
+    private BigDecimal roundRupee(BigDecimal value) {
+        if (value == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return value.setScale(0, RoundingMode.HALF_UP).setScale(2, RoundingMode.HALF_UP);
     }
 
     private String formatPatientName(Patient p) {

@@ -12,7 +12,8 @@ export default function IpPatientPicker({
   placeholder = 'Click to browse or search Name / IPID / Bed...',
   emptyText = 'No matching admitted patients.',
   visibleCount = 6,
-  allowClear = true
+  allowClear = true,
+  compact = false
 }) {
   const [internalDept, setInternalDept] = useState('');
   const deptValue = controlledDept !== undefined ? controlledDept : internalDept;
@@ -60,9 +61,13 @@ export default function IpPatientPicker({
   const effectiveSearchValue = queryText === selectedLabel ? '' : queryText;
 
   return (
-    <div style={{ display: 'flex', gap: 6, alignItems: 'center', width: '100%' }}>
+    <div
+      className={compact ? 'phm-ip-picker-compact' : undefined}
+      style={{ display: 'flex', gap: compact ? 8 : 6, alignItems: 'center', width: compact ? 'auto' : '100%' }}
+    >
       {showDepartmentFilter && (
         <select
+          className={compact ? 'phm-ip-dept-select' : undefined}
           value={deptValue}
           onChange={e => {
             const nextDept = e.target.value;
@@ -72,7 +77,7 @@ export default function IpPatientPicker({
               if (onSelect) onSelect(null);
             }
           }}
-          style={{ maxWidth: 185, flexShrink: 0 }}
+          style={compact ? undefined : { maxWidth: 185, flexShrink: 0 }}
           title="Filter patients by Department"
         >
           <option value="">All Depts ({patients.length})</option>
@@ -84,7 +89,10 @@ export default function IpPatientPicker({
         </select>
       )}
 
-      <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex', alignItems: 'center' }}>
+      <div
+        className={compact ? 'phm-ip-patient-input-wrap' : undefined}
+        style={{ position: 'relative', flex: compact ? '0 1 auto' : 1, minWidth: 0, display: 'flex', alignItems: 'center' }}
+      >
         <SuggestionSelectInput
           options={scopedPatients}
           value={queryText}
@@ -112,6 +120,13 @@ export default function IpPatientPicker({
           }
           placeholder={placeholder}
           emptyText={emptyText}
+          inputStyle={
+            allowClear && (queryText || selectedIpid)
+              ? { paddingRight: 30, ...(compact ? { height: 34, fontSize: 12.5, borderRadius: 9 } : {}) }
+              : compact
+                ? { height: 34, fontSize: 12.5, borderRadius: 9 }
+                : undefined
+          }
         />
 
         {allowClear && (queryText || selectedIpid) && (

@@ -40,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -296,15 +297,16 @@ public class OpBillingService {
             gross = gross.add(lineNet);
         }
 
-        BigDecimal billDiscount = request.discountAmount() != null ? request.discountAmount() : BigDecimal.ZERO;
-        BigDecimal charity = request.charityAmount() != null ? request.charityAmount() : BigDecimal.ZERO;
-        BigDecimal net = gross.subtract(billDiscount).subtract(charity).max(BigDecimal.ZERO);
+        BigDecimal roundedGross = roundRupee(gross);
+        BigDecimal billDiscount = roundRupee(request.discountAmount());
+        BigDecimal charity = roundRupee(request.charityAmount());
+        BigDecimal net = roundRupee(roundedGross.subtract(billDiscount).subtract(charity).max(BigDecimal.ZERO));
 
-        BigDecimal paid = request.paidAmount() != null ? request.paidAmount() : net;
+        BigDecimal paid = roundRupee(request.paidAmount() != null ? request.paidAmount() : net);
         if (paid.compareTo(net) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paid amount cannot exceed net bill amount");
         }
-        BigDecimal due = net.subtract(paid);
+        BigDecimal due = roundRupee(net.subtract(paid).max(BigDecimal.ZERO));
 
         String status;
         if (due.compareTo(BigDecimal.ZERO) == 0) {
@@ -431,21 +433,22 @@ public class OpBillingService {
         if (bill.getDueAmount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This bill has no due balance");
         }
-        if (request.amount().compareTo(bill.getDueAmount()) > 0) {
+        BigDecimal payAmount = roundRupee(request.amount());
+        if (payAmount.compareTo(bill.getDueAmount()) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment exceeds remaining due amount");
         }
 
         OpPayment payment = new OpPayment();
         payment.setReceiptNo(nextReceiptNo(LocalDate.now()));
         payment.setOpBill(bill);
-        payment.setAmount(request.amount());
+        payment.setAmount(payAmount);
         payment.setPaymentMode(request.paymentMode().trim().toUpperCase());
         payment.setReferenceNo(trimToNull(request.referenceNo()));
         payment.setRemarks(trimToNull(request.remarks()));
         paymentRepository.save(payment);
 
-        BigDecimal newPaid = bill.getPaidAmount().add(request.amount());
-        BigDecimal newDue = bill.getNetAmount().subtract(newPaid).max(BigDecimal.ZERO);
+        BigDecimal newPaid = roundRupee(bill.getPaidAmount().add(payAmount));
+        BigDecimal newDue = roundRupee(bill.getNetAmount().subtract(newPaid).max(BigDecimal.ZERO));
         bill.setPaidAmount(newPaid);
         bill.setDueAmount(newDue);
         bill.setStatus(newDue.compareTo(BigDecimal.ZERO) == 0 ? "PAID" : "PARTIAL");
@@ -489,6 +492,13 @@ public class OpBillingService {
             .map(max -> Integer.parseInt(max.substring(prefix.length())) + 1)
             .orElse(1);
         return prefix + String.format("%04d", nextSeq);
+    }
+
+    private BigDecimal roundRupee(BigDecimal value) {
+        if (value == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return value.setScale(0, RoundingMode.HALF_UP).setScale(2, RoundingMode.HALF_UP);
     }
 
     private String trimToNull(String value) {

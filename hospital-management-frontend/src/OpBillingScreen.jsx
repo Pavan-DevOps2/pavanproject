@@ -25,7 +25,7 @@ import AsyncPatientSearchInput from './AsyncPatientSearchInput';
 import DateInput from './DateInput';
 import SuggestionSelectInput from './SuggestionSelectInput';
 import { exportBillingReceiptPdf } from './pdfReportUtils';
-import { extractErrorMessage, formatMoney, getTodayIso, isFormFieldInteraction } from './opUtils';
+import { extractErrorMessage, formatMoney, formatWholeMoney, getTodayIso, isFormFieldInteraction, roundRupee } from './opUtils';
 
 export default function OpBillingScreen() {
   const { hasPermission } = useAuth();
@@ -97,21 +97,21 @@ export default function OpBillingScreen() {
     loadBills();
   }, [page, pageSize]);
 
-  const grossTotal = items.reduce((sum, item) => {
+  const grossTotal = roundRupee(items.reduce((sum, item) => {
     const lineGross = Number(item.unitPrice || 0) * Number(item.quantity || 1);
     const lineNet = Math.max(0, lineGross - Number(item.discountAmount || 0));
     return sum + lineNet;
-  }, 0);
+  }, 0));
   const isCredit = paymentMode === 'CREDIT';
   const isFree = paymentMode === 'FREE';
   const requiresRemarks = isCredit || isFree;
   const showReferenceNo = paymentMode === 'CARD' || paymentMode === 'UPI';
-  const netTotal = Math.max(0, grossTotal - Number(discountAmount || 0));
+  const netTotal = Math.max(0, roundRupee(grossTotal - roundRupee(discountAmount || 0)));
   const displayedNetPayable = isCredit ? 0 : netTotal;
 
   useEffect(() => {
     if (!paidManuallyEdited) {
-      setPaidAmount(isFree || isCredit ? '0.00' : netTotal.toFixed(2));
+      setPaidAmount(isFree || isCredit ? '0' : String(roundRupee(netTotal)));
     }
   }, [netTotal, isFree, isCredit, paidManuallyEdited]);
 
@@ -209,17 +209,17 @@ export default function OpBillingScreen() {
       return;
     }
     const resolvedPaidAmount = isCredit
-      ? Number(paidAmount || 0)
+      ? roundRupee(paidAmount || 0)
       : isFree
         ? 0
-        : netTotal;
+        : roundRupee(netTotal);
     setBusy(true);
     setNotice('');
     try {
       const { data } = await createOpBill({
         patientId: selectedVisit.patientId,
         opid: selectedVisit.opid,
-        discountAmount: Number(discountAmount || 0),
+        discountAmount: roundRupee(discountAmount || 0),
         charityAmount: 0,
         paidAmount: resolvedPaidAmount,
         paymentMode,
@@ -241,7 +241,7 @@ export default function OpBillingScreen() {
       const hasLabItems = items.some(i => Boolean(i.labTestId));
       setIsSuccess(true);
       setNotice(
-        `OP Bill ${data.billNo} created (Net ₹${formatMoney(data.netAmount)}).` +
+        `OP Bill ${data.billNo} created (Net ₹${formatWholeMoney(data.netAmount)}).` +
         (hasLabItems ? ' Lab investigations queued in OP Laboratory for sample collection.' : '')
       );
       if (andPrint) {
@@ -348,12 +348,12 @@ export default function OpBillingScreen() {
 
   const handleCollectDue = async bill => {
     const entered = window.prompt(
-      `Enter amount to collect for ${bill.billNo} (Due: ₹${formatMoney(bill.dueAmount)}):`,
-      String(bill.dueAmount)
+      `Enter amount to collect for ${bill.billNo} (Due: ₹${formatWholeMoney(bill.dueAmount)}):`,
+      formatWholeMoney(bill.dueAmount)
     );
     if (!entered) return;
-    const amt = Number(entered);
-    if (Number.isNaN(amt) || amt <= 0) {
+    const amt = roundRupee(entered);
+    if (Number.isNaN(Number(entered)) || amt <= 0) {
       setIsSuccess(false);
       setNotice('Enter a valid positive payment amount.');
       return;
@@ -365,7 +365,7 @@ export default function OpBillingScreen() {
         remarks: 'Due settlement'
       });
       setIsSuccess(true);
-      setNotice(`Collected ₹${formatMoney(amt)} on ${data.billNo}. Remaining due: ₹${formatMoney(data.dueAmount)}.`);
+      setNotice(`Collected ₹${formatWholeMoney(amt)} on ${data.billNo}. Remaining due: ₹${formatWholeMoney(data.dueAmount)}.`);
       loadBills();
     } catch (err) {
       setIsSuccess(false);
@@ -619,21 +619,21 @@ export default function OpBillingScreen() {
             </div>
             <div className="field">
               <label>Gross Total</label>
-              <input readOnly value={`₹ ${formatMoney(grossTotal)}`} />
+              <input readOnly value={`₹ ${formatWholeMoney(grossTotal)}`} />
             </div>
             <div className="field">
               <label>Bill Discount (₹)</label>
               <input
                 type="number"
                 min="0"
-                step="0.01"
+                step="1"
                 value={discountAmount}
                 onChange={e => setDiscountAmount(e.target.value)}
               />
             </div>
             <div className="field">
               <label>Net Payable</label>
-              <input readOnly value={`₹ ${formatMoney(displayedNetPayable)}`} style={{ fontWeight: 700 }} />
+              <input readOnly value={`₹ ${formatWholeMoney(displayedNetPayable)}`} style={{ fontWeight: 700 }} />
             </div>
             {isCredit && (
               <div className="field">
@@ -641,7 +641,7 @@ export default function OpBillingScreen() {
                 <input
                   type="number"
                   min="0"
-                  step="0.01"
+                  step="1"
                   value={paidAmount}
                   onChange={e => {
                     setPaidManuallyEdited(true);
@@ -796,9 +796,9 @@ export default function OpBillingScreen() {
                       </td>
                       <td>{(b.items || []).map(i => i.itemName).join(', ')}</td>
                       <td>
-                        <b>₹{formatMoney(b.netAmount)}</b>
+                        <b>₹{formatWholeMoney(b.netAmount)}</b>
                         <small>
-                          Paid: ₹{formatMoney(b.paidAmount)} · Due: ₹{formatMoney(b.dueAmount)}
+                          Paid: ₹{formatWholeMoney(b.paidAmount)} · Due: ₹{formatWholeMoney(b.dueAmount)}
                         </small>
                       </td>
                       <td>
