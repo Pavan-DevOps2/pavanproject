@@ -518,7 +518,7 @@ export function isFormFieldInteraction(e) {
 }
 
 export function getGuardianLabel(title) {
-  return String(title || '').trim().toUpperCase() === 'MRS'
+  return String(title || '').replace(/\./g, '').trim().toUpperCase() === 'MRS'
     ? "Husband's Name"
     : "Father's Name";
 }

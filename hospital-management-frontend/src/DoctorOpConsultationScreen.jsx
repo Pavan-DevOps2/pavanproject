@@ -1,6 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import {
   CheckCircle2,
   ClipboardCheck,
@@ -28,6 +26,7 @@ import {
   getOpConsultationDetail,
   getOpConsultationHistory,
   getOpDepartments,
+  getPatientById,
   getPharmacyMedicines,
   getRadiologyStudies,
   saveOpConsultationDetail
@@ -41,7 +40,7 @@ import {
   normalizeFrequencyOption,
   normalizeRouteOption
 } from './clinicalOptions';
-import { applyPageFooters, getPrintConfig } from './pdfReportUtils';
+import { exportOpConsultationRxPdf } from './pdfReportUtils';
 import { extractErrorMessage, formatMoney, getTodayIso, scrollElementIntoView } from './opUtils';
 
 function unwrapArray(data) {
@@ -68,143 +67,7 @@ function isTabletMedicine(rx, medList = []) {
 }
 
 function printOpPrescriptionPdf(consult) {
-  if (!consult) return;
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.setTextColor(13, 148, 136);
-  doc.text('OUTPATIENT CLINICAL CONSULTATION & PRESCRIPTION (Rx)', 14, 16);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(30, 41, 59);
-  doc.text(
-    `Patient: ${consult.patientName}   |   UHID: ${consult.pmrn || '-'}   |   OPID: ${consult.opid}`,
-    14,
-    24
-  );
-  doc.text(
-    `Age/Sex: ${consult.age || '-'}${consult.ageUnit || 'Y'} / ${consult.gender || '-'}   |   Doctor: ${consult.doctor || '-'} (${consult.specialization || '-'})`,
-    14,
-    29.5
-  );
-  doc.text(
-    `Vitals: BP ${consult.bpSystolic || '-'}/${consult.bpDiastolic || '-'} | Pulse ${consult.pulseBpm || '-'} | Temp ${consult.tempF || '-'}°F | SpO2 ${consult.spo2Pct || '-'}% | Wt ${consult.weightKg || '-'}kg`,
-    14,
-    35
-  );
-
-  let y = 42;
-  const addBlock = (label, val) => {
-    if (!val) return;
-    doc.setFont('helvetica', 'bold');
-    doc.text(`${label}:`, 14, y);
-    doc.setFont('helvetica', 'normal');
-    const lines = doc.splitTextToSize(String(val), 145);
-    doc.text(lines, 52, y);
-    y += Math.max(5.5, lines.length * 4.5) + 1.5;
-  };
-  addBlock('Allergies', consult.allergies);
-  addBlock('Chief Complaints', consult.chiefComplaints);
-  addBlock('Examination', consult.examinationFindings);
-  addBlock('Diagnosis', consult.provisionalDiagnosis || '');
-
-  if ((consult.prescriptions || []).length > 0) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(15, 23, 42);
-    doc.text('Prescription (Rx)', 14, y + 2);
-    autoTable(doc, {
-      startY: y + 4,
-      margin: { left: 14, right: 14 },
-      head: [['#', 'Medicine', 'Dose', 'Route', 'Frequency', 'Days', 'Qty', 'Instructions']],
-      body: consult.prescriptions.map((rx, idx) => [
-        idx + 1,
-        rx.drugName,
-        rx.dose || '-',
-        normalizeRouteOption(rx.route || 'ORAL'),
-        normalizeFrequencyOption(rx.frequency || 'BD'),
-        rx.durationDays || '-',
-        rx.quantity || calculateRxQuantity(rx.frequency, rx.durationDays),
-        rx.instructions || '-'
-      ]),
-      styles: { fontSize: 8 }
-    });
-    y = doc.lastAutoTable.finalY + 6;
-  }
-
-  const allLabRows = [
-    ...(consult.labOrders || []).map(o => ({
-      orderNo: o.labOrderNo || '-',
-      tests: (o.tests || []).map(t => t.testName || t.testCode).join(', ') || '-',
-      priority: o.priority || 'ROUTINE',
-      billing: o.billingStatus || 'UNBILLED',
-      status: o.status || 'ORDERED'
-    })),
-    ...(consult.pendingLabItems || []).map(it => ({
-      orderNo: 'PENDING',
-      tests: `${it.testCode ? `${it.testCode} · ` : ''}${it.testName}`,
-      priority: it.priority || 'ROUTINE',
-      billing: 'UNBILLED',
-      status: 'DRAFT'
-    }))
-  ];
-
-  if (allLabRows.length > 0) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(15, 23, 42);
-    doc.text('Laboratory Investigations Ordered', 14, y + 2);
-    autoTable(doc, {
-      startY: y + 4,
-      margin: { left: 14, right: 14 },
-      head: [['#', 'Order No', 'Tests', 'Priority', 'Billing', 'Status']],
-      body: allLabRows.map((o, idx) => [idx + 1, o.orderNo, o.tests, o.priority, o.billing, o.status]),
-      styles: { fontSize: 8 }
-    });
-    y = doc.lastAutoTable.finalY + 6;
-  }
-
-  const allRadRows = [
-    ...(consult.radiologyOrders || []).map(r => ({
-      orderNo: r.radOrderNo || '-',
-      studies: (r.items || []).map(i => `${i.studyName || i.studyCode}${i.modalityType ? ` (${i.modalityType})` : ''}`).join(', ') || '-',
-      priority: r.priority || 'ROUTINE',
-      billing: r.billingStatus || 'UNBILLED',
-      status: r.status || 'ORDERED'
-    })),
-    ...(consult.pendingRadItems || []).map(it => ({
-      orderNo: 'PENDING',
-      studies: `${it.studyName}${it.modalityType ? ` (${it.modalityType})` : ''}`,
-      priority: it.priority || 'ROUTINE',
-      billing: 'UNBILLED',
-      status: 'DRAFT'
-    }))
-  ];
-
-  if (allRadRows.length > 0) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(15, 23, 42);
-    doc.text('Radiology / Imaging Scans Ordered', 14, y + 2);
-    autoTable(doc, {
-      startY: y + 4,
-      margin: { left: 14, right: 14 },
-      head: [['#', 'Order No', 'Study (Investigation)', 'Priority', 'Billing', 'Status']],
-      body: allRadRows.map((r, idx) => [idx + 1, r.orderNo, r.studies, r.priority, r.billing, r.status]),
-      styles: { fontSize: 8 }
-    });
-    y = doc.lastAutoTable.finalY + 6;
-  }
-
-  doc.setFontSize(9);
-  doc.setTextColor(30, 41, 59);
-  addBlock('Clinical Advice', consult.clinicalAdvice);
-  if (consult.followUpDate) addBlock('Follow-up Date', consult.followUpDate);
-  if (consult.admissionAdvised) addBlock('IP Admission Advised', consult.admissionAdviceNotes || 'Yes');
-
-  applyPageFooters(doc, getPrintConfig(), `OP Rx — ${consult.opid}`, { marginX: 14, alwaysShowPageNumber: true });
-  doc.save(`OP_Rx_${consult.opid}.pdf`);
+  exportOpConsultationRxPdf({ consult, action: 'download' });
 }
 
 function buildFormFromDetail(data) {
@@ -355,10 +218,38 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
         getOpConsultationDetail(opid),
         getOpConsultationHistory(opid).catch(() => ({ data: [] }))
       ]);
-      setDetail(data);
-      setVisitHistory(unwrapArray(histRes.data));
+      let enrichedDetail = data;
+      let fallbackPatient = null;
+      if (data && data.patientId && (!data.patientAddress || !data.guardianName || !data.patientTitle)) {
+        try {
+          const pRes = await getPatientById(data.patientId);
+          fallbackPatient = pRes?.data || null;
+        } catch {
+          fallbackPatient = null;
+        }
+      }
+      const mergePatientFields = item => {
+        if (!item || !fallbackPatient) return item;
+        const pName = [fallbackPatient.title, fallbackPatient.firstName, fallbackPatient.middleName, fallbackPatient.lastName]
+          .filter(Boolean)
+          .join(' ')
+          .trim();
+        return {
+          ...fallbackPatient,
+          ...item,
+          patientTitle: item.patientTitle || fallbackPatient.title || null,
+          patientFullName: item.patientFullName || pName || item.patientName,
+          guardianName: item.guardianName || fallbackPatient.fatherName || null,
+          patientType: item.patientType || fallbackPatient.patientType || null,
+          aadharNumber: item.aadharNumber || fallbackPatient.aadharNumber || null,
+          visitCreatedAt: item.visitCreatedAt || fallbackPatient.createdAt || null
+        };
+      };
+      enrichedDetail = mergePatientFields(data);
+      setDetail(enrichedDetail);
+      setVisitHistory(unwrapArray(histRes.data).map(mergePatientFields));
       setHistoryExpanded(true);
-      setForm(buildFormFromDetail(data));
+      setForm(buildFormFromDetail(enrichedDetail));
     } catch (err) {
       setIsError(true);
       setNotice(extractErrorMessage(err, 'Failed to load OP consultation details.'));
@@ -551,7 +442,20 @@ export default function DoctorOpConsultationScreen({ preselectedOpid = '' }) {
       const { data: refreshed } = (labCount > 0 || radCount > 0)
         ? await getOpConsultationDetail(selectedOpid)
         : { data: saved };
-      setDetail(refreshed);
+      setDetail(prev => {
+        const base = prev && prev.patientId === refreshed.patientId ? prev : {};
+        return {
+          ...base,
+          ...refreshed,
+          patientTitle: refreshed.patientTitle || base.patientTitle || null,
+          patientFullName: refreshed.patientFullName || base.patientFullName || refreshed.patientName,
+          guardianName: refreshed.guardianName || base.guardianName || null,
+          patientType: refreshed.patientType || base.patientType || null,
+          patientAddress: refreshed.patientAddress || base.patientAddress || null,
+          aadharNumber: refreshed.aadharNumber || base.aadharNumber || null,
+          visitCreatedAt: refreshed.visitCreatedAt || base.visitCreatedAt || null
+        };
+      });
       setForm(buildFormFromDetail(refreshed));
       setIsEditUnlocked(false);
       setEditReason('');

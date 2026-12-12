@@ -1,6 +1,8 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { getStoredUserName } from './api';
+import { calculateRxQuantity, normalizeFrequencyOption, normalizeRouteOption } from './clinicalOptions';
+import { getGuardianLabel } from './opUtils';
 import { HOSPITAL_PRINT_CONFIG } from './printConfig';
 
 // Preload URL-based logo (e.g. '/hospital-logo.png' or Vite asset URL) so jsPDF can embed it synchronously
@@ -180,13 +182,13 @@ export function drawTwoColumnMetadata(doc, cfg, leftPairs = [], rightPairs = [],
 
   const leftWidths = measureWidths(leftPairs);
   const rightWidths = measureWidths(rightPairs);
-  const reasonableLeftMax = Math.max(0, ...leftWidths.filter(w => w <= 24));
-  const reasonableRightMax = Math.max(0, ...rightWidths.filter(w => w <= 24));
+  const reasonableLeftMax = Math.max(0, ...leftWidths.filter(w => w <= 28));
+  const reasonableRightMax = Math.max(0, ...rightWidths.filter(w => w <= 28));
 
   const leftX = marginX;
-  const leftColonX = leftX + Math.max(14, Math.min(23, reasonableLeftMax + 2));
+  const leftColonX = leftX + Math.max(14, Math.min(28, reasonableLeftMax + 2));
   const rightX = pageWidth / 2 + 2;
-  const rightColonX = rightX + Math.max(14, Math.min(23, reasonableRightMax + 2));
+  const rightColonX = rightX + Math.max(14, Math.min(28, reasonableRightMax + 2));
 
   const rowHeight = 5.2;
   doc.setFontSize(fontSize);
@@ -617,11 +619,15 @@ export function buildOpTicketPdfDoc({ patient, consultation = null, overrides = 
     visit?.createdAt || patient?.createdAt
   );
 
+  const resolvedGuardianLabel = getGuardianLabel(
+    patient?.title || patient?.salutation || (/^mrs(?:\.|\s|$)/i.test(fullName) ? 'MRS' : '')
+  );
+
   const leftPairs = [
     ['UHID', patient?.pmrn || '-', false, true],
     ['OP.ID', visit?.opid || patient?.opid || '-', false],
     ['Name', fullName || '-', false],
-    ...(cfg.showGuardian ? [['Guardian', patient?.fatherName || patient?.husbandName || '-', false]] : []),
+    ...(cfg.showGuardian ? [[resolvedGuardianLabel, patient?.fatherName || patient?.husbandName || '-', false]] : []),
     ['Patient Type', `[${visit?.patientType || patient?.patientType || 'GENERAL'}]`, false],
     ['Address', fullAddress || '-', false]
   ];
@@ -676,6 +682,173 @@ export function exportOpTicketPdf({
   const doc = buildOpTicketPdfDoc({ patient, consultation });
   if (action === 'download') {
     doc.save(`op-ticket-${(patient.pmrn || 'patient').toLowerCase()}.pdf`);
+    return;
+  }
+  printPdfDoc(doc, onPopupBlocked);
+}
+
+function expandAgeUnit(unit) {
+  const u = String(unit || '').trim().toUpperCase();
+  if (!u || u === 'Y') return 'YEARS';
+  if (u === 'M') return 'MONTHS';
+  if (u === 'D') return 'DAYS';
+  return u;
+}
+
+export function buildOpConsultationRxPdfDoc({ consult, overrides = null }) {
+  const cfg = getPrintConfig({ paperSize: 'A4', ...(overrides || {}) });
+  const { doc, pageWidth, pageHeight, marginX, font } = createTemplatedDoc(cfg, 'portrait');
+  const title = 'OUTPATIENT CLINICAL CONSULTATION & PRESCRIPTION (Rx)';
+
+  const fullName = String(consult.patientFullName || consult.patientName || '-').trim().toUpperCase();
+  const ageSex = `${consult.age ?? '-'} ${expandAgeUnit(consult.ageUnit)}     ${String(consult.gender || '').slice(0, 1).toUpperCase() || '-'}`;
+  const fmtDate = formatShortVisitDateTime(consult.registrationDate, consult.visitCreatedAt || consult.createdAt);
+  const resolvedTitle = consult.patientTitle || consult.title || (/^mrs(?:\.|\s|$)/i.test(fullName) ? 'MRS' : '');
+  const resolvedGuardianLabel = getGuardianLabel(resolvedTitle);
+  const resolvedGuardianValue = consult.guardianName || consult.fatherName || consult.husbandName || '-';
+  const resolvedAddress = consult.patientAddress || formatDeduplicatedAddress(consult, '-');
+
+  const leftPairs = [
+    ['UHID', consult.pmrn || '-', false, true],
+    ['OP.ID', consult.opid || '-', false],
+    ['Name', fullName || '-', false],
+    ...(cfg.showGuardian ? [[resolvedGuardianLabel, resolvedGuardianValue, false]] : []),
+    ['Patient Type', `[${consult.patientType || 'GENERAL'}]`, false],
+    ['Address', resolvedAddress || '-', false]
+  ];
+
+  const rightPairs = [
+    ['Date', fmtDate, false],
+    ['Age-Sex', ageSex, false],
+    ['Department', String(consult.specialization || '-').toUpperCase(), false],
+    ['Unit', consult.unitName || '-', false],
+    ['Mobile No', consult.mobileNumber || '-', false],
+    ...(cfg.showAadhaar ? [['Aadhaar No', consult.aadharNumber || '', false]] : []),
+    ...(cfg.showProvisionalDiagnosis ? [['Provisional Diagnosis', consult.provisionalDiagnosis || '', false]] : [])
+  ];
+
+  let y = drawTemplatedHeader(doc, cfg, { title });
+  y = drawTwoColumnMetadata(doc, cfg, leftPairs, rightPairs, y);
+
+  doc.setFont(font, 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(30, 41, 59);
+  doc.text(
+    `Doctor: ${consult.doctor || '-'}   |   Vitals: BP ${consult.bpSystolic || '-'}/${consult.bpDiastolic || '-'} | Pulse ${consult.pulseBpm || '-'} | Temp ${consult.tempF || '-'}°F | SpO2 ${consult.spo2Pct || '-'}% | Wt ${consult.weightKg || '-'}kg`,
+    marginX,
+    y
+  );
+  y += 6;
+
+  const ensureSpace = needed => {
+    if (y + needed > pageHeight - 18) {
+      doc.addPage();
+      y = 14;
+    }
+  };
+
+  const addBlock = (label, val) => {
+    if (!val) return;
+    doc.setFontSize(9);
+    const lines = doc.splitTextToSize(String(val), pageWidth - marginX - 50);
+    ensureSpace(Math.max(5.5, lines.length * 4.5) + 2);
+    doc.setFont(font, 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.text(`${label}:`, marginX, y);
+    doc.setFont(font, 'normal');
+    doc.setTextColor(30, 41, 59);
+    doc.text(lines, marginX + 36, y);
+    y += Math.max(5.5, lines.length * 4.5) + 1.5;
+  };
+
+  addBlock('Allergies', consult.allergies);
+  addBlock('Chief Complaints', consult.chiefComplaints);
+  addBlock('Examination', consult.examinationFindings);
+
+  if ((consult.prescriptions || []).length > 0) {
+    ensureSpace(22);
+    doc.setFont(font, 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Prescription (Rx)', marginX, y + 2);
+    autoTable(doc, {
+      startY: y + 4,
+      margin: { left: marginX, right: marginX },
+      head: [['#', 'Medicine', 'Dose', 'Route', 'Frequency', 'Days', 'Qty', 'Instructions']],
+      body: consult.prescriptions.map((rx, idx) => [
+        idx + 1,
+        rx.drugName,
+        rx.dose || '-',
+        normalizeRouteOption(rx.route || 'ORAL'),
+        normalizeFrequencyOption(rx.frequency || 'BD'),
+        rx.durationDays || '-',
+        rx.quantity || calculateRxQuantity(rx.frequency, rx.durationDays),
+        rx.instructions || '-'
+      ]),
+      styles: { font, fontSize: 8.5 }
+    });
+    y = doc.lastAutoTable.finalY + 6;
+  }
+
+  const allLabTests = [
+    ...(consult.labOrders || []).map(o => (o.tests || []).map(t => t.testName || t.testCode).join(', ') || '-'),
+    ...(consult.pendingLabItems || []).map(it => `${it.testCode ? `${it.testCode} · ` : ''}${it.testName}`)
+  ].filter(Boolean);
+
+  if (allLabTests.length > 0) {
+    ensureSpace(18);
+    doc.setFont(font, 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Laboratory Investigations Ordered', marginX, y + 2);
+    autoTable(doc, {
+      startY: y + 4,
+      margin: { left: marginX, right: marginX },
+      head: [['Tests']],
+      body: allLabTests.map(tests => [tests]),
+      styles: { font, fontSize: 8.5 }
+    });
+    y = doc.lastAutoTable.finalY + 6;
+  }
+
+  const allRadStudies = [
+    ...(consult.radiologyOrders || []).map(
+      r => (r.items || []).map(i => `${i.studyName || i.studyCode}${i.modalityType ? ` (${i.modalityType})` : ''}`).join(', ') || '-'
+    ),
+    ...(consult.pendingRadItems || []).map(
+      it => `${it.studyName}${it.modalityType ? ` (${it.modalityType})` : ''}`
+    )
+  ].filter(Boolean);
+
+  if (allRadStudies.length > 0) {
+    ensureSpace(18);
+    doc.setFont(font, 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Radiology / Imaging Scans Ordered', marginX, y + 2);
+    autoTable(doc, {
+      startY: y + 4,
+      margin: { left: marginX, right: marginX },
+      head: [['Study (Investigation)']],
+      body: allRadStudies.map(studies => [studies]),
+      styles: { font, fontSize: 8.5 }
+    });
+    y = doc.lastAutoTable.finalY + 6;
+  }
+
+  addBlock('Clinical Advice', consult.clinicalAdvice);
+  if (consult.followUpDate) addBlock('Follow-up Date', consult.followUpDate);
+  if (consult.admissionAdvised) addBlock('IP Admission Advised', consult.admissionAdviceNotes || 'Yes');
+
+  applyPageFooters(doc, cfg, `OP Rx — ${consult.opid}`, { marginX, alwaysShowPageNumber: true });
+  return doc;
+}
+
+export function exportOpConsultationRxPdf({ consult, action = 'download', onPopupBlocked = null }) {
+  if (!consult) return;
+  const doc = buildOpConsultationRxPdfDoc({ consult });
+  if (action === 'download') {
+    doc.save(`OP_Rx_${consult.opid}.pdf`);
     return;
   }
   printPdfDoc(doc, onPopupBlocked);

@@ -3,6 +3,7 @@ package com.hospital.management.service;
 import com.hospital.management.dto.LabOrderResponse;
 import com.hospital.management.dto.OpClinicalDtos.*;
 import com.hospital.management.dto.RadiologyDtos;
+import com.hospital.management.entity.Address;
 import com.hospital.management.entity.LabOrder;
 import com.hospital.management.entity.OpClinicalConsultation;
 import com.hospital.management.entity.OpConsultation;
@@ -22,8 +23,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -320,13 +324,64 @@ public class DoctorOpService {
             oc != null ? oc.getLastEditedBy() : null,
             rx,
             labs,
-            rads
+            rads,
+            p != null ? p.getTitle() : null,
+            formatFullPatientName(p),
+            p != null ? p.getFatherName() : null,
+            trimToNull(c.getPatientType()) != null ? c.getPatientType() : (p != null ? p.getPatientType() : null),
+            formatPatientAddress(p),
+            p != null ? p.getAadharNumber() : null,
+            c.getCreatedAt() != null ? c.getCreatedAt() : (p != null ? p.getCreatedAt() : null)
         );
     }
 
     private String formatPatientName(Patient p) {
         if (p == null) return "";
         return (p.getFirstName() + " " + (p.getLastName() != null ? p.getLastName() : "")).trim();
+    }
+
+    private String formatFullPatientName(Patient p) {
+        if (p == null) return "";
+        List<String> parts = new ArrayList<>();
+        if (trimToNull(p.getTitle()) != null) parts.add(p.getTitle().trim());
+        if (trimToNull(p.getFirstName()) != null) parts.add(p.getFirstName().trim());
+        if (trimToNull(p.getMiddleName()) != null) parts.add(p.getMiddleName().trim());
+        if (trimToNull(p.getLastName()) != null) parts.add(p.getLastName().trim());
+        return String.join(" ", parts);
+    }
+
+    private String formatPatientAddress(Patient p) {
+        if (p == null) return null;
+        Address addr = p.getAddressRecord();
+        List<String> structured = List.of(
+            addr != null && trimToNull(addr.getLocality()) != null ? addr.getLocality().trim() : (trimToNull(p.getArea()) != null ? p.getArea().trim() : ""),
+            addr != null && trimToNull(addr.getVillage()) != null ? addr.getVillage().trim() : "",
+            addr != null && trimToNull(addr.getMandal()) != null ? addr.getMandal().trim() : "",
+            addr != null && trimToNull(addr.getDistrict()) != null ? addr.getDistrict().trim() : (trimToNull(p.getCity()) != null ? p.getCity().trim() : ""),
+            addr != null && trimToNull(addr.getState()) != null ? addr.getState().trim() : (trimToNull(p.getState()) != null ? p.getState().trim() : ""),
+            addr != null && trimToNull(addr.getPin()) != null ? addr.getPin().trim() : ""
+        );
+        boolean hasStructured = structured.stream().anyMatch(s -> !s.isBlank());
+        List<String> raw = new ArrayList<>();
+        String line = addr != null && trimToNull(addr.getAddressLine()) != null
+            ? addr.getAddressLine().trim()
+            : trimToNull(p.getAddress());
+        if (line != null && !("Saved Address".equals(line) && hasStructured)) {
+            for (String seg : line.split(",")) {
+                raw.add(seg);
+            }
+        }
+        raw.addAll(structured);
+        Set<String> seen = new LinkedHashSet<>();
+        List<String> unique = new ArrayList<>();
+        for (String seg : raw) {
+            String t = trimToNull(seg);
+            if (t == null) continue;
+            if (seen.add(t.toLowerCase(Locale.ROOT))) {
+                unique.add(t);
+            }
+        }
+        return unique.isEmpty() ? null : String.join(", ", unique);
     }
 
     private String trimToNull(String value) {
